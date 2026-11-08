@@ -1,0 +1,27 @@
+name: 切換網址到 Cloudflare Pages
+
+# 手動執行。status：看目前狀態；switch：taiwandata.info 改指向 Cloudflare Pages；rollback：改回 GitHub Pages。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "status / switch / rollback"
+        required: true
+        default: status
+        type: choice
+        options: [status, switch, rollback]
+
+permissions:
+  contents: read
+
+jobs:
+  domain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 執行
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash scripts/cf_domain.sh "${{ inputs.mode }}"

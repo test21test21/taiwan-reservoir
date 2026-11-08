@@ -19,6 +19,9 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 20   # 卡住時最多 20 分鐘（repo 改私人後每月只有 2000 分鐘免費）
+    env:
+      CF_READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -36,11 +39,15 @@ jobs:
       - name: 抓台電即時發電、備轉容量率
         if: github.event_name != 'push'
         continue-on-error: true
+        timeout-minutes: 4
+        env:
+          POWER_FULL: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: python3 scripts/fetch_power.py
 
       - name: 抓戶政司出生、死亡資料（每天一次）
         if: github.event_name != 'push'
         continue-on-error: true
+        timeout-minutes: 6
         run: |
           if [ "$(date -u +%H)" = "01" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             python3 scripts/fetch_births.py
@@ -49,6 +56,7 @@ jobs:
       - name: 抓民航局航班、觀光署旅遊資料（每天一次）
         if: github.event_name != 'push'
         continue-on-error: true
+        timeout-minutes: 8
         run: |
           if [ "$(date -u +%H)" = "01" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             python3 scripts/fetch_flights.py
@@ -76,6 +84,16 @@ jobs:
           cp -r data _site/
           [ -f CNAME ] && cp CNAME _site/ || true
           python3 scripts/build_pages.py _site
+
+      # Cloudflare Pages（搬家用）：有設定 CLOUDFLARE_API_TOKEN 才會跑；失敗不影響 GitHub Pages
+      - name: 部署到 Cloudflare Pages
+        if: env.CF_READY == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash scripts/cf_pages.sh _site
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

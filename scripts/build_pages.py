@@ -656,6 +656,36 @@ def about_page(lang="zh"):
 """
 
 
+def not_found_page():
+    """404 頁（Cloudflare Pages 沒有 404.html 會把每個錯的網址都當首頁，搜尋引擎會誤判）。四種語言寫在同一頁。"""
+    h = head("找不到這一頁｜Taiwan Data 台灣數據", "這個網址沒有頁面。", SITE + "/", "og.png", "zh")
+    h = h.replace('<link rel="canonical" href="https://taiwandata.info/">', '<meta name="robots" content="noindex">')
+    return f"""{h}
+<body>
+{site_nav.nav("", '<h1 class="sitesection">找不到這一頁</h1>', "zh")}
+<div class="wrap prose">
+  <section class="box">
+    <h2>找不到這一頁</h2>
+    <p>網址可能打錯了，或這一頁已經搬走。<a href="/">回到首頁</a></p>
+    <p lang="en">Page not found. <a href="/en/">Go to the homepage</a></p>
+    <p lang="ja">ページが見つかりません。<a href="/jp/">トップページへ</a></p>
+    <p lang="ko">페이지를 찾을 수 없습니다. <a href="/kr/">홈으로</a></p>
+  </section>
+  <footer><div>{FOOT["zh"]}</div></footer>
+</div>
+</body>
+</html>
+"""
+
+
+HEADERS = """/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+"""
+
+
 def translate(t, pairs, what):
     """把中文版 HTML 照 (中文, 外文) 清單逐一替換；找不到的印出來（中文版改字後要一起改清單）。"""
     for zh, other in pairs:
@@ -847,6 +877,8 @@ def main(out):
     sitemap("sitemap.xml", urls)
     # 韓文頁另外一份，給 Naver、Daum 提交用
     sitemap("sitemap-kr.xml", [u for u in urls if u.startswith(f"{SITE}/kr/")])
+    (out / "404.html").write_text(not_found_page(), encoding="utf-8")
+    (out / "_headers").write_text(HEADERS, encoding="utf-8")  # Cloudflare Pages 的安全標頭（GitHub Pages 會忽略）
     indexnow.write_key(out)  # IndexNow 驗證檔，部署後 scripts/indexnow.py 會通知搜尋引擎
     (out / "robots.txt").write_text(
         f"User-agent: *\nAllow: /\n{daum_line()}\nSitemap: {SITE}/sitemap.xml\nSitemap: {SITE}/sitemap-kr.xml\n", encoding="utf-8")
