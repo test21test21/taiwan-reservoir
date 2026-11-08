@@ -20,6 +20,7 @@
 """
 import csv
 import io
+import os
 import json
 import re
 import ssl
@@ -46,11 +47,11 @@ def ssl_context():
     return ctx
 
 
-def get(name, tries=4):
+def get(name, tries=3):
     for i in range(tries):
         try:
             req = urllib.request.Request(BASE + name, headers={"User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as r:
+            with urllib.request.urlopen(req, timeout=25, context=ssl_context()) as r:
                 return r.read().decode("utf-8-sig")
         except Exception as ex:
             if i == tries - 1:
@@ -134,6 +135,14 @@ def main():
     except Exception as ex:
         ok = False
         print(f"即時發電抓取失敗：{ex}", file=sys.stderr)
+
+    # 備轉、尖峰負載、一週預估都是一天一筆：每 6 小時抓一次就夠（手動執行或檔案不見時一定抓），省 GitHub Actions 分鐘數
+    from datetime import datetime, timezone
+    daily_due = (datetime.now(timezone.utc).hour % 6 == 1 or os.environ.get("POWER_FULL") == "1"
+                 or not all((OUT / f).exists() for f in ("reserve.csv", "daily.csv", "forecast.csv")))
+    if not daily_due:
+        print("每日表格這小時不抓（每 6 小時一次）")
+        sys.exit(0 if ok else 1)
 
     try:
         res = table("d006004/001.csv", ["reserve", "rate"])
