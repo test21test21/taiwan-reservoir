@@ -22,7 +22,7 @@ const realFetch = async (u) => {
   if (u.endsWith("d006007/001.csv")) return ok(toTable("forecast.csv", ["a", "b", "c", "d"]));
   const m = u.match(/pages\.dev\/(data\/power\/.*)$/);
   if (m && fs.existsSync("../" + m[1])) return ok(fs.readFileSync("../" + m[1], "utf8"));
-  if (u.includes("/power/")) return ok("<html><body><div class=\"wrap\">old</div></body></html>", "text/html");
+  if (u.startsWith("https://taiwandata.info/")) return ok("<html><body><div class=\"wrap\">old</div></body></html>", "text/html");
   return new Response("nf", { status: 404, headers: { "content-type": "text/html" } });
 };
 globalThis.fetch = async (u) => { const k = String(u.url || u); if (!(k in CACHE)) { const r = await realFetch(u); CACHE[k] = [r.status, r.headers.get("content-type"), await r.text()]; } const [st, ct, t] = CACHE[k]; return new Response(t, { status: st, headers: { "content-type": ct } }); };
@@ -38,6 +38,7 @@ for (const f of ["reserve.csv", "daily.csv", "forecast.csv"]) {
 }
 const h = store.get("data/power/hourly/2026-11.csv").trim().split("\n");
 console.log("hourly rows", h.length, h[h.length - 1]);
+for (const u of ["/", "/kr/", "/about/", "/reservoir/10201/", "/jp/reservoir/10201/", "/reservoir/"]) { const x = await W.fetch(new Request("https://taiwandata.info" + u), env); console.log(u, (await x.text()).slice(-75)); }
 const r = await W.fetch(new Request("https://taiwandata.info/en/power/"), env);
 console.log((await r.text()).slice(-90));
 const j = await W.fetch(new Request("https://taiwandata.info/data/power/live.js"), env);

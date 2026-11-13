@@ -18,3 +18,11 @@ def conv(o):
     raise TypeError(type(o))
 (ROOT / "worker/src/consts.json").write_text(json.dumps(out, ensure_ascii=False, default=conv), encoding="utf-8")
 print("ok", (ROOT / "worker/src/consts.json").stat().st_size)
+
+# 各水庫小頁（build_pages.reservoir_page）用的表
+import build_pages as bpg  # noqa: E402
+res = {k: getattr(bpg, k) for k in ("ISLAND_COUNTY", "TANK", "LIGHTS", "INFO_FIELDS", "CHART_MIN_DAYS", "FOOT", "MON")}
+for name, m in (("en", i18n_en), ("ja", i18n_ja), ("ko", i18n_ko)):
+    res[name] = {k: getattr(m, k) for k in ("RESERVOIRS", "REGIONS", "COUNTIES", "LIGHTS", "DAM_TYPES", "PURPOSES")}
+(ROOT / "worker/src/consts_res.json").write_text(json.dumps(res, ensure_ascii=False, default=conv), encoding="utf-8")
+print("ok", (ROOT / "worker/src/consts_res.json").stat().st_size)
