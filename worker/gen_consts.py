@@ -7,10 +7,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build_power as bp, build_births as bb, i18n_ja, i18n_ko, i18n_en, theme  # noqa: E402
 
 out = {
-    "bb": {k: getattr(bb, k) for k in ("W", "H", "L", "R", "T", "B", "MON", "PREFIX", "COUNTIES")},
+    "bb": {k: getattr(bb, k) for k in ("W", "H", "L", "R", "T", "B", "MON", "PREFIX", "COUNTIES", "JS", "ISLANDS", "REGIONS", "REGIONS_EN", "REGIONS_KO")},
     "power": {k: getattr(bp, k) for k in ("FUELS", "RENEW", "FUELS_KO", "LIGHTS", "LIGHTS_KO", "PLANTS_EN", "PLANTS_KO", "JA_TXT", "KO_TXT", "CSS", "JS", "WEEK", "WEEK_JA", "WEEK_KO", "WEEK_EN")},
     "ja": {"FOOT": i18n_ja.FOOT, "COUNTIES": i18n_ja.COUNTIES},
-    "ko": {"FOOT": i18n_ko.FOOT, "COUNTIES": i18n_ko.COUNTIES},
+    "ko": {"FOOT": i18n_ko.FOOT, "COUNTIES": i18n_ko.COUNTIES, "ISLAND_SHORT": i18n_ko.ISLAND_SHORT},
     "en": {"COUNTIES": i18n_en.COUNTIES},
 }
 def conv(o):

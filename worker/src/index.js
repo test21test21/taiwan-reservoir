@@ -1,17 +1,19 @@
 // taiwandata-updater：Cloudflare Worker（免費方案），只用 Cloudflare，不經過任何第三方。
-// 排程（UTC）：每小時 10 分 水庫；每小時 40 分 台電即時發電；25 分（每 6 小時）台電每日表格；台灣半夜備份。
-// Cloudflare 排程設定：10,40 * * * * 和 25 1,2,7,8,13,14,19,20 * * *
+// 排程（UTC）：每小時 10 分 水庫；每小時 40 分 台電即時發電；25 分（每 6 小時）台電每日表格；55 分 內政部出生死亡（一次抓一頁）；台灣半夜備份。
+// Cloudflare 排程設定：10,40 * * * *、25 1,2,7,8,13,14,19,20 * * * 和 55 * * * *
 // 網站讀 /data/... 時回傳 R2 裡最新的檔案，R2 沒有就交給 Cloudflare Pages 原本的檔案。
 // 電力頁、首頁、各水庫小頁：在 Pages 的靜態頁尾端加一行 <script>，由瀏覽器用最新資料重畫（伺服器免費 CPU 只有 10 毫秒）。
 // 程式碼裡沒有任何金鑰。
 import { update, backup, ORIGIN } from "./reservoir.js";
 import { updatePower } from "./power_fetch.js";
+import { updateBirths } from "./births_fetch.js";
 import POWER_JS from "../build/client_power.txt";
 import HOME_JS from "../build/client_home.txt";
 import RES_JS from "../build/client_reservoir.txt";
+import BIRTHS_JS from "../build/client_births.txt";
 
 const TYPES = { json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8", js: "text/javascript; charset=utf-8" };
-const LIVE = { "data/power/live.js": POWER_JS, "data/home/live.js": HOME_JS, "data/reservoir/live.js": RES_JS };
+const LIVE = { "data/power/live.js": POWER_JS, "data/home/live.js": HOME_JS, "data/reservoir/live.js": RES_JS, "data/births/live.js": BIRTHS_JS };
 // 這些頁面在尾端加一行 <script>，由瀏覽器換上最新數字
 const PAGES = { "/": "home", "/en/": "home", "/jp/": "home", "/kr/": "home", "/power/": "power", "/en/power/": "power", "/jp/power/": "power", "/kr/power/": "power" };
 
@@ -30,6 +32,7 @@ export default {
     const log = (name) => [(s) => console.log(name, "ok", JSON.stringify(s)), (e) => console.log(name, "失敗（沿用上一次）：", String(e))];
     const rd = (k) => read(env, k);
     if (m < 20) ctx.waitUntil(update(env).then(...log("水庫")));
+    else if (m >= 50) ctx.waitUntil(updateBirths(env, rd).then(...log("出生死亡")));
     else if (m < 35) {
       const part = h % 6 === 1 ? "reserve" : "daily";
       ctx.waitUntil(updatePower(env, rd, part).then(...log("電力 " + part)));
@@ -52,7 +55,8 @@ export default {
       }
     }
     const res = await fetch(request); // 其他檔案照常由 Cloudflare Pages 提供
-    const kind = PAGES[path] || (/^\/(?:(?:en|jp|kr)\/)?reservoir\/\d+\/$/.test(path) ? "reservoir" : null);
+    const kind = PAGES[path] || (/^\/(?:(?:en|jp|kr)\/)?reservoir\/\d+\/$/.test(path) ? "reservoir"
+    : /^\/(?:(?:en|jp|kr)\/)?births\/(?:[a-z-]+\/)?$/.test(path) ? "births" : null);
     if (kind && (res.headers.get("content-type") || "").includes("text/html")) {
       const tag = '<script src="/data/' + kind + '/live.js" defer></script>';
       return new HTMLRewriter().on("body", { element(el) { el.append(tag, { html: true }); } }).transform(res);
