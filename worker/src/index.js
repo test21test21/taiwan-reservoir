@@ -38,7 +38,8 @@ export default {
     const rd = (k) => read(env, k);
     if ((event.cron || "").includes("/5")) {  // 每 5 分鐘：民航局、觀光署這種大檔案，一次做一小段
       if (m % 10 < 5) ctx.waitUntil(updateFlights(env, rd).then(...log("航班")));
-      else ctx.waitUntil(updateTravel(env).then(...log("觀光")));
+      // 觀光署一天只要檢查 6 次；沒事做的時候這一格也給民航局用
+      else ctx.waitUntil(updateTravel(env).then((s) => (s === "觀光署：今天都檢查過了" ? updateFlights(env, rd) : s)).then(...log("觀光/航班")));
       return;
     }
     if (m < 20) ctx.waitUntil(update(env).then(...log("水庫")));

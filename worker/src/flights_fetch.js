@@ -5,6 +5,11 @@
 const CAA = (id) => `https://www.caa.gov.tw/FileAtt.ashx?lang=1&id=${id}`;
 export const SOURCES = { airports: 30683, segments: 30682, loadfactor: 30678, routes: 30680, routes_year: 34966 };
 const STATE = "state/flights.json";
+import { inflateSome, zipEntry } from "./inflate.js";
+import { scan } from "./ods_rows.js";
+import { parse, mergeCSV, toCSV, FIELDS, ROUTE_FIELDS } from "./flights_parse.js";
+const BUDGET = 60000;  // 每次大約解壓 60 KB（10 毫秒內做得完）
+const W = (kind) => `work/flights/${kind}/`;
 const UA = { "user-agent": "taiwandata.info" };
 
 function splitCSVLine(line) {
@@ -55,5 +60,84 @@ export async function updateFlights(env, read) {
     await env.SITE.put(STATE, JSON.stringify(st));
     return `民航局 ${job.kind} ${job.version} 原檔已存（${buf.byteLength} bytes）`;
   }
+  const pj = (st.queue || []).find((q) => q.downloaded && q.parse);
+  if (pj) {
+    const msg = pj.inflated ? await finish(env, read, pj) : await step(env, pj);
+    if (pj.finished) st.queue = st.queue.filter((q) => q !== pj);
+    await env.SITE.put(STATE, JSON.stringify(st));
+    return msg;
+  }
   return "民航局：沒有要做的事";
+}
+
+// 解壓一段 content.xml，把完整的列存成 work/flights/<kind>/p<n>.json
+async function step(env, job) {
+  const raw = await env.SITE.get(`data/flights/raw/${job.kind}.ods`);
+  if (!raw) { job.downloaded = false; return `民航局 ${job.kind}：原檔不見了，重抓`; }
+  const buf = await raw.arrayBuffer();
+  const e = zipEntry(buf, "content.xml");
+  const src = new Uint8Array(buf, e.start, e.csize);
+  const [wo, co] = job.pos ? await Promise.all([env.SITE.get(W(job.kind) + "win"), env.SITE.get(W(job.kind) + "carry")]) : [null, null];
+  const win = wo ? new Uint8Array(await wo.arrayBuffer()) : null;
+  const carry = co ? new Uint8Array(await co.arrayBuffer()) : new Uint8Array(0);
+  let r;
+  if (e.method === 0) {  // 沒壓縮：直接切
+    const from = job.pos ? job.pos.bit >>> 3 : 0, to = Math.min(src.length, from + BUDGET);
+    r = { out: src.slice(from, to), pos: { bit: to * 8, hdr: -1, left: 0 }, win: null, done: to >= src.length };
+  } else r = inflateSome(src, job.pos, win, BUDGET);
+  const bytes = new Uint8Array(carry.length + r.out.length);
+  bytes.set(carry); bytes.set(r.out, carry.length);
+  let cut = bytes.length;
+  if (!r.done) { cut = bytes.lastIndexOf(0x3c); if (cut < 0) cut = 0; }
+  const { items, rest } = scan(new TextDecoder().decode(bytes.subarray(0, cut)));
+  const n = job.parts || 0;
+  const puts = [env.SITE.put(W(job.kind) + `p${n}.json`, JSON.stringify(items))];
+  if (!r.done) {
+    const re = new TextEncoder().encode(rest), tail = bytes.subarray(cut);
+    const c2 = new Uint8Array(re.length + tail.length);
+    c2.set(re); c2.set(tail, re.length);
+    puts.push(env.SITE.put(W(job.kind) + "carry", c2));
+    if (r.win) puts.push(env.SITE.put(W(job.kind) + "win", r.win));
+  }
+  await Promise.all(puts);
+  job.parts = n + 1; job.pos = r.pos; job.out = (job.out || 0) + r.out.length;
+  if (r.done) job.inflated = true;
+  return `民航局 ${job.kind}：解開第 ${n + 1} 段（共 ${job.out} bytes${r.done ? "，解完了" : ""}）`;
+}
+
+// 全部解完：照分頁整理成網站用的 CSV，併進舊資料
+async function finish(env, read, job) {
+  const parts = await Promise.all(Array.from({ length: job.parts }, (_, i) => env.SITE.get(W(job.kind) + `p${i}.json`).then((o) => (o ? o.text() : null))));
+  if (parts.some((p) => p === null)) { Object.assign(job, { pos: null, parts: 0, out: 0, inflated: false }); return `民航局 ${job.kind}：分段不見了，重解`; }
+  const sheets = new Map();
+  let rows = null;
+  for (const p of parts) for (const x of JSON.parse(p)) {
+    if (typeof x === "string") { rows = []; sheets.set(x, rows); } else if (rows) rows.push(x);
+  }
+  const res = parse(job.kind, sheets);
+  const puts = [];
+  if (job.kind in FIELDS) {
+    if (res.length < 10) throw new Error(`民航局 ${job.kind}：整理結果太少，保留舊資料`);
+    const [fields, key] = FIELDS[job.kind];
+    puts.push([`data/flights/${job.kind}.csv`, mergeCSV(await read(`data/flights/${job.kind}.csv`), res, fields, key), "text/csv; charset=utf-8"]);
+  } else {
+    const [periods, through] = res;
+    if (!periods.size) throw new Error(`民航局 ${job.kind}：找不到航線資料，保留舊資料`);
+    for (const [p, rs] of periods) puts.push([`data/flights/routes/${p}.csv`, toCSV(ROUTE_FIELDS, rs), "text/csv; charset=utf-8"]);
+    if (through.size) {
+      const t = await read("data/flights/routes/ytd.json");
+      const old = t ? JSON.parse(t) : {};
+      for (const [k, v] of through) old[k] = v;
+      puts.push(["data/flights/routes/ytd.json", JSON.stringify(old, null, 1) + "\n", "application/json"]);
+    }
+  }
+  const st = await read("data/flights/source.json");
+  const seen = st ? JSON.parse(st) : {};
+  seen[job.kind] = job.version;
+  puts.push(["data/flights/source.json", JSON.stringify(seen, null, 1) + "\n", "application/json"]);
+  await Promise.all(puts.map(([k, v, ct]) => env.SITE.put(k, v, { httpMetadata: { contentType: ct } })));
+  const old = await env.SITE.list({ prefix: W(job.kind) });
+  if (old.objects.length) await env.SITE.delete(old.objects.map((o) => o.key));
+  job.finished = true;
+  return `民航局 ${job.kind} ${job.version}：網站資料已更新（${puts.length} 個檔案）`;
 }
