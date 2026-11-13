@@ -55,9 +55,9 @@ function parseTime(v) {
   const ms = Date.parse(iso);
   return Number.isNaN(ms) ? null : { ms, iso, date };
 }
-function latestById(rows, key, valid) {
+function latestById(rows2, key, valid) {
   const best = {}, good = {};
-  for (const r of rows) {
+  for (const r of rows2) {
     const id = String(r.reservoiridentifier || "").trim();
     const t = parseTime(r[key]);
     if (!id || !t) continue;
@@ -306,6 +306,29 @@ function fmt(x, spec) {
   if (width && s.length < Number(width)) s = zero ? neg ? "-" + s.slice(1).padStart(Number(width) - 1, "0") : s.padStart(Number(width), "0") : s.padStart(Number(width));
   return s;
 }
+function pyfloat(x) {
+  if (Number.isInteger(x) && Math.abs(x) < 1e16) return x.toFixed(1);
+  if (x !== 0 && Math.abs(x) < 1e-4) return x.toExponential().replace(/e([+-])(\d)$/, "e$10$2");
+  const r = String(x);
+  return r.replace(/e([+-])(\d)$/, "e$10$2");
+}
+function pyround(x, d = 0) {
+  const s = fixed(x, d);
+  const v = Number((x < 0 ? "-" : "") + s);
+  return d === 0 ? v : v;
+}
+function readCSV(text) {
+  if (!text) return [];
+  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.length);
+  if (!lines.length) return [];
+  const head = splitCSV(lines[0]);
+  return lines.slice(1).map((l) => {
+    const c = splitCSV(l);
+    const o = {};
+    head.forEach((h, i) => o[h] = c[i] === void 0 ? "" : c[i]);
+    return o;
+  });
+}
 function splitCSV(line) {
   if (!line.includes('"')) return line.split(",");
   const out = [];
@@ -332,7 +355,7 @@ function csvCell(v) {
   const s = String(v);
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
-var writeCSV = (head, rows) => [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+var writeCSV = (head, rows2) => [head, ...rows2].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 
 // src/power_fetch.js
 var BASE = "https://service.taipower.com.tw/data/opendata/apply/file/";
@@ -396,11 +419,11 @@ async function live(env, read2) {
   for (const u of units) tot[u.fuel] += u.mw || 0;
   const key = "data/power/hourly/" + t.slice(0, 7) + ".csv";
   const old = await read2(key);
-  const rows = old ? old.trimEnd().split(/\r?\n/).map(splitCSV) : [["time", ...FUELS]];
-  if (!rows.slice(1).some((r) => r[0] === t)) {
-    rows.push([t, ...FUELS.map((k) => fmt(tot[k], ".1f"))]);
-    const body = rows.slice(1).sort((a, b) => a.join("\0") < b.join("\0") ? -1 : 1);
-    await env.SITE.put(key, writeCSV(rows[0], body));
+  const rows2 = old ? old.trimEnd().split(/\r?\n/).map(splitCSV) : [["time", ...FUELS]];
+  if (!rows2.slice(1).some((r) => r[0] === t)) {
+    rows2.push([t, ...FUELS.map((k) => fmt(tot[k], ".1f"))]);
+    const body = rows2.slice(1).sort((a, b) => a.join("\0") < b.join("\0") ? -1 : 1);
+    await env.SITE.put(key, writeCSV(rows2[0], body));
   }
   return { time: t, units: units.length };
 }
@@ -611,7 +634,7 @@ async function pngPixels(data, maxY = Infinity) {
     o += c.length;
   }
   const raw = await inflate(all);
-  const stride = w * bpp, rows = [];
+  const stride = w * bpp, rows2 = [];
   let prev = new Uint8Array(stride), i = 0;
   for (let yy = 0; yy < Math.min(h, maxY + 1); yy++) {
     const f = raw[i], line = raw.subarray(i + 1, i + 1 + stride);
@@ -630,10 +653,10 @@ async function pngPixels(data, maxY = Infinity) {
       }
     }
     prev = line;
-    rows.push(line);
+    rows2.push(line);
   }
   const px = (yy, xx) => {
-    const L = rows[yy];
+    const L = rows2[yy];
     if (ctype === 6) return [L[xx * 4], L[xx * 4 + 1], L[xx * 4 + 2], L[xx * 4 + 3]];
     if (ctype === 2) return [L[xx * 3], L[xx * 3 + 1], L[xx * 3 + 2], 255];
     const k = L[xx];
@@ -731,10 +754,545 @@ async function updateAlert(env, read2, checkSite) {
 }
 var putJSON = (env, doc) => env.SITE.put("data/alert.json", JSON.stringify(doc, null, 1), { httpMetadata: { contentType: "application/json; charset=utf-8" } });
 
+// src/inflate.js
+var LBASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+var LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+var DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+var DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+var CLORD = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+function table2(lens, n2) {
+  let m = 0;
+  for (let i = 0; i < n2; i++) if (lens[i] > m) m = lens[i];
+  const cnt = new Uint16Array(16), next = new Uint16Array(16);
+  for (let i = 0; i < n2; i++) cnt[lens[i]]++;
+  cnt[0] = 0;
+  let code = 0;
+  for (let b = 1; b <= 15; b++) {
+    code = code + cnt[b - 1] << 1;
+    next[b] = code;
+  }
+  const size = 1 << m, t = new Int32Array(size);
+  for (let s = 0; s < n2; s++) {
+    const L = lens[s];
+    if (!L) continue;
+    let c = next[L]++, r = 0;
+    for (let k = 0; k < L; k++) {
+      r = r << 1 | c & 1;
+      c >>= 1;
+    }
+    for (let j = r; j < size; j += 1 << L) t[j] = s << 4 | L;
+  }
+  return { t, m, mask: size - 1 };
+}
+var FIXED;
+function fixed2() {
+  if (!FIXED) {
+    const l = new Uint8Array(288);
+    for (let i = 0; i < 288; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+    const d = new Uint8Array(30).fill(5);
+    FIXED = [table2(l, 288), table2(d, 30)];
+  }
+  return FIXED;
+}
+function inflateSome(src, pos, win, budget) {
+  let ip = 0, bb = 0, bc = 0;
+  const need = (n2) => {
+    while (bc < n2) {
+      bb |= (ip < src.length ? src[ip] : 0) << bc;
+      ip++;
+      bc += 8;
+    }
+  };
+  const bits = (n2) => {
+    need(n2);
+    const v = bb & (1 << n2) - 1;
+    bb >>>= n2;
+    bc -= n2;
+    return v;
+  };
+  const sym = (h) => {
+    need(h.m);
+    const e = h.t[bb & h.mask];
+    const L = e & 15;
+    if (!L) throw new Error("inflate: \u58DE\u6389\u7684\u8CC7\u6599");
+    bb >>>= L;
+    bc -= L;
+    return e >> 4;
+  };
+  const seek = (b) => {
+    ip = b >>> 3;
+    bb = 0;
+    bc = 0;
+    if (b & 7) bits(b & 7);
+  };
+  const at = () => ip * 8 - bc;
+  const header2 = () => {
+    const last = bits(1), type = bits(2);
+    if (type === 0) {
+      bb >>>= bc & 7;
+      bc -= bc & 7;
+      ip -= bc >> 3;
+      bb = 0;
+      bc = 0;
+      const left = src[ip] | src[ip + 1] << 8;
+      ip += 4;
+      return { last, type, left };
+    }
+    if (type === 1) {
+      const [lt, dt] = fixed2();
+      return { last, type, lt, dt };
+    }
+    if (type !== 2) throw new Error("inflate: \u4E0D\u8A8D\u8B58\u7684\u5340\u584A");
+    const hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4;
+    const cl = new Uint8Array(19);
+    for (let i = 0; i < hc; i++) cl[CLORD[i]] = bits(3);
+    const ct = table2(cl, 19);
+    const lens = new Uint8Array(hl + hd);
+    for (let i = 0; i < hl + hd; ) {
+      const s = sym(ct);
+      if (s < 16) lens[i++] = s;
+      else {
+        let rep, v = 0;
+        if (s === 16) {
+          v = lens[i - 1];
+          rep = 3 + bits(2);
+        } else if (s === 17) rep = 3 + bits(3);
+        else rep = 11 + bits(7);
+        while (rep--) lens[i++] = v;
+      }
+    }
+    return { last, type, lt: table2(lens.subarray(0, hl), hl), dt: table2(lens.subarray(hl), hd) };
+  };
+  const w0 = win ? win.length : 0;
+  let out = new Uint8Array(w0 + budget + 1024), op = w0;
+  if (w0) out.set(win);
+  const room = (n2) => {
+    if (op + n2 > out.length) {
+      const o = new Uint8Array(Math.max(out.length * 2, op + n2));
+      o.set(out.subarray(0, op));
+      out = o;
+    }
+  };
+  let blk = null, hdr = -1, done = false;
+  if (pos && pos.hdr >= 0) {
+    seek(pos.hdr);
+    hdr = pos.hdr;
+    blk = header2();
+    if (blk.type === 0) blk.left = pos.left;
+    seek(pos.bit);
+  } else seek(pos ? pos.bit : 0);
+  for (; ; ) {
+    if (!blk) {
+      hdr = at();
+      blk = header2();
+    }
+    if (blk.type === 0) {
+      const n2 = Math.min(blk.left, budget - (op - w0) > 0 ? budget - (op - w0) : 0);
+      room(n2);
+      out.set(src.subarray(ip, ip + n2), op);
+      op += n2;
+      ip += n2;
+      blk.left -= n2;
+      if (blk.left > 0) break;
+    } else {
+      let end = false;
+      while (op - w0 < budget) {
+        const s = sym(blk.lt);
+        if (s < 256) {
+          if (op >= out.length) room(1);
+          out[op++] = s;
+          continue;
+        }
+        if (s === 256) {
+          end = true;
+          break;
+        }
+        const li = s - 257, len = LBASE[li] + bits(LEXT[li]);
+        const di = sym(blk.dt), dist = DBASE[di] + bits(DEXT[di]);
+        if (dist > op) throw new Error("inflate: \u8DDD\u96E2\u8D85\u51FA\u7BC4\u570D");
+        room(len);
+        for (let k = 0; k < len; k++, op++) out[op] = out[op - dist];
+      }
+      if (!end) break;
+    }
+    if (blk.last) {
+      done = true;
+      break;
+    }
+    blk = null;
+    if (op - w0 >= budget) break;
+  }
+  const np = blk && !done ? { bit: at(), hdr, left: blk.left || 0 } : { bit: at(), hdr: -1, left: 0 };
+  return { out: out.slice(w0, op), pos: np, win: out.slice(Math.max(0, op - 32768), op), done };
+}
+function zipEntry(buf, name) {
+  const u = new Uint8Array(buf), dv = new DataView(buf);
+  let e = u.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 101010256) e--;
+  if (e < 0) throw new Error("zip: \u627E\u4E0D\u5230\u76EE\u9304");
+  let p = dv.getUint32(e + 16, true);
+  const n2 = dv.getUint16(e + 10, true), td = new TextDecoder();
+  for (let i = 0; i < n2; i++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    if (td.decode(u.subarray(p + 46, p + 46 + nl)) === name) {
+      const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+      return { method, start, csize, usize };
+    }
+    p += 46 + nl + xl + cl;
+  }
+  throw new Error("zip: \u6C92\u6709 " + name);
+}
+
+// src/ods_rows.js
+var ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+var unent = (s) => s.indexOf("&") < 0 ? s : s.replace(/&(#x[0-9a-fA-F]+|#\d+|\w+);/g, (m, e) => e[0] === "#" ? String.fromCodePoint(e[1] === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENT[e] ?? m);
+var attr = (a, name) => {
+  const m = a.match(new RegExp("(?:^|\\s)" + name + '\\s*=\\s*"([^"]*)"'));
+  return m ? unent(m[1]) : null;
+};
+var strip = (s) => s.replace(/^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g, "");
+var TAG = /<(\/?)([A-Za-z_][\w:.-]*)((?:[^>"]|"[^"]*")*?)(\/?)>|([^<]+)/g;
+function cells(inner) {
+  const row = [];
+  let depth = 0, cur = null;
+  TAG.lastIndex = 0;
+  for (let m; m = TAG.exec(inner); ) {
+    if (m[5] !== void 0) {
+      if (cur && depth > 0) cur.text += m[5];
+      continue;
+    }
+    const close = m[1] === "/", name = m[2], self = m[4] === "/";
+    if (close) {
+      depth--;
+      if (depth === 0 && cur) {
+        push(row, cur);
+        cur = null;
+      }
+      continue;
+    }
+    if (depth === 0) {
+      if (name === "table:table-cell" || name === "table:covered-table-cell") {
+        cur = { a: m[3], text: "" };
+        if (self) {
+          push(row, cur);
+          cur = null;
+          continue;
+        }
+      } else cur = null;
+    }
+    if (!self) depth++;
+  }
+  while (row.length && row[row.length - 1] === "") row.pop();
+  return row;
+}
+function push(row, c) {
+  const n2 = parseInt(attr(c.a, "table:number-columns-repeated") || "1", 10);
+  const v = strip(attr(c.a, "office:value") || unent(c.text));
+  for (let i = 0; i < Math.min(n2, 80); i++) row.push(v);
+}
+var EV = /<table:table\s((?:[^>"]|"[^"]*")*)>|<table:table-row\b((?:[^>"]|"[^"]*")*?)(?:\/>|>([\s\S]*?)<\/table:table-row>)/g;
+function scan(text) {
+  const items = [];
+  let end = 0;
+  EV.lastIndex = 0;
+  for (let m; m = EV.exec(text); ) {
+    if (m[1] !== void 0) {
+      if (m[1].endsWith("/")) continue;
+      items.push(attr(m[1], "table:name") || "");
+    } else items.push(m[3] === void 0 ? [] : cells(m[3]));
+    end = EV.lastIndex;
+  }
+  return { items, rest: text.slice(end) };
+}
+
+// src/flights_parse.js
+var AIRPORTS = {
+  "\u81FA\u7063\u6843\u5712\u570B\u969B\u6A5F\u5834": "TPE",
+  "\u9AD8\u96C4\u570B\u969B\u6A5F\u5834": "KHH",
+  "\u81FA\u5317\u677E\u5C71\u570B\u969B\u6A5F\u5834": "TSA",
+  "\u81FA\u4E2D\u570B\u969B\u6A5F\u5834": "RMQ",
+  "\u82B1\u84EE\u6A5F\u5834": "HUN",
+  "\u81FA\u6771\u6A5F\u5834": "TTT",
+  "\u6F8E\u6E56\u6A5F\u5834": "MZG",
+  "\u81FA\u5357\u6A5F\u5834": "TNN",
+  "\u5609\u7FA9\u6A5F\u5834": "CYI",
+  "\u4E03\u7F8E\u6A5F\u5834": "CMJ",
+  "\u671B\u5B89\u6A5F\u5834": "WOT",
+  "\u862D\u5DBC\u6A5F\u5834": "KYD",
+  "\u7DA0\u5CF6\u6A5F\u5834": "GNI",
+  "\u91D1\u9580\u6A5F\u5834": "KNH",
+  "\u99AC\u7956\u5317\u7AFF\u6A5F\u5834": "MFK",
+  "\u5C4F\u6771\u6A5F\u5834": "PIF",
+  "\u65B0\u7AF9\u6A5F\u5834": "HSZ",
+  "\u99AC\u7956\u5357\u7AFF\u6A5F\u5834": "LZN",
+  "\u6046\u6625\u6A5F\u5834": "HCN"
+};
+var LF_SHEETS = [["32", "ALL"], ["32-1", "TPE"], ["32-2", "KHH"], ["32-3", "TSA"], ["32-4", "RMQ"], ["32-5", "HUN"], ["32-6", "TNN"]];
+var ROUTE_SCOPES = { "": "ALL", "-1": "TPE", "-2": "KHH", "-3": "TSA", "-4": "RMQ" };
+var pystrip = (s) => s.replace(/^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g, "");
+var INT = /^\d{1,15}$/;
+function num3(x) {
+  if (INT.test(x)) return +x;
+  if (x === "") return null;
+  const s = pystrip(String(x).replace(/,/g, ""));
+  if (/^[+-]?(?:\d(?:_?\d)*(?:\.(?:\d(?:_?\d)*)?)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?$/.test(s)) return parseFloat(s.replace(/_/g, ""));
+  if (/^[+-]?(?:inf|infinity)$/i.test(s)) return s[0] === "-" ? -Infinity : Infinity;
+  if (/^[+-]?nan$/i.test(s)) return NaN;
+  return null;
+}
+var it = (x) => {
+  const v = num3(x);
+  return v !== null ? pyround(v) : 0;
+};
+var clean2 = (s) => (s || "").replace(/[\s　]+/g, "");
+var ROC = (y) => parseInt(y, 10) + 1911;
+var p2 = (m) => String(parseInt(m, 10)).padStart(2, "0");
+var first = (sheets) => sheets.values().next().value || [];
+function periodRows(rows2) {
+  const out = [];
+  let year = null;
+  for (const r of rows2) {
+    if (!r.length || !r[0]) continue;
+    const lab = clean2(r[0]);
+    let m = lab.match(/^(\d{2,3})年$/);
+    if (m) {
+      year = ROC(m[1]);
+      if (r.length > 2 && num3(r[1]) !== null) out.push([String(year), r]);
+      continue;
+    }
+    m = lab.match(/^(\d{1,2})月$/);
+    if (m && year) out.push([`${year}-${p2(m[1])}`, r]);
+  }
+  const partial = new Set(out.filter(([p], i) => p.length === 4 && i + 1 < out.length && out[i + 1][0] === `${p}-01`).map(([p]) => p));
+  return out.filter(([p]) => !partial.has(p));
+}
+function fixYears(rows2) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const r of rows2) seen.set(r.period + "\0" + (r.airport ?? ""), r);
+  return [...seen.values()];
+}
+function parseAirports(sheets) {
+  const rows2 = first(sheets);
+  const head = rows2.find((r) => r.length && r.some((c) => c.includes("\u81FA\u7063\u6843\u5712\u570B\u969B\u6A5F\u5834")));
+  const cols = [];
+  head.forEach((c, i) => {
+    const name = clean2(c).replace(/^\d+\./, "");
+    if (name === "\u7E3D\u8A08") cols.push(["ALL", i]);
+    else if (name in AIRPORTS) cols.push([AIRPORTS[name], i]);
+  });
+  if (!rows2.some((r) => r.includes("\u5408\u8A08"))) throw new Error("\u88683 \u683C\u5F0F\u8B8A\u4E86\uFF08\u627E\u4E0D\u5230\u300C\u5408\u8A08\u300D\uFF09");
+  const out = [];
+  for (const [period, r] of periodRows(rows2)) {
+    for (const [code, i] of cols) {
+      const flights = i < r.length ? it(r[i]) : 0, pax = i + 1 < r.length ? it(r[i + 1]) : 0;
+      const nxt = Math.min(...cols.map(([, k]) => k).filter((k) => k > i), head.length);
+      const cargo = nxt - 1 < r.length ? num3(r[nxt - 1]) : null;
+      out.push({ period, airport: code, flights, pax, cargo: cargo ? pyfloat(pyround(cargo, 1)) : "0" });
+    }
+  }
+  return fixYears(out);
+}
+var SEG = ["period", "flights", "flights_intl", "flights_cross", "flights_dom", "pax", "pax_intl", "pax_cross", "pax_dom", "pax_transit"];
+function parseSegments(sheets) {
+  const rows2 = sheets.get("5") || first(sheets);
+  const out = [];
+  for (const [period, r] of periodRows(rows2)) {
+    const v = r.slice(1, 10).map(it);
+    if (v.length < 9) continue;
+    const o = {};
+    SEG.forEach((k, i) => o[k] = i ? v[i - 1] : period);
+    out.push(o);
+  }
+  return fixYears(out);
+}
+function rocYear(rows2) {
+  for (const r of rows2.slice(0, 8)) for (const c of r) {
+    const m = clean2(c).match(/中華民國(\d{2,3})年/);
+    if (m) return ROC(m[1]);
+  }
+  return null;
+}
+function parseLoadfactor(sheets) {
+  const out = [];
+  for (const [name, scope] of LF_SHEETS) {
+    const rows2 = sheets.get(name);
+    if (!rows2 || !rows2.length) continue;
+    const y = rocYear(rows2);
+    let block = -1;
+    for (const r of rows2) {
+      if (r.length && clean2(r[0]) === "\u6708\u5225") {
+        block++;
+        continue;
+      }
+      const m = (r.length ? clean2(r[0]) : "").match(/^(\d{1,2})月$/);
+      if (!m || r.length < 13 || num3(r[1]) === null || !(block >= 0 && block <= 2)) continue;
+      const lf = num3(r[4]);
+      out.push({
+        month: `${y}-${p2(m[1])}`,
+        scope,
+        region: ["all", "intl", "cross"][block],
+        flights: it(r[1]),
+        seats: it(r[2]),
+        pax: it(r[3]),
+        lf: lf === null ? "" : pyfloat(lf),
+        in_pax: it(r[7]),
+        in_seats: it(r[6]),
+        out_pax: it(r[11]),
+        out_seats: it(r[10])
+      });
+    }
+  }
+  return out;
+}
+function routeSheet(rows2) {
+  const out = [];
+  let region = null, dest = null;
+  for (const r of rows2) {
+    if (r.length < 14) continue;
+    const a = clean2(r[0]), b = clean2(r[1]), c = clean2(r[2]);
+    if (a.startsWith("\u570B\u969B")) {
+      region = "intl";
+      dest = null;
+      continue;
+    }
+    if (a.startsWith("\u5169\u5CB8")) {
+      region = "cross";
+      dest = null;
+      continue;
+    }
+    if (b === "\u7E3D\u8A08" || a === "\u7E3D\u8A08" || !region) continue;
+    if (b && !c) {
+      dest = b;
+      continue;
+    }
+    if (c && dest && c !== "\u5408\u8A08") {
+      const v = r.slice(3, 15).map(it);
+      out.push({ region, dest, airline: c, flights: v[0], seats: v[1], pax: v[2], in_seats: v[5], in_pax: v[6], out_seats: v[9], out_pax: v[10] });
+    }
+  }
+  return out;
+}
+function periodOf(rows2) {
+  for (const r of rows2.slice(0, 10)) for (const c of r) {
+    const s = clean2(c);
+    let m = s.match(/中華民國(\d{2,3})年(\d{1,2})月至\d{2,3}年(\d{1,2})月/);
+    if (m) return [`${ROC(m[1])}-ytd`, parseInt(m[3], 10)];
+    m = s.match(/中華民國(\d{2,3})年(\d{1,2})月份/);
+    if (m) return [`${ROC(m[1])}-${p2(m[2])}`, null];
+    m = s.match(/^中華民國(\d{2,3})年$/);
+    if (m) return [String(ROC(m[1])), null];
+  }
+  return [null, null];
+}
+function parseRoutes(sheets) {
+  const out = /* @__PURE__ */ new Map(), through = /* @__PURE__ */ new Map();
+  for (const [name, rows2] of sheets) {
+    const m = name.match(/^(\d+)(-\d)?(_\d)?$/);
+    if (!m || m[3]) continue;
+    const scope = ROUTE_SCOPES[m[2] || ""];
+    if (!scope) continue;
+    const [period, upto] = periodOf(rows2);
+    if (!period) continue;
+    if (upto) through.set(period, upto);
+    for (const r of routeSheet(rows2)) {
+      if (!out.has(period)) out.set(period, []);
+      out.get(period).push({ scope, ...r });
+    }
+  }
+  return [out, through];
+}
+var FIELDS3 = {
+  airports: [["period", "airport", "flights", "pax", "cargo"], ["period", "airport"]],
+  segments: [SEG, ["period"]],
+  loadfactor: [["month", "scope", "region", "flights", "seats", "pax", "lf", "in_pax", "in_seats", "out_pax", "out_seats"], ["month", "scope", "region"]]
+};
+var ROUTE_FIELDS = ["scope", "region", "dest", "airline", "flights", "seats", "pax", "in_pax", "in_seats", "out_pax", "out_seats"];
+var toCSV = (fields, rows2) => writeCSV(fields, rows2.map((r) => fields.map((f) => r[f] === void 0 || r[f] === null ? "" : r[f])));
+function mergeCSV(oldText, rows2, fields, key) {
+  const old = /* @__PURE__ */ new Map();
+  for (const r of readCSV(oldText || "")) old.set(key.map((k) => r[k]).join("\0"), r);
+  for (const r of rows2) old.set(key.map((k) => String(r[k])).join("\0"), r);
+  const ks = [...old.keys()].sort(pycmp);
+  return toCSV(fields, ks.map((k) => old.get(k)));
+}
+var SUR = /[\uD800-\uDFFF]/;
+function pycmp(a, b) {
+  if (!SUR.test(a) && !SUR.test(b)) return a < b ? -1 : a > b ? 1 : 0;
+  const A = [...a], B = [...b];
+  for (let i = 0; i < Math.min(A.length, B.length); i++) if (A[i] !== B[i]) return A[i].codePointAt(0) - B[i].codePointAt(0);
+  return A.length - B.length;
+}
+function parse(kind, sheets) {
+  if (kind === "airports") return parseAirports(sheets);
+  if (kind === "segments") return parseSegments(sheets);
+  if (kind === "loadfactor") return parseLoadfactor(sheets);
+  return parseRoutes(sheets);
+}
+function routeRow(st, r, out) {
+  if (r.length < 14) return;
+  const a = clean2(r[0]), b = clean2(r[1]), c = clean2(r[2]);
+  if (a.startsWith("\u570B\u969B")) {
+    st.region = "intl";
+    st.dest = null;
+    return;
+  }
+  if (a.startsWith("\u5169\u5CB8")) {
+    st.region = "cross";
+    st.dest = null;
+    return;
+  }
+  if (b === "\u7E3D\u8A08" || a === "\u7E3D\u8A08" || !st.region) return;
+  if (b && !c) {
+    st.dest = b;
+    return;
+  }
+  if (c && st.dest && c !== "\u5408\u8A08") {
+    const v = r.slice(3, 15).map(it);
+    const o = { scope: st.scope, region: st.region, dest: st.dest, airline: c, flights: v[0], seats: v[1], pax: v[2], in_seats: v[5], in_pax: v[6], out_seats: v[9], out_pax: v[10] };
+    out.push([st.period, ROUTE_FIELDS.map((f) => csvCell(o[f] ?? "")).join(",")]);
+  }
+}
+function routeStart(st, out) {
+  const [period, upto] = periodOf(st.buf);
+  if (!period) {
+    st.skip = true;
+    st.buf = null;
+    return;
+  }
+  st.period = period;
+  if (upto) st.through[period] = upto;
+  const rows2 = st.buf;
+  st.buf = null;
+  for (const r of rows2) routeRow(st, r, out);
+}
+function feedRoutes(st, items, end, out) {
+  st.through ||= {};
+  for (const x of items) {
+    if (typeof x === "string") {
+      if (st.buf) routeStart(st, out);
+      const m = x.match(/^(\d+)(-\d)?(_\d)?$/);
+      const scope = m && !m[3] ? ROUTE_SCOPES[m[2] || ""] : void 0;
+      Object.assign(st, { skip: !scope, scope: scope || null, buf: scope ? [] : null, period: null, region: null, dest: null });
+      continue;
+    }
+    if (st.skip || st.skip === void 0) continue;
+    if (st.buf) {
+      st.buf.push(x);
+      if (st.buf.length >= 10) routeStart(st, out);
+      continue;
+    }
+    routeRow(st, x, out);
+  }
+  if (end && st.buf) routeStart(st, out);
+}
+
 // src/flights_fetch.js
 var CAA = (id) => `https://www.caa.gov.tw/FileAtt.ashx?lang=1&id=${id}`;
 var SOURCES = { airports: 30683, segments: 30682, loadfactor: 30678, routes: 30680, routes_year: 34966 };
 var STATE2 = "state/flights.json";
+var BUDGET = 6e4;
+var W = (kind) => `work/flights/${kind}/`;
 var UA = { "user-agent": "taiwandata.info" };
 function splitCSVLine(line) {
   const out = [];
@@ -794,7 +1352,233 @@ async function updateFlights(env, read2) {
     await env.SITE.put(STATE2, JSON.stringify(st));
     return `\u6C11\u822A\u5C40 ${job.kind} ${job.version} \u539F\u6A94\u5DF2\u5B58\uFF08${buf.byteLength} bytes\uFF09`;
   }
+  const pj = (st.queue || []).find((q) => q.downloaded && q.parse);
+  if (pj) {
+    if ((pj.tries || 0) >= 5) {
+      st.queue = st.queue.filter((q) => q !== pj);
+      await env.SITE.put(STATE2, JSON.stringify(st));
+      throw new Error(`\u6C11\u822A\u5C40 ${pj.kind}\uFF1A\u6574\u7406\u4E00\u76F4\u5931\u6557\uFF0C\u5148\u653E\u68C4\uFF08\u7DB2\u7AD9\u6CBF\u7528\u820A\u8CC7\u6599\uFF09`);
+    }
+    pj.tries = (pj.tries || 0) + 1;
+    await env.SITE.put(STATE2, JSON.stringify(st));
+    const msg = pj.inflated ? await finish(env, read2, pj) : await step(env, pj);
+    pj.tries = 0;
+    if (pj.finished) st.queue = st.queue.filter((q) => q !== pj);
+    await env.SITE.put(STATE2, JSON.stringify(st));
+    return msg;
+  }
   return "\u6C11\u822A\u5C40\uFF1A\u6C92\u6709\u8981\u505A\u7684\u4E8B";
+}
+async function step(env, job) {
+  const raw = await env.SITE.get(`data/flights/raw/${job.kind}.ods`);
+  if (!raw) {
+    job.downloaded = false;
+    return `\u6C11\u822A\u5C40 ${job.kind}\uFF1A\u539F\u6A94\u4E0D\u898B\u4E86\uFF0C\u91CD\u6293`;
+  }
+  const buf = await raw.arrayBuffer();
+  const e = zipEntry(buf, "content.xml");
+  const src = new Uint8Array(buf, e.start, e.csize);
+  const [wo, co] = job.pos ? await Promise.all([env.SITE.get(W(job.kind) + "win"), env.SITE.get(W(job.kind) + "carry")]) : [null, null];
+  const win = wo ? new Uint8Array(await wo.arrayBuffer()) : null;
+  const carry = co ? new Uint8Array(await co.arrayBuffer()) : new Uint8Array(0);
+  let r;
+  if (e.method === 0) {
+    const from = job.pos ? job.pos.bit >>> 3 : 0, to = Math.min(src.length, from + BUDGET);
+    r = { out: src.slice(from, to), pos: { bit: to * 8, hdr: -1, left: 0 }, win: null, done: to >= src.length };
+  } else r = inflateSome(src, job.pos, win, BUDGET);
+  const bytes = new Uint8Array(carry.length + r.out.length);
+  bytes.set(carry);
+  bytes.set(r.out, carry.length);
+  let cut = bytes.length;
+  if (!r.done) {
+    cut = bytes.lastIndexOf(60);
+    if (cut < 0) cut = 0;
+  }
+  const { items, rest } = scan(new TextDecoder().decode(bytes.subarray(0, cut)));
+  const n2 = job.parts || 0;
+  let part = items;
+  if (!(job.kind in FIELDS3)) {
+    part = [];
+    job.rs ||= {};
+    feedRoutes(job.rs, items, r.done, part);
+  }
+  const puts = [env.SITE.put(W(job.kind) + `p${n2}.json`, JSON.stringify(part))];
+  if (!r.done) {
+    const re = new TextEncoder().encode(rest), tail = bytes.subarray(cut);
+    const c2 = new Uint8Array(re.length + tail.length);
+    c2.set(re);
+    c2.set(tail, re.length);
+    puts.push(env.SITE.put(W(job.kind) + "carry", c2));
+    if (r.win) puts.push(env.SITE.put(W(job.kind) + "win", r.win));
+  }
+  await Promise.all(puts);
+  job.parts = n2 + 1;
+  job.pos = r.pos;
+  job.out = (job.out || 0) + r.out.length;
+  if (r.done) job.inflated = true;
+  return `\u6C11\u822A\u5C40 ${job.kind}\uFF1A\u89E3\u958B\u7B2C ${n2 + 1} \u6BB5\uFF08\u5171 ${job.out} bytes${r.done ? "\uFF0C\u89E3\u5B8C\u4E86" : ""}\uFF09`;
+}
+async function finish(env, read2, job) {
+  const parts = await Promise.all(Array.from({ length: job.parts }, (_, i) => env.SITE.get(W(job.kind) + `p${i}.json`).then((o) => o ? o.text() : null)));
+  if (parts.some((p) => p === null)) {
+    Object.assign(job, { pos: null, parts: 0, out: 0, inflated: false, rs: null });
+    return `\u6C11\u822A\u5C40 ${job.kind}\uFF1A\u5206\u6BB5\u4E0D\u898B\u4E86\uFF0C\u91CD\u89E3`;
+  }
+  const puts = [];
+  if (job.kind in FIELDS3) {
+    const sheets = /* @__PURE__ */ new Map();
+    let rows2 = null;
+    for (const p of parts) for (const x of JSON.parse(p)) {
+      if (typeof x === "string") {
+        rows2 = [];
+        sheets.set(x, rows2);
+      } else if (rows2) rows2.push(x);
+    }
+    const res = parse(job.kind, sheets);
+    if (res.length < 10) throw new Error(`\u6C11\u822A\u5C40 ${job.kind}\uFF1A\u6574\u7406\u7D50\u679C\u592A\u5C11\uFF0C\u4FDD\u7559\u820A\u8CC7\u6599`);
+    const [fields, key] = FIELDS3[job.kind];
+    puts.push([`data/flights/${job.kind}.csv`, mergeCSV(await read2(`data/flights/${job.kind}.csv`), res, fields, key), "text/csv; charset=utf-8"]);
+  } else {
+    const periods = /* @__PURE__ */ new Map();
+    for (const p of parts) for (const [k, line] of JSON.parse(p)) {
+      if (!periods.has(k)) periods.set(k, []);
+      periods.get(k).push(line);
+    }
+    if (!periods.size) throw new Error(`\u6C11\u822A\u5C40 ${job.kind}\uFF1A\u627E\u4E0D\u5230\u822A\u7DDA\u8CC7\u6599\uFF0C\u4FDD\u7559\u820A\u8CC7\u6599`);
+    const head = ROUTE_FIELDS.join(",") + "\r\n";
+    for (const [p, ls] of periods) puts.push([`data/flights/routes/${p}.csv`, head + ls.join("\r\n") + "\r\n", "text/csv; charset=utf-8"]);
+    const through = Object.entries(job.rs && job.rs.through || {});
+    if (through.length) {
+      const t = await read2("data/flights/routes/ytd.json");
+      const old2 = t ? JSON.parse(t) : {};
+      for (const [k, v] of through) old2[k] = v;
+      puts.push(["data/flights/routes/ytd.json", JSON.stringify(old2, null, 1) + "\n", "application/json"]);
+    }
+  }
+  const st = await read2("data/flights/source.json");
+  const seen = st ? JSON.parse(st) : {};
+  seen[job.kind] = job.version;
+  puts.push(["data/flights/source.json", JSON.stringify(seen, null, 1) + "\n", "application/json"]);
+  await Promise.all(puts.map(([k, v, ct]) => env.SITE.put(k, v, { httpMetadata: { contentType: ct } })));
+  const old = await env.SITE.list({ prefix: W(job.kind) });
+  if (old.objects.length) await env.SITE.delete(old.objects.map((o) => o.key));
+  job.finished = true;
+  return `\u6C11\u822A\u5C40 ${job.kind} ${job.version}\uFF1A\u7DB2\u7AD9\u8CC7\u6599\u5DF2\u66F4\u65B0\uFF08${puts.length} \u500B\u6A94\u6848\uFF09`;
+}
+
+// src/travel_build.js
+var PURPOSES = ["\u696D\u52D9", "\u89C0\u5149", "\u63A2\u89AA", "\u6703\u8B70", "\u6C42\u5B78", "\u5C55\u89BD", "\u91AB\u7642", "\u5176\u4ED6"];
+var PORTS = ["\u98DB\u6A5F\u677E\u5C71", "\u98DB\u6A5F\u6843\u5712", "\u98DB\u6A5F\u81FA\u4E2D", "\u98DB\u6A5F\u9AD8\u96C4", "\u98DB\u6A5F\u5176\u4ED6", "\u8F2A\u8239\u5C0F\u8A08"];
+function rows(text) {
+  text = text.replace(/^﻿/, "");
+  const out = [];
+  let row = [], cur = "", q = false, i = 0, any = false;
+  const n2 = text.length;
+  while (i < n2) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cur += '"';
+          i += 2;
+          continue;
+        }
+        q = false;
+        i++;
+        continue;
+      }
+      cur += ch;
+      i++;
+      continue;
+    }
+    if (ch === '"' && cur === "") {
+      q = true;
+      any = true;
+      i++;
+      continue;
+    }
+    if (ch === ",") {
+      row.push(cur);
+      cur = "";
+      any = true;
+      i++;
+      continue;
+    }
+    if (ch === "\r" || ch === "\n") {
+      if (any || cur !== "") row.push(cur);
+      out.push(row);
+      row = [];
+      cur = "";
+      any = false;
+      i += ch === "\r" && text[i + 1] === "\n" ? 2 : 1;
+      continue;
+    }
+    cur += ch;
+    i++;
+  }
+  if (any || cur !== "") {
+    row.push(cur);
+    out.push(row);
+  }
+  return out;
+}
+var pyStrip = (s) => s.replace(/^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g, "");
+var isDigit = (s) => s.length > 0 && /^\d+$/.test(s);
+function it2(x) {
+  x = pyStrip(String(x).replace(/,/g, "").replace(/%/g, "").trim());
+  x = x.replace(/_/g, "");
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(x)) return null;
+  return Math.trunc(parseFloat(x));
+}
+function place(s) {
+  s = pyStrip(s).replace(/\s+/g, " ");
+  return s.replace(/([^\x00-\x7f])([A-Za-z])/g, "$1 $2");
+}
+function wide(text) {
+  const r = rows(text);
+  const years = r[0].slice(2);
+  const out = [];
+  for (const row of r.slice(1)) {
+    if (row.length < 3) continue;
+    const vals = row.slice(2);
+    for (let k = 0; k < Math.min(years.length, vals.length); k++) {
+      const v = it2(vals[k]), y = pyStrip(years[k]);
+      if (v !== null && isDigit(y)) out.push([parseInt(years[k], 10), pyStrip(row[0]), place(row[1]), v]);
+    }
+  }
+  return out;
+}
+function yearlyTotal(text, col) {
+  const r = rows(text);
+  const i = r[0].includes(col) ? r[0].indexOf(col) : 1;
+  const o = /* @__PURE__ */ new Map();
+  for (const row of r.slice(1)) if (row.length && isDigit(pyStrip(row[0])) && it2(row[i]) !== null) o.set(parseInt(row[0], 10), it2(row[i]));
+  return o;
+}
+function long(text, cols) {
+  const r = rows(text);
+  const head = r[0].map(pyStrip);
+  const out = [];
+  for (const row of r.slice(1)) {
+    if (row.length < head.length || !isDigit(pyStrip(row[0]))) continue;
+    const p = place(row[2]);
+    for (const c of cols) {
+      const k = head.indexOf(c);
+      if (k >= 0 && it2(row[k]) !== null) out.push([parseInt(row[0], 10), p, c, it2(row[k])]);
+    }
+  }
+  return out;
+}
+function build2(src) {
+  const inb = yearlyTotal(src[12], "\u7E3D\u8A08\u4EBA\u6578"), outb = yearlyTotal(src[17], "\u5408\u8A08");
+  const ys = [.../* @__PURE__ */ new Set([...inb.keys(), ...outb.keys()])].sort((a, b) => a - b);
+  return {
+    "inbound.csv": writeCSV(["year", "area", "place", "count"], wide(src[7])),
+    "outbound.csv": writeCSV(["year", "area", "place", "count"], wide(src[1])),
+    "totals.csv": writeCSV(["year", "inbound", "outbound"], ys.map((y) => [y, inb.has(y) ? inb.get(y) : "", outb.has(y) ? outb.get(y) : ""])),
+    "purpose.csv": writeCSV(["year", "place", "purpose", "count"], long(src[6], PURPOSES)),
+    "ports.csv": writeCSV(["year", "place", "port", "count"], long(src[13], PORTS))
+  };
 }
 
 // src/travel_fetch.js
@@ -814,7 +1598,22 @@ async function updateTravel(env) {
     st.done = [];
   }
   const n2 = TRAVEL_IDS.find((x) => !st.done.includes(x));
-  if (n2 === void 0) return "\u89C0\u5149\u7F72\uFF1A\u4ECA\u5929\u90FD\u6AA2\u67E5\u904E\u4E86" + (st.changed.length ? "\uFF08\u5F85\u6574\u7406\uFF1A" + st.changed.join(",") + "\uFF09" : "");
+  if (n2 === void 0) {
+    if (!st.changed.length && st.built) return "\u89C0\u5149\u7F72\uFF1A\u4ECA\u5929\u90FD\u6AA2\u67E5\u904E\u4E86";
+    const src = {};
+    for (const id of TRAVEL_IDS) {
+      const o = await env.SITE.get(`data/travel/raw/${id}.csv`);
+      if (!o) return `\u89C0\u5149\u7F72\uFF1A\u7F3A\u539F\u6A94 ${id}`;
+      src[id] = new TextDecoder().decode(await o.arrayBuffer());
+    }
+    const out = build2(src);
+    if (out["totals.csv"].split("\n").length < 30 || out["inbound.csv"].length < 1e4) throw new Error("\u89C0\u5149\u7F72\uFF1A\u6574\u7406\u7D50\u679C\u592A\u5C11\uFF0C\u4FDD\u7559\u820A\u8CC7\u6599");
+    for (const f in out) await env.SITE.put(`data/travel/${f}`, out[f], { httpMetadata: { contentType: "text/csv; charset=utf-8" } });
+    st.changed = [];
+    st.built = true;
+    await env.SITE.put(STATE3, JSON.stringify(st));
+    return "\u89C0\u5149\u7F72\uFF1A\u7DB2\u7AD9\u8CC7\u6599\u5DF2\u66F4\u65B0";
+  }
   const r = await fetch(URL2(n2), { headers: { "user-agent": "taiwandata.info" }, cf: { cacheTtl: 0 } });
   if (!r.ok) throw new Error(`\u89C0\u5149\u7F72 ${n2} HTTP ${r.status}`);
   const buf = await r.arrayBuffer();
@@ -870,7 +1669,7 @@ var src_default = {
     const rd = (k) => read(env, k);
     if ((event.cron || "").includes("/5")) {
       if (m % 10 < 5) ctx.waitUntil(updateFlights(env, rd).then(...log("\u822A\u73ED")));
-      else ctx.waitUntil(updateTravel(env).then(...log("\u89C0\u5149")));
+      else ctx.waitUntil(updateTravel(env).then((s) => s === "\u89C0\u5149\u7F72\uFF1A\u4ECA\u5929\u90FD\u6AA2\u67E5\u904E\u4E86" ? updateFlights(env, rd) : s).then(...log("\u89C0\u5149/\u822A\u73ED")));
       return;
     }
     if (m < 20) ctx.waitUntil(update(env).then(...log("\u6C34\u5EAB")));

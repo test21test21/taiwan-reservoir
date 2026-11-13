@@ -7,7 +7,7 @@ export const SOURCES = { airports: 30683, segments: 30682, loadfactor: 30678, ro
 const STATE = "state/flights.json";
 import { inflateSome, zipEntry } from "./inflate.js";
 import { scan } from "./ods_rows.js";
-import { parse, mergeCSV, toCSV, FIELDS, ROUTE_FIELDS } from "./flights_parse.js";
+import { parse, mergeCSV, FIELDS, ROUTE_FIELDS, feedRoutes } from "./flights_parse.js";
 const BUDGET = 60000;  // 每次大約解壓 60 KB（10 毫秒內做得完）
 const W = (kind) => `work/flights/${kind}/`;
 const UA = { "user-agent": "taiwandata.info" };
@@ -62,7 +62,16 @@ export async function updateFlights(env, read) {
   }
   const pj = (st.queue || []).find((q) => q.downloaded && q.parse);
   if (pj) {
+    // 同一步連續失敗（例如超過 CPU 被中斷）5 次就放棄這個檔案，等下個月新版，不要一直卡住
+    if ((pj.tries || 0) >= 5) {
+      st.queue = st.queue.filter((q) => q !== pj);
+      await env.SITE.put(STATE, JSON.stringify(st));
+      throw new Error(`民航局 ${pj.kind}：整理一直失敗，先放棄（網站沿用舊資料）`);
+    }
+    pj.tries = (pj.tries || 0) + 1;
+    await env.SITE.put(STATE, JSON.stringify(st));
     const msg = pj.inflated ? await finish(env, read, pj) : await step(env, pj);
+    pj.tries = 0;
     if (pj.finished) st.queue = st.queue.filter((q) => q !== pj);
     await env.SITE.put(STATE, JSON.stringify(st));
     return msg;
@@ -91,7 +100,9 @@ async function step(env, job) {
   if (!r.done) { cut = bytes.lastIndexOf(0x3c); if (cut < 0) cut = 0; }
   const { items, rest } = scan(new TextDecoder().decode(bytes.subarray(0, cut)));
   const n = job.parts || 0;
-  const puts = [env.SITE.put(W(job.kind) + `p${n}.json`, JSON.stringify(items))];
+  let part = items;
+  if (!(job.kind in FIELDS)) { part = []; job.rs ||= {}; feedRoutes(job.rs, items, r.done, part); }  // 航線表很大：邊解邊整理
+  const puts = [env.SITE.put(W(job.kind) + `p${n}.json`, JSON.stringify(part))];
   if (!r.done) {
     const re = new TextEncoder().encode(rest), tail = bytes.subarray(cut);
     const c2 = new Uint8Array(re.length + tail.length);
@@ -108,23 +119,26 @@ async function step(env, job) {
 // 全部解完：照分頁整理成網站用的 CSV，併進舊資料
 async function finish(env, read, job) {
   const parts = await Promise.all(Array.from({ length: job.parts }, (_, i) => env.SITE.get(W(job.kind) + `p${i}.json`).then((o) => (o ? o.text() : null))));
-  if (parts.some((p) => p === null)) { Object.assign(job, { pos: null, parts: 0, out: 0, inflated: false }); return `民航局 ${job.kind}：分段不見了，重解`; }
-  const sheets = new Map();
-  let rows = null;
-  for (const p of parts) for (const x of JSON.parse(p)) {
-    if (typeof x === "string") { rows = []; sheets.set(x, rows); } else if (rows) rows.push(x);
-  }
-  const res = parse(job.kind, sheets);
+  if (parts.some((p) => p === null)) { Object.assign(job, { pos: null, parts: 0, out: 0, inflated: false, rs: null }); return `民航局 ${job.kind}：分段不見了，重解`; }
   const puts = [];
   if (job.kind in FIELDS) {
+    const sheets = new Map();
+    let rows = null;
+    for (const p of parts) for (const x of JSON.parse(p)) {
+      if (typeof x === "string") { rows = []; sheets.set(x, rows); } else if (rows) rows.push(x);
+    }
+    const res = parse(job.kind, sheets);
     if (res.length < 10) throw new Error(`民航局 ${job.kind}：整理結果太少，保留舊資料`);
     const [fields, key] = FIELDS[job.kind];
     puts.push([`data/flights/${job.kind}.csv`, mergeCSV(await read(`data/flights/${job.kind}.csv`), res, fields, key), "text/csv; charset=utf-8"]);
   } else {
-    const [periods, through] = res;
+    const periods = new Map();
+    for (const p of parts) for (const [k, line] of JSON.parse(p)) { if (!periods.has(k)) periods.set(k, []); periods.get(k).push(line); }
     if (!periods.size) throw new Error(`民航局 ${job.kind}：找不到航線資料，保留舊資料`);
-    for (const [p, rs] of periods) puts.push([`data/flights/routes/${p}.csv`, toCSV(ROUTE_FIELDS, rs), "text/csv; charset=utf-8"]);
-    if (through.size) {
+    const head = ROUTE_FIELDS.join(",") + "\r\n";
+    for (const [p, ls] of periods) puts.push([`data/flights/routes/${p}.csv`, head + ls.join("\r\n") + "\r\n", "text/csv; charset=utf-8"]);
+    const through = Object.entries((job.rs && job.rs.through) || {});
+    if (through.length) {
       const t = await read("data/flights/routes/ytd.json");
       const old = t ? JSON.parse(t) : {};
       for (const [k, v] of through) old[k] = v;

@@ -181,3 +181,44 @@ export function parse(kind, sheets) {
   if (kind === "loadfactor") return parseLoadfactor(sheets);
   return parseRoutes(sheets);
 }
+
+// 航線表（routes、routes_year）邊解邊整理：每次只拿到一段列，狀態 st 存起來下次接著用。
+// 結果 out：[[期間, CSV 一列]…]；st.through：{期間: 到幾月}
+import { csvCell } from "./py.js";
+function routeRow(st, r, out) {
+  if (r.length < 14) return;
+  const a = clean(r[0]), b = clean(r[1]), c = clean(r[2]);
+  if (a.startsWith("國際")) { st.region = "intl"; st.dest = null; return; }
+  if (a.startsWith("兩岸")) { st.region = "cross"; st.dest = null; return; }
+  if (b === "總計" || a === "總計" || !st.region) return;
+  if (b && !c) { st.dest = b; return; }
+  if (c && st.dest && c !== "合計") {
+    const v = r.slice(3, 15).map(it);
+    const o = { scope: st.scope, region: st.region, dest: st.dest, airline: c, flights: v[0], seats: v[1], pax: v[2], in_seats: v[5], in_pax: v[6], out_seats: v[9], out_pax: v[10] };
+    out.push([st.period, ROUTE_FIELDS.map((f) => csvCell(o[f] ?? "")).join(",")]);
+  }
+}
+function routeStart(st, out) {  // 前 10 列收齊（或分頁結束）：決定期間，把收著的列處理掉
+  const [period, upto] = periodOf(st.buf);
+  if (!period) { st.skip = true; st.buf = null; return; }
+  st.period = period;
+  if (upto) st.through[period] = upto;
+  const rows = st.buf; st.buf = null;
+  for (const r of rows) routeRow(st, r, out);
+}
+export function feedRoutes(st, items, end, out) {
+  st.through ||= {};
+  for (const x of items) {
+    if (typeof x === "string") {
+      if (st.buf) routeStart(st, out);
+      const m = x.match(/^(\d+)(-\d)?(_\d)?$/);
+      const scope = m && !m[3] ? ROUTE_SCOPES[m[2] || ""] : undefined;
+      Object.assign(st, { skip: !scope, scope: scope || null, buf: scope ? [] : null, period: null, region: null, dest: null });
+      continue;
+    }
+    if (st.skip || st.skip === undefined) continue;
+    if (st.buf) { st.buf.push(x); if (st.buf.length >= 10) routeStart(st, out); continue; }
+    routeRow(st, x, out);
+  }
+  if (end && st.buf) routeStart(st, out);
+}
