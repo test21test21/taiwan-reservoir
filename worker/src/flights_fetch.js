@@ -39,10 +39,15 @@ export async function updateFlights(env, read) {
       if (!version || !url) throw new Error(`民航局 ${kind} 版本表看不懂`);
       const raw = await env.SITE.head(`data/flights/raw/${kind}.ods`);
       const rawVer = raw && raw.customMetadata ? decodeURIComponent(raw.customMetadata.version || "") : "";
-      if (seen[kind] !== version || rawVer !== version) queue.push({ kind, version, url, parse: seen[kind] !== version });
+      // done：Worker 自己整理過的檔案（第一次會把現有版本也整理一遍，確認結果和網站上的一樣）
+      const parse = seen[kind] !== version || !(st.done || []).includes(kind);
+      if (parse || rawVer !== version) queue.push({ kind, version, url, parse, downloaded: rawVer === version });
     }
     st.checked = today;
-    st.queue = queue.concat(st.queue || []).filter((x, i, a) => a.findIndex((y) => y.kind === x.kind) === i);
+    // 同一個檔案、同一版已經在做：保留進度；版本不同就用新的
+    const prev = st.queue || [];
+    st.queue = queue.map((q) => prev.find((p) => p.kind === q.kind && p.version === q.version) || q)
+      .concat(prev.filter((p) => !queue.some((q) => q.kind === p.kind)));
     await env.SITE.put(STATE, JSON.stringify(st));
     return "民航局版本檢查：" + (queue.map((q) => q.kind + " " + q.version).join("、") || "都沒變");
   }
@@ -72,7 +77,7 @@ export async function updateFlights(env, read) {
     await env.SITE.put(STATE, JSON.stringify(st));
     const msg = pj.inflated ? await finish(env, read, pj) : await step(env, pj);
     pj.tries = 0;
-    if (pj.finished) st.queue = st.queue.filter((q) => q !== pj);
+    if (pj.finished) { st.queue = st.queue.filter((q) => q !== pj); st.done = [...new Set([...(st.done || []), pj.kind])]; }
     await env.SITE.put(STATE, JSON.stringify(st));
     return msg;
   }

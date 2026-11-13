@@ -114,9 +114,11 @@ export function splitCSV(line) {
   out.push(cur);
   return out;
 }
+const NEEDQ = /[",\r\n]/;
 export function csvCell(v) {
+  if (typeof v === "number") return String(v);
   const s = String(v);
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  return NEEDQ.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 export const writeCSV = (head, rows) => [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 

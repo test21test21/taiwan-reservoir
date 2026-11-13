@@ -3,7 +3,7 @@
 const URL = (n) => `https://stat.taiwan.net.tw/data/opendata/${n}`;
 export const TRAVEL_IDS = [7, 1, 12, 17, 6, 13];
 const STATE = "state/travel.json";
-import { build } from "./travel_build.js";
+import { JOBS, SRC, buildPart } from "./travel_build.js";
 
 async function sha(buf) {
   const h = await crypto.subtle.digest("SHA-256", buf);
@@ -18,17 +18,29 @@ export async function updateTravel(env) {
   const n = TRAVEL_IDS.find((x) => !st.done.includes(x));
   if (n === undefined) {
     if (!st.changed.length && st.built) return "觀光署：今天都檢查過了";
-    // 有新資料（或還沒整理過）：6 個原檔整理成網站用的 CSV，存到 data/travel/
-    const src = {};
-    for (const id of TRAVEL_IDS) {
-      const o = await env.SITE.get(`data/travel/raw/${id}.csv`);
-      if (!o) return `觀光署：缺原檔 ${id}`;
-      src[id] = new TextDecoder().decode(await o.arrayBuffer());
+    // 有新資料（或還沒整理過）：每次做一段，全部做完再把各段接起來存到 data/travel/
+    const bi = st.bi || 0;
+    if (bi < JOBS.length) {
+      const [f, i, n] = JOBS[bi], src = {};
+      for (const id of SRC[f]) {
+        const o = await env.SITE.get(`data/travel/raw/${id}.csv`);
+        if (!o) return `觀光署：缺原檔 ${id}`;
+        src[id] = new TextDecoder().decode(await o.arrayBuffer());
+      }
+      await env.SITE.put(`work/travel/${f}.${i}`, buildPart(f, i, n, src));
+      st.bi = bi + 1;
+      await env.SITE.put(STATE, JSON.stringify(st));
+      return `觀光署：整理 ${f} 第 ${i + 1}/${n} 段`;
     }
-    const out = build(src);
+    const out = {};
+    for (const [f, i] of JOBS) {
+      const o = await env.SITE.get(`work/travel/${f}.${i}`);
+      if (!o) { st.bi = 0; await env.SITE.put(STATE, JSON.stringify(st)); return "觀光署：分段不見了，重做"; }
+      out[f] = (out[f] || "") + (await o.text());
+    }
     if (out["totals.csv"].split("\n").length < 30 || out["inbound.csv"].length < 10000) throw new Error("觀光署：整理結果太少，保留舊資料");
     for (const f in out) await env.SITE.put(`data/travel/${f}`, out[f], { httpMetadata: { contentType: "text/csv; charset=utf-8" } });
-    st.changed = []; st.built = true;
+    st.changed = []; st.built = true; st.bi = 0;
     await env.SITE.put(STATE, JSON.stringify(st));
     return "觀光署：網站資料已更新";
   }
