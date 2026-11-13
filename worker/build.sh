@@ -1,0 +1,8 @@
+#!/bin/sh
+# 打包：先打包瀏覽器端程式，再把它當文字放進 Worker，輸出 build/worker.js（貼進 Cloudflare 編輯器）
+set -e
+cd "$(dirname "$0")"
+python3 gen_consts.py
+npx esbuild src/client_power.js --bundle --minify --format=iife --target=es2018 --outfile=build/client_power.txt --log-level=warning
+npx esbuild src/index.js --bundle --format=esm --loader:.txt=text --outfile=build/worker.js --log-level=warning
+wc -c build/worker.js
