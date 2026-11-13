@@ -1,5 +1,6 @@
 // scripts/build_births.py 共用的圖表小工具（nice_scale、xlabels、lines_chart…）的 JS 版，輸出和 Python 逐字相同。
-import C from "./consts.json";
+import { bb } from "./consts.json";
+const C = { bb };
 import { fmt, esc as e } from "./py.js";
 
 export const { W, H, L, R, T, B, MON, PREFIX } = C.bb;

@@ -26,3 +26,22 @@ for name, m in (("en", i18n_en), ("ja", i18n_ja), ("ko", i18n_ko)):
     res[name] = {k: getattr(m, k) for k in ("RESERVOIRS", "REGIONS", "COUNTIES", "LIGHTS", "DAM_TYPES", "PURPOSES")}
 (ROOT / "worker/src/consts_res.json").write_text(json.dumps(res, ensure_ascii=False, default=conv), encoding="utf-8")
 print("ok", (ROOT / "worker/src/consts_res.json").stat().st_size)
+
+# 航班頁、旅客頁（build_flights、build_travel、worldmap）用的表
+import build_flights as bfl, build_travel as btr, worldmap, geo  # noqa: E402
+jd = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+fl = {
+    "SCOPES": bfl.SCOPES, "JS": bfl.JS, "TJS": btr.JS, "WMJS": worldmap.JS,
+    "TAIWAN": worldmap.TAIWAN, "VIEWS": worldmap.views(),
+    # worldmap.xy() 的結果先算好，而且存成 Python json 的寫法（120.0 不會變成 120）
+    "DEST_XY": {k: jd(worldmap.xy(*v)) for k, v in geo.DEST.items()},
+    "AIRPORT_XY": {k: jd(worldmap.xy(*v)) for k, v in geo.AIRPORT.items()},
+    "SMALL_XY": {k: jd(worldmap.xy(*v)) for k, v in geo.SMALL.items()},
+    "PLACE_ISO": geo.PLACE_ISO,
+    "PURPOSE_EN": btr.PURPOSE_EN, "PORT": btr.PORT, "EN_FIX": btr.EN_FIX, "ZH_FIX": btr.ZH_FIX, "TOP5": btr.TOP5,
+    "en": {k: getattr(i18n_en, k) for k in ("AIRPORTS", "DESTS", "AIRLINES")},
+    "ja": {k: getattr(i18n_ja, k) for k in ("AIRPORTS", "DESTS", "AIRLINES", "PLACES", "PURPOSE", "PORT")},
+    "ko": {k: getattr(i18n_ko, k) for k in ("AIRPORTS", "DESTS", "AIRLINES", "PLACES", "PURPOSE", "PORT")},
+}
+(ROOT / "worker/src/consts_fl.json").write_text(json.dumps(fl, ensure_ascii=False, default=conv), encoding="utf-8")
+print("ok", (ROOT / "worker/src/consts_fl.json").stat().st_size)

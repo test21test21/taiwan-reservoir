@@ -1,6 +1,7 @@
 // 出生死亡頁（scripts/build_births.py 的 page_body、map_box、picker、page_data…）的 JS 版，輸出和 Python 逐字相同。
 // 瀏覽器端用：讀 R2 的 data/births/monthly.csv，重畫 .wrap 和 bd-data。
-import C from "./consts.json";
+import { bb, ja, ko, en } from "./consts.json";
+const C = { bb, ja, ko, en };
 import { fmt, esc as e, pyround, splitCSV } from "./py.js";
 import { S, setLang, n, pct, ymLabel, signed, short, xlabels, box, linesChart, W, H, L, T, B } from "./charts.js";
 
