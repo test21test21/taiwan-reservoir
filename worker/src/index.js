@@ -62,7 +62,7 @@ export default {
       if (h === 16) ctx.waitUntil(backup(env).then(...log("備份")));
     }
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (request.method === "GET" && path.startsWith("/data/")) {
@@ -71,19 +71,19 @@ export default {
       const head = { "content-type": TYPES[ext], "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" };
       if (LIVE[key]) return new Response(LIVE[key], { headers: head });
       if (TYPES[ext] && !key.includes("..")) {
-        const o = await env.SITE.get(key);
-        if (o) return new Response(o.body, { headers: { ...head, "last-modified": o.uploaded.toUTCString() } });
+        const r = await fromR2(env, ctx, url.origin, key, head, 300);
+        if (r) return r;
       }
     }
     const kind = PAGES[path] || (/^\/(?:(?:en|jp|kr)\/)?reservoir\/\d+\/$/.test(path) ? "reservoir"
     : /^\/(?:(?:en|jp|kr)\/)?births\/(?:[a-z-]+\/)?$/.test(path) ? "births" : null);
     if (kind && (request.method === "GET" || request.method === "HEAD")) {
       // 排程已經用最新資料畫好的整頁：直接送出，打開就是最新數字，不會跳
-      const o = await env.SITE.get(pageKey(path.slice(1)));
-      if (o) return new Response(request.method === "HEAD" ? null : o.body, { headers: {
+      const r = await fromR2(env, ctx, url.origin, pageKey(path.slice(1)), {
         "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, must-revalidate",
         "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "SAMEORIGIN",
-        "permissions-policy": "camera=(), microphone=(), geolocation=()", "last-modified": o.uploaded.toUTCString() } });
+        "permissions-policy": "camera=(), microphone=(), geolocation=()" }, 60);
+      if (r) return request.method === "HEAD" ? new Response(null, { headers: r.headers }) : r;
     }
     const res = await fetch(request); // 其他檔案照常由 Cloudflare Pages 提供
     if (kind && (res.headers.get("content-type") || "").includes("text/html")) {
@@ -93,3 +93,17 @@ export default {
     return res;
   },
 };
+
+// 讀 R2 前先看 Cloudflare 機房的快取（免費、不算 R2 次數）：同一個檔案每個機房最多每 ttl 秒讀一次 R2，
+// 人再多 R2 讀取次數也不會跟著暴增，不會超過免費額度。
+async function fromR2(env, ctx, origin, key, head, ttl) {
+  const ck = new Request(origin + "/__r2/" + key);
+  const cache = caches.default;
+  const hit = await cache.match(ck);
+  if (hit) return new Response(hit.body, { headers: { ...head, "last-modified": hit.headers.get("last-modified") || "" } });
+  const o = await env.SITE.get(key);
+  if (!o) return null;
+  const buf = await o.arrayBuffer(), lm = o.uploaded.toUTCString();
+  ctx.waitUntil(cache.put(ck, new Response(buf, { headers: { "content-type": head["content-type"] || "application/octet-stream", "cache-control": "public, max-age=" + ttl, "last-modified": lm } })));
+  return new Response(buf, { headers: { ...head, "last-modified": lm } });
+}

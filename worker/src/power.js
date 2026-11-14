@@ -223,7 +223,28 @@ function todayChart(hourly, day) {
 }
 
 // 回傳整頁 HTML（和 Python page() 寫出的檔案相同）。head、nav 是函式，跟 Python 一樣。
-export function page(head, nav, latest, reserve, daily, forecast, hourly, foot_ja, foot_ko) {
+// 「每天的備轉容量率」區塊：最花時間的部分（每天一個提示），排程可以先單獨畫好
+export function reserveBlock(reserve) {
+  const blocks = [];
+  if (reserve.length) {
+    const opts = []; let panes = "";
+    const lastD = reserve[reserve.length - 1][0];
+    for (const [key, label, days] of [["90", tr("90 天", "90 days"), 90], ["365", tr("1 年", "1 year"), 365], ["all", tr("全部", "All"), 99999]]) {
+      const cut = lastD.add(-days).key();
+      const rows = reserve.filter((x) => x[0].key() > cut);
+      opts.push([key, label]);
+      panes += `<svg class="chart bd" viewBox="0 0 ${W} ${H}" role="img" data-pane="${key}"${key === "90" ? "" : " hidden"} `
+        + `aria-label="${e(tr("每日尖峰備轉容量率", "Daily operating reserve at peak"))}">${reserveChart(rows)}</svg>`;
+    }
+    blocks.push(`<section class="box"><h2>${tr("每天的備轉容量率", "Operating reserve each day")}</h2>`
+      + seg('data-swap aria-label="' + tr("期間", "Period") + '"', opts, "90")
+      + `<p class="tip">${tr("滑過或點圖看每天數字", "Hover or tap the chart to see each day")}</p>${panes}`
+      + `<p class="note">${tr("每天用電尖峰時段的備轉容量率（台電公布的實績）。虛線是黃燈（10%）和橘燈（6%）的界線。", "Reserve margin at each day’s peak (Taipower actuals). Dashed lines mark the yellow (10%) and orange (6%) thresholds.")}</p></section>`);
+  }
+  return blocks.join("");
+}
+
+export function page(head, nav, latest, reserve, daily, forecast, hourly, foot_ja, foot_ko, pre) {
   const units = latest.units;
   const t = latest.time;
   const tday = D.iso(t.slice(0, 10));
@@ -272,21 +293,8 @@ export function page(head, nav, latest, reserve, daily, forecast, hourly, foot_j
   }
 
   const blocks = [];
-  if (reserve.length) {
-    const opts = []; let panes = "";
-    const lastD = reserve[reserve.length - 1][0];
-    for (const [key, label, days] of [["90", tr("90 天", "90 days"), 90], ["365", tr("1 年", "1 year"), 365], ["all", tr("全部", "All"), 99999]]) {
-      const cut = lastD.add(-days).key();
-      const rows = reserve.filter((x) => x[0].key() > cut);
-      opts.push([key, label]);
-      panes += `<svg class="chart bd" viewBox="0 0 ${W} ${H}" role="img" data-pane="${key}"${key === "90" ? "" : " hidden"} `
-        + `aria-label="${e(tr("每日尖峰備轉容量率", "Daily operating reserve at peak"))}">${reserveChart(rows)}</svg>`;
-    }
-    blocks.push(`<section class="box"><h2>${tr("每天的備轉容量率", "Operating reserve each day")}</h2>`
-      + seg('data-swap aria-label="' + tr("期間", "Period") + '"', opts, "90")
-      + `<p class="tip">${tr("滑過或點圖看每天數字", "Hover or tap the chart to see each day")}</p>${panes}`
-      + `<p class="note">${tr("每天用電尖峰時段的備轉容量率（台電公布的實績）。虛線是黃燈（10%）和橘燈（6%）的界線。", "Reserve margin at each day’s peak (Taipower actuals). Dashed lines mark the yellow (10%) and orange (6%) thresholds.")}</p></section>`);
-  }
+  const rb = pre && pre.reserve !== undefined ? pre.reserve : reserveBlock(reserve);
+  if (rb) blocks.push(rb);
 
   const tc = todayChart(hourly, t.slice(0, 10));
   let leg = FUELS.filter(([k]) => get(k) > 0.5).map(([k, , , , c]) => `<span class="sq" style="background:${c}"></span>${e(fuelName(k))}`).join("");

@@ -58,7 +58,7 @@ export function fmt(x, spec) {
   if (type === "f" || type === "%") {
     const v = type === "%" ? x * 100 : x;
     s = fixed(v, prec === undefined ? 6 : Number(prec));
-    neg = v < 0 && Number(s.replace(/[^1-9]/g, "")) !== 0 ? true : Object.is(v, -0) || v < 0;
+    neg = v > 0 || (v === 0 && !Object.is(v, -0)) ? false : v < 0 && Number(s.replace(/[^1-9]/g, "")) !== 0 ? true : Object.is(v, -0) || v < 0;
     if (comma) { const [a, b] = s.split("."); s = group(a) + (b !== undefined ? "." + b : ""); }
     if (type === "%") s += "%";
   } else if (type === "g") {
@@ -83,7 +83,8 @@ export function pyfloat(x) {
 }
 
 // html.escape（quote=True）
-export const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+const ESC = /[&<>"']/;
+export const esc = (s) => !ESC.test(s = String(s)) ? s : s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
 
 // Python 的 // 和 -(-a // b)
 export const floordiv = (a, b) => Math.floor(a / b);
