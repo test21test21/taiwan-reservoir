@@ -1,8 +1,9 @@
 // taiwandata-updater：Cloudflare Worker（免費方案），只用 Cloudflare，不經過任何第三方。
 // 排程（UTC）：每小時 10 分 水庫；每小時 40 分 台電即時發電；25 分（每 6 小時）台電每日表格；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜備份。
-// Cloudflare 排程設定：10,40 * * * *、25 1,2,7,8,13,14,19,20 * * * 、55 * * * * 和 */5 * * * *（大檔案分段處理）
+// Cloudflare 排程設定：10,40 * * * *、25 1,2,7,8,13,14,19,20 * * * 、55 * * * * 和 * * * * *（每 5 分鐘那次做大檔案分段處理，其他分鐘預先畫頁）
 // 網站讀 /data/... 時回傳 R2 裡最新的檔案，R2 沒有就交給 Cloudflare Pages 原本的檔案。
-// 電力頁、首頁、各水庫小頁：在 Pages 的靜態頁尾端加一行 <script>，由瀏覽器用最新資料重畫（伺服器免費 CPU 只有 10 毫秒）。
+// 首頁、電力、各水庫小頁、出生死亡、航班、旅客頁：排程每分鐘用最新資料預先畫好一頁存進 R2（pages/），有人開網頁時直接送出。
+// 還沒畫好的頁面才退回舊做法：在 Pages 的靜態頁尾端加一行 <script>，由瀏覽器重畫。
 // 程式碼裡沒有任何金鑰。
 import { update, backup, ORIGIN } from "./reservoir.js";
 import { updatePower } from "./power_fetch.js";
@@ -10,6 +11,7 @@ import { updateBirths } from "./births_fetch.js";
 import { updateAlert } from "./alert_fetch.js";
 import { updateFlights } from "./flights_fetch.js";
 import { updateTravel } from "./travel_fetch.js";
+import { renderNext, pageKey } from "./prerender.js";
 import POWER_JS from "../build/client_power.txt";
 import HOME_JS from "../build/client_home.txt";
 import RES_JS from "../build/client_reservoir.txt";
@@ -36,7 +38,12 @@ export default {
     const h = t.getUTCHours(), m = t.getUTCMinutes();
     const log = (name) => [(s) => console.log(name, "ok", JSON.stringify(s)), (e) => console.log(name, "失敗（沿用上一次）：", String(e))];
     const rd = (k) => read(env, k);
-    if ((event.cron || "").includes("/5")) {  // 每 5 分鐘：民航局、觀光署這種大檔案，一次做一小段
+    const cron = event.cron || "";
+    if (cron === "* * * * *" && m % 5 !== 0) {  // 每分鐘：預先畫好一頁（或一批水庫小頁）
+      ctx.waitUntil(renderNext(env, rd).then(...log("預先畫頁")));
+      return;
+    }
+    if (cron.includes("/5") || cron === "* * * * *") {  // 每 5 分鐘：民航局、觀光署這種大檔案，一次做一小段
       if (m % 10 < 5) ctx.waitUntil(updateFlights(env, rd).then(...log("航班")));
       // 觀光署一天只要檢查 6 次；沒事做的時候這一格也給民航局用
       else ctx.waitUntil(updateTravel(env).then((s) => (s === "觀光署：今天都檢查過了" ? updateFlights(env, rd) : s)).then(...log("觀光/航班")));
@@ -68,9 +75,17 @@ export default {
         if (o) return new Response(o.body, { headers: { ...head, "last-modified": o.uploaded.toUTCString() } });
       }
     }
-    const res = await fetch(request); // 其他檔案照常由 Cloudflare Pages 提供
     const kind = PAGES[path] || (/^\/(?:(?:en|jp|kr)\/)?reservoir\/\d+\/$/.test(path) ? "reservoir"
     : /^\/(?:(?:en|jp|kr)\/)?births\/(?:[a-z-]+\/)?$/.test(path) ? "births" : null);
+    if (kind && (request.method === "GET" || request.method === "HEAD")) {
+      // 排程已經用最新資料畫好的整頁：直接送出，打開就是最新數字，不會跳
+      const o = await env.SITE.get(pageKey(path.slice(1)));
+      if (o) return new Response(request.method === "HEAD" ? null : o.body, { headers: {
+        "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, must-revalidate",
+        "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "SAMEORIGIN",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()", "last-modified": o.uploaded.toUTCString() } });
+    }
+    const res = await fetch(request); // 其他檔案照常由 Cloudflare Pages 提供
     if (kind && (res.headers.get("content-type") || "").includes("text/html")) {
       const tag = '<script src="/data/' + kind + '/live.js" defer></script>';
       return new HTMLRewriter().on("body", { element(el) { el.append(tag, { html: true }); } }).transform(res);

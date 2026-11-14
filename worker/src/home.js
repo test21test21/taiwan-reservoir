@@ -1,5 +1,5 @@
 // 首頁「水庫」「電力」兩列的數字和小圖（scripts/build_home.py 的 JS 版，輸出逐字相同）。其他列每月才變，維持靜態。
-import { fmt, esc as e, readCSV, pysum } from "./py.js";
+import { fmt, esc as e, readCSV, splitCSV, pysum } from "./py.js";
 
 export const MAJOR = new Set(["10201", "10205", "10401", "10405", "10501", "10601", "20101", "20201", "20202", "20501", "20502",
   "20503", "20509", "30301", "30401", "30501", "30502", "30503", "30802", "30901", "31201"]);
@@ -35,6 +35,26 @@ function chip(val, label, unit = "%", digits = 1) {
   return `<span class="chg"><b class="chip ${cls}">${arrow} ${fmt(Math.abs(val), `.${digits}f`)}${unit}</b>${e(label)}</span>`;
 }
 
+// history.csv 依日期排序：只留下最後 n 個「有主要水庫資料」的日期（結果和讀整個檔案相同，但快很多）
+function recent(text, n) {
+  text = text.replace(/^\uFEFF/, "");
+  const nl = text.indexOf("\n"), head = splitCSV(text.slice(0, nl).replace(/\r$/, ""));
+  const iD = head.indexOf("date"), iI = head.indexOf("id"), iP = head.indexOf("percent"), iC = head.indexOf("capacity");
+  const seen = new Set();
+  let end = text.length, cut = nl + 1;  // cut：要保留的第一列的開頭
+  while (end > nl + 1) {
+    const s = text.lastIndexOf("\n", end - 1), line = text.slice(s + 1, end).replace(/\r$/, "");
+    if (line) {
+      const c = splitCSV(line);
+      if (MAJOR.has(c[iI]) && c[iP] && c[iC] && Number(c[iP]) >= 0 && !seen.has(c[iD])) {
+        if (seen.size === n) { cut = end + 1; break; }
+        seen.add(c[iD]);
+      }
+    }
+    end = s;
+  }
+  return text.slice(0, nl + 1) + text.slice(cut);
+}
 export function reservoirData(latestText, historyText) {
   const lat = JSON.parse(latestText);
   const maj = lat.reservoirs.filter((r) => MAJOR.has(r.id) && r.percent !== null && r.percent !== undefined && r.percent >= 0 && !r.suspect && r.capacity)
@@ -42,7 +62,7 @@ export function reservoirData(latestText, historyText) {
   const cap = pysum(maj.map((r) => r.capacity));
   const ly = maj.filter((r) => r.last_year_percent !== null);
   const daily = new Map();
-  for (const r of readCSV(historyText)) {
+  for (const r of readCSV(recent(historyText, 30))) {
     if (MAJOR.has(r.id) && r.percent && r.capacity && Number(r.percent) >= 0) {
       if (!daily.has(r.date)) daily.set(r.date, [0, 0]);
       const a = daily.get(r.date);
