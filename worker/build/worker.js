@@ -179,9 +179,9 @@ async function update(env) {
   const body = history.trimEnd();
   const cut = body.indexOf("\n" + now.date + ",");
   const keep = [cut < 0 ? body : body.slice(0, cut)];
-  const cell2 = (v) => v === null || v === void 0 ? "" : String(v);
+  const cell = (v) => v === null || v === void 0 ? "" : String(v);
   for (const r of [...res].sort((a, b) => a.id < b.id ? -1 : 1)) {
-    keep.push([now.date, ...FIELDS.slice(1).map((k) => cell2(r[k]))].join(","));
+    keep.push([now.date, ...FIELDS.slice(1).map((k) => cell(r[k]))].join(","));
   }
   const meta = (t) => ({ httpMetadata: { contentType: t } });
   await Promise.all([
@@ -222,304 +222,6 @@ async function backup(env) {
     n4++;
   }
   return n4;
-}
-
-// src/py.js
-var group = (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-function fixed(x, d) {
-  const ax = Math.abs(x);
-  let s = ax.toFixed(d);
-  const y = ax * 10 ** d, fr = y - Math.floor(y);
-  if (fr < 0.4999 || fr > 0.5001) return s;
-  const exact = Math.abs(x).toFixed(Math.min(100, d + 30));
-  const tail = exact.slice(exact.indexOf(".") + 1 + d);
-  if (/^50*$/.test(tail)) {
-    const lower = exact.slice(0, exact.indexOf(".") + (d ? 1 + d : 0));
-    const last = Number(lower.replace(".", "").slice(-1));
-    s = last % 2 === 0 ? lower : Math.abs(x).toFixed(d);
-  }
-  return s;
-}
-function gfmt(x, p = 6) {
-  if (p === 6 && x >= 1e-4 && x < 1e6) {
-    const s = String(x);
-    if (!s.includes("e")) {
-      const dig = s.replace(".", "").replace(/^0+/, "");
-      if (dig.length <= 6) return s;
-    }
-    let e = Math.floor(Math.log10(x));
-    if (10 ** e > x) e--;
-    else if (10 ** (e + 1) <= x) e++;
-    let out2 = fixed(x, 5 - e);
-    if (out2.indexOf(".") < 0 ? out2.length <= 6 : out2.indexOf(".") <= 6) {
-      if (out2.includes(".")) out2 = out2.replace(/0+$/, "").replace(/\.$/, "");
-      return out2;
-    }
-  }
-  if (x === 0) return Object.is(x, -0) ? "-0" : "0";
-  if (!Number.isFinite(x)) return x > 0 ? "inf" : x < 0 ? "-inf" : "nan";
-  const neg = x < 0;
-  x = Math.abs(x);
-  const [m, ex] = x.toExponential(p - 1).split("e");
-  const exp = Number(ex);
-  let out;
-  if (exp >= -4 && exp < p) {
-    out = fixed(x, p - 1 - exp);
-    if (out.includes(".")) out = out.replace(/0+$/, "").replace(/\.$/, "");
-  } else {
-    let mm = m.includes(".") ? m.replace(/0+$/, "").replace(/\.$/, "") : m;
-    out = mm + "e" + (exp < 0 ? "-" : "+") + String(Math.abs(exp)).padStart(2, "0");
-  }
-  return (neg ? "-" : "") + out;
-}
-var SPECS = /* @__PURE__ */ new Map();
-function fmt(x, spec) {
-  let m = SPECS.get(spec);
-  if (!m) {
-    m = spec.match(/^(0?)(\d*)(,?)(?:\.(\d+))?([fgd%]?)$/);
-    if (!m) throw new Error("fmt spec " + spec);
-    SPECS.set(spec, m);
-  }
-  const [, zero, width, comma, prec, type] = m;
-  let s, neg = x < 0 || Object.is(x, -0);
-  if (type === "f" || type === "%") {
-    const v = type === "%" ? x * 100 : x;
-    s = fixed(v, prec === void 0 ? 6 : Number(prec));
-    neg = v > 0 || v === 0 && !Object.is(v, -0) ? false : v < 0 && Number(s.replace(/[^1-9]/g, "")) !== 0 ? true : Object.is(v, -0) || v < 0;
-    if (comma) {
-      const [a, b] = s.split(".");
-      s = group(a) + (b !== void 0 ? "." + b : "");
-    }
-    if (type === "%") s += "%";
-  } else if (type === "g") {
-    s = gfmt(Math.abs(x), prec === void 0 ? 6 : Math.max(1, Number(prec)));
-    if (comma) {
-      const [a, b] = s.split(".");
-      s = (a.includes("e") ? a : group(a)) + (b !== void 0 ? "." + b : "");
-    }
-  } else {
-    if (!Number.isInteger(x)) throw new Error("fmt int " + x + " " + spec);
-    s = String(Math.abs(x));
-    if (comma) s = group(s);
-  }
-  if (neg) s = "-" + s;
-  if (width && s.length < Number(width)) s = zero ? neg ? "-" + s.slice(1).padStart(Number(width) - 1, "0") : s.padStart(Number(width), "0") : s.padStart(Number(width));
-  return s;
-}
-function pyfloat(x) {
-  if (Number.isInteger(x) && Math.abs(x) < 1e16) return x.toFixed(1);
-  if (x !== 0 && Math.abs(x) < 1e-4) return x.toExponential().replace(/e([+-])(\d)$/, "e$10$2");
-  const r = String(x);
-  return r.replace(/e([+-])(\d)$/, "e$10$2");
-}
-var ESC = /[&<>"']/;
-var esc = (s) => !ESC.test(s = String(s)) ? s : s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
-function pyround(x, d = 0) {
-  const s = fixed(x, d);
-  const v = Number((x < 0 ? "-" : "") + s);
-  return d === 0 ? v : v;
-}
-function readCSV(text) {
-  if (!text) return [];
-  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.length);
-  if (!lines.length) return [];
-  const head = splitCSV(lines[0]);
-  return lines.slice(1).map((l) => {
-    const c = splitCSV(l);
-    const o = {};
-    head.forEach((h, i) => o[h] = c[i] === void 0 ? "" : c[i]);
-    return o;
-  });
-}
-function splitCSV(line) {
-  if (!line.includes('"')) return line.split(",");
-  const out = [];
-  let cur = "", q = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (q) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') {
-          cur += '"';
-          i++;
-        } else q = false;
-      } else cur += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ",") {
-      out.push(cur);
-      cur = "";
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out;
-}
-var NEEDQ = /[",\r\n]/;
-function csvCell(v) {
-  if (typeof v === "number") return String(v);
-  const s = String(v);
-  return NEEDQ.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
-var writeCSV = (head, rows3) => [head, ...rows3].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
-var D = class _D {
-  constructor(y, m, d) {
-    const t = new Date(Date.UTC(y, m - 1, d));
-    this.t = t;
-    this.year = t.getUTCFullYear();
-    this.month = t.getUTCMonth() + 1;
-    this.day = t.getUTCDate();
-  }
-  static iso(s) {
-    const [y, m, d] = s.slice(0, 10).split("-").map(Number);
-    const o = new _D(y, m, d);
-    if (o.month !== m || o.day !== d) throw new Error("bad date " + s);
-    return o;
-  }
-  weekday() {
-    return (this.t.getUTCDay() + 6) % 7;
-  }
-  add(days) {
-    return _D.fromT(this.t.getTime() + days * 864e5);
-  }
-  static fromT(ms) {
-    const t = new Date(ms);
-    return new _D(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
-  }
-  key() {
-    return this.t.getTime();
-  }
-  isoformat() {
-    return `${String(this.year).padStart(4, "0")}-${String(this.month).padStart(2, "0")}-${String(this.day).padStart(2, "0")}`;
-  }
-  replaceYear(y) {
-    const o = new _D(y, this.month, this.day);
-    return o.month === this.month ? o : null;
-  }
-};
-function pysum(xs) {
-  let s = 0, c = 0;
-  for (const x of xs) {
-    const t = s + x;
-    c += Math.abs(s) >= Math.abs(x) ? s - t + x : x - t + s;
-    s = t;
-  }
-  return c && Number.isFinite(c) ? s + c : s;
-}
-
-// src/power_fetch.js
-var BASE = "https://service.taipower.com.tw/data/opendata/apply/file/";
-var FUEL = {
-  "\u6838\u80FD": "nuclear",
-  "\u71C3\u7164": "coal",
-  "\u6C11\u71DF\u96FB\u5EE0-\u71C3\u7164": "coal",
-  "\u71C3\u6C23": "lng",
-  "\u6C11\u71DF\u96FB\u5EE0-\u71C3\u6C23": "lng",
-  "\u6C7D\u96FB\u5171\u751F": "cogen",
-  "\u71C3\u6599\u6CB9": "oil",
-  "\u71C3\u6CB9": "oil",
-  "\u8F15\u6CB9": "oil",
-  "\u592A\u967D\u80FD": "solar",
-  "\u98A8\u529B": "wind",
-  "\u6C34\u529B": "hydro",
-  "\u5176\u5B83\u518D\u751F\u80FD\u6E90": "other",
-  "\u5176\u4ED6\u518D\u751F\u80FD\u6E90": "other",
-  "\u5132\u80FD": "storage",
-  "\u5132\u80FD\u8CA0\u8F09": "storage_load"
-};
-var FUELS = ["nuclear", "coal", "lng", "cogen", "oil", "solar", "wind", "hydro", "other", "storage", "storage_load"];
-async function get(name, tries = 3) {
-  for (let i = 0; ; i++) {
-    try {
-      const r = await fetch(BASE + name, { headers: { "user-agent": "Mozilla/5.0 (compatible; taiwandata.info)" }, cf: { cacheTtl: 0 } });
-      if (!r.ok) throw new Error(name + " HTTP " + r.status);
-      return (await r.text()).replace(/^\uFEFF/, "");
-    } catch (e) {
-      if (i >= tries - 1) throw e;
-      await new Promise((ok2) => setTimeout(ok2, 3e3 * (i + 1)));
-    }
-  }
-}
-function num2(x) {
-  const s = String(x === null || x === void 0 ? "None" : x).replace(/,/g, "").trim();
-  return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s) ? Number(s) : null;
-}
-var clean = (s) => (s || "").replace(/<[^>]+>/g, "").trim();
-var fuelOf = (t) => FUEL[clean(t).split("(")[0].trim()] || "other";
-var cell = (v) => v === null ? "" : fmt(v, "g");
-async function live(env, read2) {
-  const d = JSON.parse(await get("d006001/001.json"));
-  const units = [];
-  for (const r of d.aaData || []) {
-    const name = clean(r["\u6A5F\u7D44\u540D\u7A31"]);
-    if (!name || name.startsWith("\u5C0F\u8A08")) continue;
-    units.push({
-      type: clean(r["\u6A5F\u7D44\u985E\u578B"]).split("(")[0].trim(),
-      fuel: fuelOf(r["\u6A5F\u7D44\u985E\u578B"]),
-      name,
-      cap: num2(r["\u88DD\u7F6E\u5BB9\u91CF(MW)"]),
-      mw: num2(r["\u6DE8\u767C\u96FB\u91CF(MW)"]),
-      note: clean(r["\u5099\u8A3B"])
-    });
-  }
-  const t = (d.DateTime || "").slice(0, 16);
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(t) || units.length < 50) throw new Error("\u53F0\u96FB\u5373\u6642\u8CC7\u6599\u4E0D\u5B8C\u6574\uFF1A" + t + "\uFF0C" + units.length + " \u90E8");
-  await env.SITE.put("data/power/latest.json", JSON.stringify({ time: t, units }));
-  const tot = Object.fromEntries(FUELS.map((k) => [k, 0]));
-  for (const u of units) tot[u.fuel] += u.mw || 0;
-  const key = "data/power/hourly/" + t.slice(0, 7) + ".csv";
-  const old = await read2(key);
-  const rows3 = old ? old.trimEnd().split(/\r?\n/).map(splitCSV) : [["time", ...FUELS]];
-  if (!rows3.slice(1).some((r) => r[0] === t)) {
-    rows3.push([t, ...FUELS.map((k) => fmt(tot[k], ".1f"))]);
-    const body = rows3.slice(1).sort((a, b) => a.join("\0") < b.join("\0") ? -1 : 1);
-    await env.SITE.put(key, writeCSV(rows3[0], body));
-  }
-  return { time: t, units: units.length };
-}
-async function table(name, n4) {
-  const lines = (await get(name)).split(/\r?\n/).slice(1);
-  const out = /* @__PURE__ */ new Map();
-  for (const line of lines) {
-    if (!line) continue;
-    const r = splitCSV(line);
-    if (!/^\d{8}$/.test((r[0] || "").trim())) continue;
-    out.set(`${r[0].slice(0, 4)}-${r[0].slice(4, 6)}-${r[0].slice(6, 8)}`, r.slice(1, 1 + n4).map(num2));
-  }
-  return out;
-}
-async function merge(env, read2, file, keys, fresh) {
-  const text = await read2("data/power/" + file);
-  const all = /* @__PURE__ */ new Map();
-  if (text) {
-    const lines = text.split(/\r?\n/);
-    if (lines[0].trim() !== ["date", ...keys].join(",")) throw new Error(file + " \u6B04\u4F4D\u4E0D\u5C0D");
-    for (const l of lines.slice(1)) if (l) all.set(l.slice(0, 10), l);
-  }
-  for (const [k, v] of fresh) all.set(k, [k, ...v.map(cell)].join(","));
-  const ks = [...all.keys()].sort();
-  await env.SITE.put("data/power/" + file, ["date," + keys.join(","), ...ks.map((k) => all.get(k))].join("\r\n") + "\r\n");
-  return ks.length + " \u5929\u5230 " + ks[ks.length - 1];
-}
-async function tables(env, read2, part2) {
-  const out = {};
-  if (part2 === "daily") {
-    const keys = ["supply", "peak", "reserve", "rate", "industry", "home"];
-    out.daily = await merge(env, read2, "daily.csv", keys, await table("d006005/001.csv", keys.length));
-    return out;
-  }
-  const old = await read2("data/power/reserve.csv");
-  const year = new Date(Date.now() + 8 * 36e5).getUTCFullYear();
-  const hasPast = old && old.includes("\n" + (year - 1) + "-12-");
-  const res = hasPast ? /* @__PURE__ */ new Map() : await table("d006004/001.csv", 2);
-  for (const [k, v] of await table("d006002/001.csv", 2)) res.set(k, v);
-  out.reserve = await merge(env, read2, "reserve.csv", ["reserve", "rate"], res);
-  const fk = ["supply", "peak", "rate", "reserve"];
-  const fc = await table("d006007/001.csv", fk.length);
-  if (fc.size) await env.SITE.put("data/power/forecast.csv", writeCSV(["date", ...fk], [...fc.keys()].sort().map((k) => [k, ...fc.get(k).map(cell)])));
-  out.forecast = fc.size;
-  return out;
-}
-async function updatePower(env, read2, part2) {
-  return part2 === "live" ? live(env, read2) : tables(env, read2, part2);
 }
 
 // src/births_fetch.js
@@ -777,9 +479,9 @@ async function updateAlert(env, read2, checkSite) {
   if (!checkSite) return "\u71C8\u865F\uFF1A\u9019\u6B21\u4E0D\u6AA2\u67E5\u5B98\u7DB2";
   const r = await fetch(ALERT_PAGE, { headers: { "user-agent": "reservoir-site/0.1" }, cf: { cacheTtl: 0 } });
   if (!r.ok) throw new Error("\u6C34\u5229\u7F72 HTTP " + r.status);
-  const page6 = await r.text();
-  const m = /src="([^"]*EarlyWarningMap_[^"]+)"/.exec(page6);
-  const d = /現行水情燈號發布日期[\s\S]*?(\d{2,3})年(\d{1,2})月(\d{1,2})日/.exec(page6);
+  const page5 = await r.text();
+  const m = /src="([^"]*EarlyWarningMap_[^"]+)"/.exec(page5);
+  const d = /現行水情燈號發布日期[\s\S]*?(\d{2,3})年(\d{1,2})月(\d{1,2})日/.exec(page5);
   if (!m) throw new Error("\u5B98\u7DB2\u627E\u4E0D\u5230\u71C8\u865F\u5716");
   const imageUrl = m[1].replace(/&amp;/g, "&");
   const published = d ? `${String(+d[1] + 1911).padStart(4, "0")}-${d[2].padStart(2, "0")}-${d[3].padStart(2, "0")}` : null;
@@ -808,7 +510,7 @@ var LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4,
 var DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
 var DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
 var CLORD = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
-function table2(lens, n4) {
+function table(lens, n4) {
   let m = 0;
   for (let i = 0; i < n4; i++) if (lens[i] > m) m = lens[i];
   const cnt = new Uint16Array(16), next = new Uint16Array(16);
@@ -833,12 +535,12 @@ function table2(lens, n4) {
   return { t, m, mask: size - 1 };
 }
 var FIXED;
-function fixed2() {
+function fixed() {
   if (!FIXED) {
     const l = new Uint8Array(288);
     for (let i = 0; i < 288; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
     const d = new Uint8Array(30).fill(5);
-    FIXED = [table2(l, 288), table2(d, 30)];
+    FIXED = [table(l, 288), table(d, 30)];
   }
   return FIXED;
 }
@@ -887,14 +589,14 @@ function inflateSome(src, pos, win, budget) {
       return { last, type, left };
     }
     if (type === 1) {
-      const [lt, dt2] = fixed2();
+      const [lt, dt2] = fixed();
       return { last, type, lt, dt: dt2 };
     }
     if (type !== 2) throw new Error("inflate: \u4E0D\u8A8D\u8B58\u7684\u5340\u584A");
     const hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4;
     const cl = new Uint8Array(19);
     for (let i = 0; i < hc; i++) cl[CLORD[i]] = bits(3);
-    const ct = table2(cl, 19);
+    const ct = table(cl, 19);
     const lens = new Uint8Array(hl + hd);
     for (let i = 0; i < hl + hd; ) {
       const s = sym(ct);
@@ -909,7 +611,7 @@ function inflateSome(src, pos, win, budget) {
         while (rep--) lens[i++] = v;
       }
     }
-    return { last, type, lt: table2(lens.subarray(0, hl), hl), dt: table2(lens.subarray(hl), hd) };
+    return { last, type, lt: table(lens.subarray(0, hl), hl), dt: table(lens.subarray(hl), hd) };
   };
   const w0 = win ? win.length : 0;
   let out = new Uint8Array(w0 + budget + 1024), op = w0;
@@ -1054,6 +756,187 @@ function scan(text) {
   return { items, rest: text.slice(end) };
 }
 
+// src/py.js
+var group = (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+function fixed2(x, d) {
+  const ax = Math.abs(x);
+  let s = ax.toFixed(d);
+  const y = ax * 10 ** d, fr = y - Math.floor(y);
+  if (fr < 0.4999 || fr > 0.5001) return s;
+  const exact = Math.abs(x).toFixed(Math.min(100, d + 30));
+  const tail = exact.slice(exact.indexOf(".") + 1 + d);
+  if (/^50*$/.test(tail)) {
+    const lower = exact.slice(0, exact.indexOf(".") + (d ? 1 + d : 0));
+    const last = Number(lower.replace(".", "").slice(-1));
+    s = last % 2 === 0 ? lower : Math.abs(x).toFixed(d);
+  }
+  return s;
+}
+function gfmt(x, p = 6) {
+  if (p === 6 && x >= 1e-4 && x < 1e6) {
+    const s = String(x);
+    if (!s.includes("e")) {
+      const dig = s.replace(".", "").replace(/^0+/, "");
+      if (dig.length <= 6) return s;
+    }
+    let e = Math.floor(Math.log10(x));
+    if (10 ** e > x) e--;
+    else if (10 ** (e + 1) <= x) e++;
+    let out2 = fixed2(x, 5 - e);
+    if (out2.indexOf(".") < 0 ? out2.length <= 6 : out2.indexOf(".") <= 6) {
+      if (out2.includes(".")) out2 = out2.replace(/0+$/, "").replace(/\.$/, "");
+      return out2;
+    }
+  }
+  if (x === 0) return Object.is(x, -0) ? "-0" : "0";
+  if (!Number.isFinite(x)) return x > 0 ? "inf" : x < 0 ? "-inf" : "nan";
+  const neg = x < 0;
+  x = Math.abs(x);
+  const [m, ex] = x.toExponential(p - 1).split("e");
+  const exp = Number(ex);
+  let out;
+  if (exp >= -4 && exp < p) {
+    out = fixed2(x, p - 1 - exp);
+    if (out.includes(".")) out = out.replace(/0+$/, "").replace(/\.$/, "");
+  } else {
+    let mm = m.includes(".") ? m.replace(/0+$/, "").replace(/\.$/, "") : m;
+    out = mm + "e" + (exp < 0 ? "-" : "+") + String(Math.abs(exp)).padStart(2, "0");
+  }
+  return (neg ? "-" : "") + out;
+}
+var SPECS = /* @__PURE__ */ new Map();
+function fmt(x, spec) {
+  let m = SPECS.get(spec);
+  if (!m) {
+    m = spec.match(/^(0?)(\d*)(,?)(?:\.(\d+))?([fgd%]?)$/);
+    if (!m) throw new Error("fmt spec " + spec);
+    SPECS.set(spec, m);
+  }
+  const [, zero, width, comma, prec, type] = m;
+  let s, neg = x < 0 || Object.is(x, -0);
+  if (type === "f" || type === "%") {
+    const v = type === "%" ? x * 100 : x;
+    s = fixed2(v, prec === void 0 ? 6 : Number(prec));
+    neg = v > 0 || v === 0 && !Object.is(v, -0) ? false : v < 0 && Number(s.replace(/[^1-9]/g, "")) !== 0 ? true : Object.is(v, -0) || v < 0;
+    if (comma) {
+      const [a, b] = s.split(".");
+      s = group(a) + (b !== void 0 ? "." + b : "");
+    }
+    if (type === "%") s += "%";
+  } else if (type === "g") {
+    s = gfmt(Math.abs(x), prec === void 0 ? 6 : Math.max(1, Number(prec)));
+    if (comma) {
+      const [a, b] = s.split(".");
+      s = (a.includes("e") ? a : group(a)) + (b !== void 0 ? "." + b : "");
+    }
+  } else {
+    if (!Number.isInteger(x)) throw new Error("fmt int " + x + " " + spec);
+    s = String(Math.abs(x));
+    if (comma) s = group(s);
+  }
+  if (neg) s = "-" + s;
+  if (width && s.length < Number(width)) s = zero ? neg ? "-" + s.slice(1).padStart(Number(width) - 1, "0") : s.padStart(Number(width), "0") : s.padStart(Number(width));
+  return s;
+}
+function pyfloat(x) {
+  if (Number.isInteger(x) && Math.abs(x) < 1e16) return x.toFixed(1);
+  if (x !== 0 && Math.abs(x) < 1e-4) return x.toExponential().replace(/e([+-])(\d)$/, "e$10$2");
+  const r = String(x);
+  return r.replace(/e([+-])(\d)$/, "e$10$2");
+}
+var ESC = /[&<>"']/;
+var esc = (s) => !ESC.test(s = String(s)) ? s : s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+function pyround(x, d = 0) {
+  const s = fixed2(x, d);
+  const v = Number((x < 0 ? "-" : "") + s);
+  return d === 0 ? v : v;
+}
+function readCSV(text) {
+  if (!text) return [];
+  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.length);
+  if (!lines.length) return [];
+  const head = splitCSV(lines[0]);
+  return lines.slice(1).map((l) => {
+    const c = splitCSV(l);
+    const o = {};
+    head.forEach((h, i) => o[h] = c[i] === void 0 ? "" : c[i]);
+    return o;
+  });
+}
+function splitCSV(line) {
+  if (!line.includes('"')) return line.split(",");
+  const out = [];
+  let cur = "", q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else q = false;
+      } else cur += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ",") {
+      out.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+var NEEDQ = /[",\r\n]/;
+function csvCell(v) {
+  if (typeof v === "number") return String(v);
+  const s = String(v);
+  return NEEDQ.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+var writeCSV = (head, rows3) => [head, ...rows3].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+var D = class _D {
+  constructor(y, m, d) {
+    const t = new Date(Date.UTC(y, m - 1, d));
+    this.t = t;
+    this.year = t.getUTCFullYear();
+    this.month = t.getUTCMonth() + 1;
+    this.day = t.getUTCDate();
+  }
+  static iso(s) {
+    const [y, m, d] = s.slice(0, 10).split("-").map(Number);
+    const o = new _D(y, m, d);
+    if (o.month !== m || o.day !== d) throw new Error("bad date " + s);
+    return o;
+  }
+  weekday() {
+    return (this.t.getUTCDay() + 6) % 7;
+  }
+  add(days) {
+    return _D.fromT(this.t.getTime() + days * 864e5);
+  }
+  static fromT(ms) {
+    const t = new Date(ms);
+    return new _D(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
+  }
+  key() {
+    return this.t.getTime();
+  }
+  isoformat() {
+    return `${String(this.year).padStart(4, "0")}-${String(this.month).padStart(2, "0")}-${String(this.day).padStart(2, "0")}`;
+  }
+  replaceYear(y) {
+    const o = new _D(y, this.month, this.day);
+    return o.month === this.month ? o : null;
+  }
+};
+function pysum(xs) {
+  let s = 0, c = 0;
+  for (const x of xs) {
+    const t = s + x;
+    c += Math.abs(s) >= Math.abs(x) ? s - t + x : x - t + s;
+    s = t;
+  }
+  return c && Number.isFinite(c) ? s + c : s;
+}
+
 // src/flights_parse.js
 var AIRPORTS = {
   "\u81FA\u7063\u6843\u5712\u570B\u969B\u6A5F\u5834": "TPE",
@@ -1080,7 +963,7 @@ var LF_SHEETS = [["32", "ALL"], ["32-1", "TPE"], ["32-2", "KHH"], ["32-3", "TSA"
 var ROUTE_SCOPES = { "": "ALL", "-1": "TPE", "-2": "KHH", "-3": "TSA", "-4": "RMQ" };
 var pystrip = (s) => s.replace(/^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g, "");
 var INT = /^\d{1,15}$/;
-function num3(x) {
+function num2(x) {
   if (INT.test(x)) return +x;
   if (x === "") return null;
   const s = pystrip(String(x).replace(/,/g, ""));
@@ -1090,10 +973,10 @@ function num3(x) {
   return null;
 }
 var it = (x) => {
-  const v = num3(x);
+  const v = num2(x);
   return v !== null ? pyround(v) : 0;
 };
-var clean2 = (s) => (s || "").replace(/[\s　]+/g, "");
+var clean = (s) => (s || "").replace(/[\s　]+/g, "");
 var ROC = (y) => parseInt(y, 10) + 1911;
 var p2 = (m) => String(parseInt(m, 10)).padStart(2, "0");
 var first = (sheets) => sheets.values().next().value || [];
@@ -1102,11 +985,11 @@ function periodRows(rows3) {
   let year = null;
   for (const r of rows3) {
     if (!r.length || !r[0]) continue;
-    const lab = clean2(r[0]);
+    const lab = clean(r[0]);
     let m = lab.match(/^(\d{2,3})年$/);
     if (m) {
       year = ROC(m[1]);
-      if (r.length > 2 && num3(r[1]) !== null) out.push([String(year), r]);
+      if (r.length > 2 && num2(r[1]) !== null) out.push([String(year), r]);
       continue;
     }
     m = lab.match(/^(\d{1,2})月$/);
@@ -1125,7 +1008,7 @@ function parseAirports(sheets) {
   const head = rows3.find((r) => r.length && r.some((c) => c.includes("\u81FA\u7063\u6843\u5712\u570B\u969B\u6A5F\u5834")));
   const cols = [];
   head.forEach((c, i) => {
-    const name = clean2(c).replace(/^\d+\./, "");
+    const name = clean(c).replace(/^\d+\./, "");
     if (name === "\u7E3D\u8A08") cols.push(["ALL", i]);
     else if (name in AIRPORTS) cols.push([AIRPORTS[name], i]);
   });
@@ -1135,7 +1018,7 @@ function parseAirports(sheets) {
     for (const [code, i] of cols) {
       const flights2 = i < r.length ? it(r[i]) : 0, pax = i + 1 < r.length ? it(r[i + 1]) : 0;
       const nxt = Math.min(...cols.map(([, k]) => k).filter((k) => k > i), head.length);
-      const cargo = nxt - 1 < r.length ? num3(r[nxt - 1]) : null;
+      const cargo = nxt - 1 < r.length ? num2(r[nxt - 1]) : null;
       out.push({ period, airport: code, flights: flights2, pax, cargo: cargo ? pyfloat(pyround(cargo, 1)) : "0" });
     }
   }
@@ -1156,7 +1039,7 @@ function parseSegments(sheets) {
 }
 function rocYear(rows3) {
   for (const r of rows3.slice(0, 8)) for (const c of r) {
-    const m = clean2(c).match(/中華民國(\d{2,3})年/);
+    const m = clean(c).match(/中華民國(\d{2,3})年/);
     if (m) return ROC(m[1]);
   }
   return null;
@@ -1169,13 +1052,13 @@ function parseLoadfactor(sheets) {
     const y = rocYear(rows3);
     let block = -1;
     for (const r of rows3) {
-      if (r.length && clean2(r[0]) === "\u6708\u5225") {
+      if (r.length && clean(r[0]) === "\u6708\u5225") {
         block++;
         continue;
       }
-      const m = (r.length ? clean2(r[0]) : "").match(/^(\d{1,2})月$/);
-      if (!m || r.length < 13 || num3(r[1]) === null || !(block >= 0 && block <= 2)) continue;
-      const lf = num3(r[4]);
+      const m = (r.length ? clean(r[0]) : "").match(/^(\d{1,2})月$/);
+      if (!m || r.length < 13 || num2(r[1]) === null || !(block >= 0 && block <= 2)) continue;
+      const lf = num2(r[4]);
       out.push({
         month: `${y}-${p2(m[1])}`,
         scope,
@@ -1198,7 +1081,7 @@ function routeSheet(rows3) {
   let region = null, dest2 = null;
   for (const r of rows3) {
     if (r.length < 14) continue;
-    const a = clean2(r[0]), b = clean2(r[1]), c = clean2(r[2]);
+    const a = clean(r[0]), b = clean(r[1]), c = clean(r[2]);
     if (a.startsWith("\u570B\u969B")) {
       region = "intl";
       dest2 = null;
@@ -1223,7 +1106,7 @@ function routeSheet(rows3) {
 }
 function periodOf(rows3) {
   for (const r of rows3.slice(0, 10)) for (const c of r) {
-    const s = clean2(c);
+    const s = clean(c);
     let m = s.match(/中華民國(\d{2,3})年(\d{1,2})月至\d{2,3}年(\d{1,2})月/);
     if (m) return [`${ROC(m[1])}-ytd`, parseInt(m[3], 10)];
     m = s.match(/中華民國(\d{2,3})年(\d{1,2})月份/);
@@ -1279,7 +1162,7 @@ function parse(kind, sheets) {
 }
 function routeRow(st, r, out) {
   if (r.length < 14) return;
-  const a = clean2(r[0]), b = clean2(r[1]), c = clean2(r[2]);
+  const a = clean(r[0]), b = clean(r[1]), c = clean(r[2]);
   if (a.startsWith("\u570B\u969B")) {
     st.region = "intl";
     st.dest = null;
@@ -1750,12 +1633,7 @@ var MAJOR = /* @__PURE__ */ new Set([
   "30901",
   "31201"
 ]);
-var FUELS2 = ["nuclear", "coal", "lng", "cogen", "oil", "solar", "wind", "hydro", "other", "storage"];
 var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-var pf = (s) => {
-  const x = Number(String(s).trim());
-  return String(s).trim() === "" || Number.isNaN(x) ? null : x;
-};
 var T = {
   zh: { power: (v) => `${fmt(v, ",.0f")}<small>\u842C\u74E9</small>`, pt: " \u500B\u767E\u5206\u9EDE", lights: { green: "\u7DA0\u71C8", yellow: "\u9EC3\u71C8", orange: "\u6A58\u71C8" }, reserve: "\u5099\u8F49\u5BB9\u91CF\u7387", vs_ly: "\u6BD4\u53BB\u5E74\u540C\u671F", updated: "\u8CC7\u6599\u66F4\u65B0" },
   en: { power: (v) => `${fmt(v / 100, ",.1f")}<small>GW</small>`, pt: " pts", lights: { green: "Green", yellow: "Yellow", orange: "Orange" }, reserve: "Operating reserve", vs_ly: "vs. a year ago", updated: "Updated" },
@@ -1775,10 +1653,10 @@ function lineChart(vals, w = 140, h = 44) {
   const [x, y] = pts[pts.length - 1];
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 ${h - 0.5}H${w}"/><polygon class="area" points="3,${h - 1} ${d} ${fmt(x, ".1f")},${h - 1}"/><polyline class="ln" points="${d}"/><path class="pt" d="M${fmt(x, ".1f")} ${fmt(y, ".1f")}h0"/></svg>`;
 }
-function chip(val, label, unit2 = "%", digits = 1) {
+function chip(val, label, unit = "%", digits = 1) {
   if (val === null || val === void 0) return "";
   const [cls, arrow] = val > 0.05 ? ["up", "\u25B2"] : val < -0.05 ? ["down", "\u25BC"] : ["flat", "\u25B6"];
-  return `<span class="chg"><b class="chip ${cls}">${arrow} ${fmt(Math.abs(val), `.${digits}f`)}${unit2}</b>${esc(label)}</span>`;
+  return `<span class="chg"><b class="chip ${cls}">${arrow} ${fmt(Math.abs(val), `.${digits}f`)}${unit}</b>${esc(label)}</span>`;
 }
 function recent(text, n4) {
   text = text.replace(/^\uFEFF/, "");
@@ -1825,27 +1703,312 @@ function reservoirData(latestText, historyText) {
     generated_at: lat.generated_at
   };
 }
-function powerData(latestText, reserveText, hourlyText) {
-  const pw = JSON.parse(latestText);
-  const rvAll = readCSV(reserveText);
-  const rv = rvAll[rvAll.length - 1];
-  const today = pw.time.slice(0, 10);
-  const curve = hourlyText ? readCSV(hourlyText).filter((r) => r.time.startsWith(today)).map((r) => pysum(FUELS2.map((f) => pf(r[f] || 0))) / 10) : [];
-  const rate = Number(rv.rate);
-  return { now: pysum(pw.units.map((u) => u.mw || 0)) / 10, when: pw.time, rate, light: rate >= 10 ? "green" : rate >= 6 ? "yellow" : "orange", spark: curve };
-}
 function rows2(lang, r, p) {
   const t = T[lang];
   return {
     reservoir: { num: `${fmt(r.pct, ".1f")}<small>%</small>`, chg: chip(r.last_year !== null ? r.pct - r.last_year : null, t.vs_ly, t.pt), chart: lineChart(r.spark), when: dt(lang, r.when) },
-    power: {
+    // 電力頁 2026-11-27 拿掉（Shane：「我不想要電力那一頁」），首頁沒有電力那一列了
+    power: p ? {
       num: t.power(p.now),
       chg: `<span class="chg"><b class="chip ok"><i class="lamp ${p.light}"></i>${t.lights[p.light]}</b>${esc(t.reserve)} ${fmt(p.rate, ".1f")}%</span>`,
       chart: lineChart(p.spark),
       when: dt(lang, p.when)
-    },
+    } : null,
     updated: r.generated_at ? `${t.updated} ${esc(dt(lang, r.generated_at))}` : null
   };
+}
+
+// src/consts_res.json
+var consts_res_default = { ISLAND_COUNTY: { \u6F8E\u6E56: "\u6F8E\u6E56\u7E23", \u91D1\u9580: "\u91D1\u9580\u7E23", \u99AC\u7956: "\u9023\u6C5F\u7E23" }, TANK: [[80, "#0b4a8f"], [60, "#1f7ad6"], [40, "#5aaee8"], [-1, "#8a55dd"]], LIGHTS: { N: ["\u85CD\u71C8", "\u6C34\u60C5\u6B63\u5E38", "#2f6fd6"], G: ["\u7DA0\u71C8", "\u6C34\u60C5\u63D0\u9192", "#2e9d4f"], Y: ["\u9EC3\u71C8", "\u6E1B\u58D3\u4F9B\u6C34", "#e2b000"], O: ["\u6A59\u71C8", "\u6E1B\u91CF\u4F9B\u6C34", "#ef7d1a"], R: ["\u7D05\u71C8", "\u5206\u5340\u4F9B\u6C34", "#d93a2f"] }, INFO_FIELDS: [["\u9109\u93AE\u5E02\u5340\u540D\u7A31", "\u4F4D\u7F6E"], ["\u6CB3\u5DDD\u540D\u7A31", "\u6CB3\u5DDD"], ["\u6A5F\u95DC\u540D\u7A31", "\u7BA1\u7406\u6A5F\u95DC"], ["\u578B\u5F0F", "\u58E9\u578B"], ["\u58E9\u5830\u9AD8", "\u58E9\u9AD8\uFF08\u516C\u5C3A\uFF09"], ["\u529F\u80FD", "\u7528\u9014"]], CHART_MIN_DAYS: 7, FOOT: { zh: "\u672C\u7AD9\u70BA\u500B\u4EBA\u7D93\u71DF\uFF0C\u975E\u653F\u5E9C\u7DB2\u7AD9\uFF1B\u6240\u6709\u6578\u64DA\u7686\u4F86\u81EA\u653F\u5E9C\u958B\u653E\u8CC7\u6599\u3002", en: "An independent site, not affiliated with the government. All figures come from government open data.", ja: "\u672C\u30B5\u30A4\u30C8\u306F\u500B\u4EBA\u304C\u904B\u55B6\u3059\u308B\u975E\u516C\u5F0F\u30B5\u30A4\u30C8\u3067\u3001\u653F\u5E9C\u3068\u306F\u95A2\u4FC2\u3042\u308A\u307E\u305B\u3093\u3002\u6570\u5024\u306F\u3059\u3079\u3066\u653F\u5E9C\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u306B\u3088\u308B\u3082\u306E\u3067\u3059\u3002", ko: "\uC774 \uC0AC\uC774\uD2B8\uB294 \uAC1C\uC778\uC774 \uC6B4\uC601\uD558\uB294 \uBE44\uACF5\uC2DD \uC0AC\uC774\uD2B8\uB85C, \uC815\uBD80\uC640 \uAD00\uACC4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uBAA8\uB4E0 \uC218\uCE58\uB294 \uC815\uBD80 \uACF5\uACF5\uB370\uC774\uD130\uC5D0\uC11C \uAC00\uC838\uC654\uC2B5\uB2C8\uB2E4." }, MON: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], en: { RESERVOIRS: { "10201": "Shihmen Reservoir", "10203": "Xishi Reservoir", "10204": "Xinshan Reservoir", "10205": "Feitsui Reservoir", "10206": "Ronghua Dam", "10211": "Qingtan Weir", "10212": "Zhitan Dam", "10401": "Baoshan Reservoir", "10405": "Second Baoshan Reservoir", "10501": "Yongheshan Reservoir", "10503": "Dapu Reservoir", "10601": "Mingde Reservoir", "10802": "Luodong Weir", "20101": "Liyutan Reservoir", "20201": "Deji Reservoir", "20202": "Shigang Dam", "20405": "Shilin Weir", "20501": "Wushe Reservoir", "20502": "Sun Moon Lake Reservoir", "20503": "Jiji Weir", "20507": "Wujie Dam", "20508": "Minghu Lower Reservoir", "20509": "Hushan Reservoir", "30301": "Renyitan Reservoir", "30302": "Lantan Reservoir", "30306": "Neipuzi Reservoir", "30401": "Baihe Reservoir", "30403": "Deyuanpi Reservoir", "30501": "Wushantou Reservoir", "30502": "Zengwen Reservoir", "30503": "Nanhua Reservoir", "30504": "Jingmian Reservoir", "30601": "Hutoupi Reservoir", "30602": "Yanshuipi Reservoir", "30802": "Agongdian Reservoir", "30803": "Fengshan Reservoir", "31002": "Jiaxian Weir", "31201": "Mudan Reservoir", "31301": "Chenggong Reservoir", "50102": "Xingren Reservoir", "50103": "Dongwei Reservoir", "50104": "Chikan Underground Reservoir", "50105": "Xi'an Reservoir", "50106": "Qimei Reservoir", "50108": "Xiaochi Reservoir", "50109": "Wugou Pond", "50201": "Taihu Reservoir", "50202": "Tianpu Reservoir", "50203": "Yangminghu Reservoir", "50204": "Shanxi Reservoir", "50205": "Ronghu Reservoir", "50206": "Qingtian Reservoir", "50207": "Jinsha Reservoir", "50208": "Lianhu Reservoir", "50209": "Linghu Reservoir", "50210": "Xihu Reservoir", "50212": "Jinhu Reservoir", "50213": "Qionglin Reservoir", "50214": "Lanhu Reservoir", "50301": "Shengli Reservoir", "50302": "Qiuguishan Reservoir", "50303": "Zhuluo Dam", "50304": "Chushuiwo Upper Dam", "50305": "Chushuiwo Reservoir", "50306": "Jinsha Reservoir (Matsu)", "50307": "Jinsha No. 1 Reservoir", "50308": "Banli Reservoir", "50309": "Dongyong Reservoir", "50310": "Houwo Reservoir" }, REGIONS: { \u5168\u90E8: "All", \u5317\u90E8: "North", \u4E2D\u90E8: "Central", \u5357\u90E8: "South", \u6771\u90E8: "East", \u96E2\u5CF6: "Islands", \u6F8E\u6E56: "Penghu", \u91D1\u9580: "Kinmen", \u99AC\u7956: "Matsu" }, COUNTIES: { \u57FA\u9686\u5E02: "Keelung", \u81FA\u5317\u5E02: "Taipei", \u65B0\u5317\u5E02: "New Taipei", \u6843\u5712\u5E02: "Taoyuan", \u65B0\u7AF9\u5E02: "Hsinchu City", \u65B0\u7AF9\u7E23: "Hsinchu County", \u82D7\u6817\u7E23: "Miaoli", \u81FA\u4E2D\u5E02: "Taichung", \u5F70\u5316\u7E23: "Changhua", \u5357\u6295\u7E23: "Nantou", \u96F2\u6797\u7E23: "Yunlin", \u5609\u7FA9\u5E02: "Chiayi City", \u5609\u7FA9\u7E23: "Chiayi County", \u81FA\u5357\u5E02: "Tainan", \u9AD8\u96C4\u5E02: "Kaohsiung", \u5C4F\u6771\u7E23: "Pingtung", \u5B9C\u862D\u7E23: "Yilan", \u82B1\u84EE\u7E23: "Hualien", \u81FA\u6771\u7E23: "Taitung", \u6F8E\u6E56\u7E23: "Penghu", \u91D1\u9580\u7E23: "Kinmen", \u9023\u6C5F\u7E23: "Lienchiang (Matsu)" }, LIGHTS: { N: ["Blue", "Normal", "Normal water supply"], G: ["Green", "Advisory", "Advisory: tighter water allocation"], Y: ["Yellow", "Low pressure", "Reduced pressure at off-peak hours"], O: ["Orange", "Cutbacks", "Reduced supply to large users, pools, car washes"], R: ["Red", "Rationing", "Rotating supply cuts by district, or fixed-point supply"] }, DAM_TYPES: { \u571F\u77F3\u58E9: "Earth and rockfill", \u6EFE\u58D3\u5F0F\u571F\u77F3\u58E9: "Rolled earth and rockfill", \u6EFE\u58D3\u571F\u77F3\u58E9: "Rolled earth and rockfill", \u571F\u58E9: "Earthfill", \u6EFE\u58D3\u5F0F\u571F\u58E9: "Rolled earthfill", \u4E2D\u592E\u5FC3\u5C64\u5206\u571F\u58E9: "Zoned earthfill (central core)", \u6DF7\u51DD\u571F\u5FC3\u7246\u571F\u58E9: "Earthfill with concrete core", \u6DF7\u51DD\u571F\u91CD\u529B\u58E9: "Concrete gravity", \u6DF7\u51DD\u571F\u62F1\u58E9: "Concrete arch", \u6DF7\u51DD\u571F\u53CC\u66F2\u7DDA\u62F1\u58E9: "Concrete double-curvature arch", \u62F1\u5F62\u91CD\u529B\u5F0F\u6DF7\u51DD\u571F\u58E9: "Concrete arch-gravity", \u6DF7\u51DD\u571F\u5830: "Concrete weir", \u6DF7\u51DD\u571F\u58E9\u53CA\u5806\u77F3\u58E9: "Concrete and rockfill" }, PURPOSES: { \u516C\u5171\u7D66\u6C34: "Public water supply", \u704C\u6E89: "Irrigation", \u89C0\u5149: "Tourism", \u767C\u96FB: "Hydropower", \u9632\u6D2A: "Flood control", \u5DE5\u696D\u7528\u6C34: "Industrial water" } }, ja: { RESERVOIRS: { "10201": "\u77F3\u9580\u30C0\u30E0", "10203": "\u897F\u52E2\u30C0\u30E0", "10204": "\u65B0\u5C71\u30C0\u30E0", "10205": "\u7FE1\u7FE0\u30C0\u30E0", "10206": "\u6804\u83EF\u30C0\u30E0", "10211": "\u9752\u6F6D\u5830", "10212": "\u76F4\u6F6D\u30C0\u30E0", "10401": "\u5B9D\u5C71\u30C0\u30E0", "10405": "\u5B9D\u5C71\u7B2C\u4E8C\u30C0\u30E0", "10501": "\u6C38\u548C\u5C71\u30C0\u30E0", "10503": "\u5927\u57D4\u30C0\u30E0", "10601": "\u660E\u5FB3\u30C0\u30E0", "10802": "\u7F85\u6771\u5830", "20101": "\u9BC9\u9B5A\u6F6D\u30C0\u30E0", "20201": "\u5FB3\u57FA\u30C0\u30E0", "20202": "\u77F3\u5CA1\u30C0\u30E0", "20405": "\u58EB\u6797\u5830", "20501": "\u9727\u793E\u30C0\u30E0", "20502": "\u65E5\u6708\u6F6D\u30C0\u30E0", "20503": "\u96C6\u96C6\u5830", "20507": "\u6B66\u754C\u30C0\u30E0", "20508": "\u660E\u6E56\u4E0B\u6C60\u30C0\u30E0", "20509": "\u6E56\u5C71\u30C0\u30E0", "30301": "\u4EC1\u7FA9\u6F6D\u30C0\u30E0", "30302": "\u862D\u6F6D\u30C0\u30E0", "30306": "\u5185\u57D4\u5B50\u30C0\u30E0", "30401": "\u767D\u6CB3\u30C0\u30E0", "30403": "\u5FB3\u5143\u57E4\u30C0\u30E0", "30501": "\u70CF\u5C71\u982D\u30C0\u30E0", "30502": "\u66FD\u6587\u30C0\u30E0", "30503": "\u5357\u5316\u30C0\u30E0", "30504": "\u93E1\u9762\u30C0\u30E0", "30601": "\u864E\u982D\u57E4\u30C0\u30E0", "30602": "\u5869\u6C34\u57E4\u30C0\u30E0", "30802": "\u963F\u516C\u5E97\u30C0\u30E0", "30803": "\u9CF3\u5C71\u30C0\u30E0", "31002": "\u7532\u4ED9\u5830", "31201": "\u7261\u4E39\u30C0\u30E0", "31301": "\u6210\u529F\u30C0\u30E0", "50102": "\u8208\u4EC1\u30C0\u30E0", "50103": "\u6771\u885B\u30C0\u30E0", "50104": "\u8D64\u5D01\u5730\u4E0B\u30C0\u30E0", "50105": "\u897F\u5B89\u30C0\u30E0", "50106": "\u4E03\u7F8E\u30C0\u30E0", "50108": "\u5C0F\u6C60\u30C0\u30E0", "50109": "\u70CF\u6E9D\u8CAF\u6C34\u6C60", "50201": "\u592A\u6E56\u30C0\u30E0", "50202": "\u7530\u57D4\u30C0\u30E0", "50203": "\u967D\u660E\u6E56\u30C0\u30E0", "50204": "\u5C71\u897F\u30C0\u30E0", "50205": "\u6804\u6E56\u30C0\u30E0", "50206": "\u64CE\u5929\u30C0\u30E0", "50207": "\u91D1\u6C99\u30C0\u30E0", "50208": "\u84EE\u6E56\u30C0\u30E0", "50209": "\u83F1\u6E56\u30C0\u30E0", "50210": "\u897F\u6E56\u30C0\u30E0", "50212": "\u91D1\u6E56\u30C0\u30E0", "50213": "\u74CA\u6797\u30C0\u30E0", "50214": "\u862D\u6E56", "50301": "\u52DD\u5229\u30C0\u30E0", "50302": "\u79CB\u6842\u5C71\u30C0\u30E0", "50303": "\u73E0\u87BA\u30C0\u30E0", "50304": "\u5132\u6C34\u6C83\u4E0A\u30C0\u30E0", "50305": "\u5132\u6C34\u6C83\u30C0\u30E0", "50306": "\u6D25\u6C99\u30C0\u30E0", "50307": "\u6D25\u6C99\u4E00\u53F7\u30C0\u30E0", "50308": "\u5742\u91CC\u30C0\u30E0", "50309": "\u6771\u6E67\u30C0\u30E0", "50310": "\u540E\u6C83\u30C0\u30E0" }, REGIONS: { \u5168\u90E8: "\u3059\u3079\u3066", \u5317\u90E8: "\u5317\u90E8", \u4E2D\u90E8: "\u4E2D\u90E8", \u5357\u90E8: "\u5357\u90E8", \u6771\u90E8: "\u6771\u90E8", \u96E2\u5CF6: "\u96E2\u5CF6", \u6F8E\u6E56: "\u6F8E\u6E56", \u91D1\u9580: "\u91D1\u9580", \u99AC\u7956: "\u99AC\u7956" }, COUNTIES: { \u57FA\u9686\u5E02: "\u57FA\u9686\u5E02", \u81FA\u5317\u5E02: "\u53F0\u5317\u5E02", \u65B0\u5317\u5E02: "\u65B0\u5317\u5E02", \u6843\u5712\u5E02: "\u6843\u5712\u5E02", \u65B0\u7AF9\u5E02: "\u65B0\u7AF9\u5E02", \u65B0\u7AF9\u7E23: "\u65B0\u7AF9\u770C", \u82D7\u6817\u7E23: "\u82D7\u6817\u770C", \u81FA\u4E2D\u5E02: "\u53F0\u4E2D\u5E02", \u5F70\u5316\u7E23: "\u5F70\u5316\u770C", \u5357\u6295\u7E23: "\u5357\u6295\u770C", \u96F2\u6797\u7E23: "\u96F2\u6797\u770C", \u5609\u7FA9\u5E02: "\u5609\u7FA9\u5E02", \u5609\u7FA9\u7E23: "\u5609\u7FA9\u770C", \u81FA\u5357\u5E02: "\u53F0\u5357\u5E02", \u9AD8\u96C4\u5E02: "\u9AD8\u96C4\u5E02", \u5C4F\u6771\u7E23: "\u5C4F\u6771\u770C", \u5B9C\u862D\u7E23: "\u5B9C\u862D\u770C", \u82B1\u84EE\u7E23: "\u82B1\u84EE\u770C", \u81FA\u6771\u7E23: "\u53F0\u6771\u770C", \u6F8E\u6E56\u7E23: "\u6F8E\u6E56\u770C", \u91D1\u9580\u7E23: "\u91D1\u9580\u770C", \u9023\u6C5F\u7E23: "\u9023\u6C5F\u770C" }, LIGHTS: { N: ["\u9752\u4FE1\u53F7", "\u6C34\u60C5\u6B63\u5E38", "\u6C34\u60C5\u6B63\u5E38"], G: ["\u7DD1\u4FE1\u53F7", "\u6C34\u60C5\u6CE8\u610F", "\u6C34\u60C5\u6CE8\u610F\uFF1A\u6C34\u6E90\u306E\u878D\u901A\u30FB\u8ABF\u6574\u3092\u5F37\u5316"], Y: ["\u9EC4\u4FE1\u53F7", "\u6E1B\u5727\u7D66\u6C34", "\u6E1B\u5727\u7D66\u6C34\uFF1A\u4F7F\u7528\u306E\u5C11\u306A\u3044\u6642\u9593\u5E2F\u306B\u6C34\u5727\u3092\u4E0B\u3052\u308B"], O: ["\u30AA\u30EC\u30F3\u30B8\u4FE1\u53F7", "\u6E1B\u91CF\u7D66\u6C34", "\u6E1B\u91CF\u7D66\u6C34\uFF1A\u5927\u53E3\u5229\u7528\u8005\u30FB\u30D7\u30FC\u30EB\u30FB\u6D17\u8ECA\u306A\u3069\u3078\u306E\u7D66\u6C34\u3092\u524A\u6E1B"], R: ["\u8D64\u4FE1\u53F7", "\u533A\u57DF\u5225\u7D66\u6C34", "\u533A\u57DF\u5225\u30FB\u5B9A\u70B9\u7D66\u6C34\uFF1A\u5730\u533A\u3054\u3068\u306E\u8F2A\u756A\u65AD\u6C34\u3001\u307E\u305F\u306F\u7D66\u6C34\u6240\u3067\u306E\u7D66\u6C34"] }, DAM_TYPES: { \u571F\u77F3\u58E9: "\u30D5\u30A3\u30EB\u30C0\u30E0\uFF08\u571F\u30FB\u5CA9\uFF09", \u6EFE\u58D3\u5F0F\u571F\u77F3\u58E9: "\u8EE2\u5727\u5F0F\u30D5\u30A3\u30EB\u30C0\u30E0", \u6EFE\u58D3\u571F\u77F3\u58E9: "\u8EE2\u5727\u5F0F\u30D5\u30A3\u30EB\u30C0\u30E0", \u571F\u58E9: "\u30A2\u30FC\u30B9\u30C0\u30E0", \u6EFE\u58D3\u5F0F\u571F\u58E9: "\u8EE2\u5727\u5F0F\u30A2\u30FC\u30B9\u30C0\u30E0", \u4E2D\u592E\u5FC3\u5C64\u5206\u571F\u58E9: "\u4E2D\u592E\u30B3\u30A2\u578B\u30BE\u30FC\u30F3\u30A2\u30FC\u30B9\u30C0\u30E0", \u6DF7\u51DD\u571F\u5FC3\u7246\u571F\u58E9: "\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30B3\u30A2\u578B\u30A2\u30FC\u30B9\u30C0\u30E0", \u6DF7\u51DD\u571F\u91CD\u529B\u58E9: "\u91CD\u529B\u5F0F\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30C0\u30E0", \u6DF7\u51DD\u571F\u62F1\u58E9: "\u30A2\u30FC\u30C1\u5F0F\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30C0\u30E0", \u6DF7\u51DD\u571F\u53CC\u66F2\u7DDA\u62F1\u58E9: "\u30C9\u30FC\u30E0\u578B\u30A2\u30FC\u30C1\u5F0F\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30C0\u30E0", \u62F1\u5F62\u91CD\u529B\u5F0F\u6DF7\u51DD\u571F\u58E9: "\u91CD\u529B\u5F0F\u30A2\u30FC\u30C1\u30C0\u30E0", \u6DF7\u51DD\u571F\u5830: "\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u5830", \u6DF7\u51DD\u571F\u58E9\u53CA\u5806\u77F3\u58E9: "\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30C0\u30E0\u30FB\u30ED\u30C3\u30AF\u30D5\u30A3\u30EB\u30C0\u30E0" }, PURPOSES: { \u516C\u5171\u7D66\u6C34: "\u4E0A\u6C34\u9053\u7528\u6C34", \u704C\u6E89: "\u304B\u3093\u304C\u3044\u7528\u6C34", \u89C0\u5149: "\u89B3\u5149", \u767C\u96FB: "\u767A\u96FB", \u9632\u6D2A: "\u6D2A\u6C34\u8ABF\u7BC0", \u5DE5\u696D\u7528\u6C34: "\u5DE5\u696D\u7528\u6C34" } }, ko: { RESERVOIRS: { "10201": "\uC2A4\uBA3C \uC800\uC218\uC9C0", "10203": "\uC2DC\uC2A4 \uC800\uC218\uC9C0", "10204": "\uC2E0\uC0B0 \uC800\uC218\uC9C0", "10205": "\uD398\uC774\uCD94\uC774 \uC800\uC218\uC9C0", "10206": "\uB8FD\uD654 \uB310", "10211": "\uCE6D\uD0C4 \uBCF4", "10212": "\uC988\uD0C4 \uB310", "10401": "\uBC14\uC624\uC0B0 \uC800\uC218\uC9C0", "10405": "\uC81C2\uBC14\uC624\uC0B0 \uC800\uC218\uC9C0", "10501": "\uC735\uD5C8\uC0B0 \uC800\uC218\uC9C0", "10503": "\uB2E4\uD478 \uC800\uC218\uC9C0", "10601": "\uBC0D\uB354 \uC800\uC218\uC9C0", "10802": "\uB904\uB465 \uBCF4", "20101": "\uB9AC\uC704\uD0C4 \uC800\uC218\uC9C0", "20201": "\uB354\uC9C0 \uC800\uC218\uC9C0", "20202": "\uC2A4\uAC15 \uB310", "20405": "\uC2A4\uB9B0 \uBCF4", "20501": "\uC6B0\uC11C \uC800\uC218\uC9C0", "20502": "\uB974\uC6E8\uD0C4 \uC800\uC218\uC9C0", "20503": "\uC9C0\uC9C0 \uBCF4", "20507": "\uC6B0\uC81C \uB310", "20508": "\uBC0D\uD6C4 \uD558\uBD80 \uC800\uC218\uC9C0", "20509": "\uD6C4\uC0B0 \uC800\uC218\uC9C0", "30301": "\uB7F0\uC774\uD0C4 \uC800\uC218\uC9C0", "30302": "\uB780\uD0C4 \uC800\uC218\uC9C0", "30306": "\uB124\uC774\uD478\uCBD4 \uC800\uC218\uC9C0", "30401": "\uBC14\uC774\uD5C8 \uC800\uC218\uC9C0", "30403": "\uB354\uC704\uC548\uD53C \uC800\uC218\uC9C0", "30501": "\uC6B0\uC0B0\uD130\uC6B0 \uC800\uC218\uC9C0", "30502": "\uCA61\uC6D0 \uC800\uC218\uC9C0", "30503": "\uB09C\uD654 \uC800\uC218\uC9C0", "30504": "\uC9D5\uBA90 \uC800\uC218\uC9C0", "30601": "\uD6C4\uD130\uC6B0\uD53C \uC800\uC218\uC9C0", "30602": "\uC60C\uC218\uC774\uD53C \uC800\uC218\uC9C0", "30802": "\uC544\uAD81\uB3AC \uC800\uC218\uC9C0", "30803": "\uD391\uC0B0 \uC800\uC218\uC9C0", "31002": "\uC790\uC174 \uBCF4", "31201": "\uBB34\uB2E8 \uC800\uC218\uC9C0", "31301": "\uCCAD\uAD81 \uC800\uC218\uC9C0", "50102": "\uC2F1\uB7F0 \uC800\uC218\uC9C0", "50103": "\uB465\uC6E8\uC774 \uC800\uC218\uC9C0", "50104": "\uCE20\uCE78 \uC9C0\uD558 \uB310", "50105": "\uC2DC\uC548 \uC800\uC218\uC9C0", "50106": "\uCE58\uBA54\uC774 \uC800\uC218\uC9C0", "50108": "\uC0E4\uC624\uCE20 \uC800\uC218\uC9C0", "50109": "\uC6B0\uAC70\uC6B0 \uC800\uC218\uC9C0", "50201": "\uD0C0\uC774\uD6C4 \uC800\uC218\uC9C0", "50202": "\uD188\uD478 \uC800\uC218\uC9C0", "50203": "\uC591\uBC0D\uD6C4 \uC800\uC218\uC9C0", "50204": "\uC0B0\uC2DC \uC800\uC218\uC9C0", "50205": "\uB8FD\uD6C4 \uC800\uC218\uC9C0", "50206": "\uCE6D\uD188 \uC800\uC218\uC9C0", "50207": "\uC9C4\uC0AC \uC800\uC218\uC9C0", "50208": "\uB844\uD6C4 \uC800\uC218\uC9C0", "50209": "\uB9C1\uD6C4 \uC800\uC218\uC9C0", "50210": "\uC2DC\uD6C4 \uC800\uC218\uC9C0", "50212": "\uC9C4\uD6C4 \uC800\uC218\uC9C0", "50213": "\uCDA9\uB9B0 \uC800\uC218\uC9C0", "50214": "\uB780\uD6C4", "50301": "\uC131\uB9AC \uC800\uC218\uC9C0", "50302": "\uCD94\uAD6C\uC774\uC0B0 \uC800\uC218\uC9C0", "50303": "\uC8FC\uB904 \uC800\uC218\uC9C0", "50304": "\uCD94\uC218\uC774\uC6CC \uC0C1\uBD80 \uC800\uC218\uC9C0", "50305": "\uCD94\uC218\uC774\uC6CC \uC800\uC218\uC9C0", "50306": "\uC9C4\uC0AC(\u6D25\u6C99) \uC800\uC218\uC9C0", "50307": "\uC9C4\uC0AC 1\uD638 \uC800\uC218\uC9C0", "50308": "\uBC18\uB9AC \uC800\uC218\uC9C0", "50309": "\uB465\uC735 \uC800\uC218\uC9C0", "50310": "\uD5C8\uC6B0\uC6CC \uC800\uC218\uC9C0" }, REGIONS: { \u5168\u90E8: "\uC804\uCCB4", \u5317\u90E8: "\uBD81\uBD80", \u4E2D\u90E8: "\uC911\uBD80", \u5357\u90E8: "\uB0A8\uBD80", \u6771\u90E8: "\uB3D9\uBD80", \u96E2\u5CF6: "\uC12C \uC9C0\uC5ED", \u6F8E\u6E56: "\uD391\uD6C4", \u91D1\u9580: "\uC9C4\uBA3C", \u99AC\u7956: "\uB9C8\uCB48" }, COUNTIES: { \u57FA\u9686\u5E02: "\uC9C0\uB8FD\uC2DC", \u81FA\u5317\u5E02: "\uD0C0\uC774\uBCA0\uC774\uC2DC", \u65B0\u5317\u5E02: "\uC2E0\uBCA0\uC774\uC2DC", \u6843\u5712\u5E02: "\uD0C0\uC624\uC704\uC548\uC2DC", \u65B0\u7AF9\u5E02: "\uC2E0\uC8FC\uC2DC", \u65B0\u7AF9\u7E23: "\uC2E0\uC8FC\uD604", \u82D7\u6817\u7E23: "\uBA00\uC624\uB9AC\uD604", \u81FA\u4E2D\u5E02: "\uD0C0\uC774\uC911\uC2DC", \u5F70\u5316\u7E23: "\uC7A5\uD654\uD604", \u5357\u6295\u7E23: "\uB09C\uD130\uC6B0\uD604", \u96F2\u6797\u7E23: "\uC708\uB9B0\uD604", \u5609\u7FA9\u5E02: "\uC790\uC774\uC2DC", \u5609\u7FA9\u7E23: "\uC790\uC774\uD604", \u81FA\u5357\u5E02: "\uD0C0\uC774\uB09C\uC2DC", \u9AD8\u96C4\u5E02: "\uAC00\uC624\uC29D\uC2DC", \u5C4F\u6771\u7E23: "\uD551\uB465\uD604", \u5B9C\u862D\u7E23: "\uC774\uB780\uD604", \u82B1\u84EE\u7E23: "\uD654\uB844\uD604", \u81FA\u6771\u7E23: "\uD0C0\uC774\uB465\uD604", \u6F8E\u6E56\u7E23: "\uD391\uD6C4\uD604", \u91D1\u9580\u7E23: "\uC9C4\uBA3C\uD604", \u9023\u6C5F\u7E23: "\uB844\uC7A5\uD604(\uB9C8\uCB48)" }, LIGHTS: { N: ["\uD30C\uB780\uBD88", "\uC815\uC0C1", "\uBB3C \uC218\uAE09 \uC815\uC0C1"], G: ["\uCD08\uB85D\uBD88", "\uC8FC\uC758", "\uBB3C \uC218\uAE09 \uC8FC\uC758: \uC218\uC6D0 \uC870\uC815 \uAC15\uD654"], Y: ["\uB178\uB780\uBD88", "\uAC10\uC555 \uAE09\uC218", "\uAC10\uC555 \uAE09\uC218: \uC0AC\uC6A9\uB7C9\uC774 \uC801\uC740 \uC2DC\uAC04\uB300\uC5D0 \uC218\uC555\uC744 \uB0AE\uCDA4"], O: ["\uC8FC\uD669\uBD88", "\uAC10\uB7C9 \uAE09\uC218", "\uAC10\uB7C9 \uAE09\uC218: \uB300\uB7C9 \uC0AC\uC6A9\uC790\xB7\uC218\uC601\uC7A5\xB7\uC138\uCC28\uC7A5 \uB4F1\uC758 \uAE09\uC218\uB97C \uC904\uC784"], R: ["\uBE68\uAC04\uBD88", "\uAD6C\uC5ED\uBCC4 \uAE09\uC218", "\uAD6C\uC5ED\uBCC4\xB7\uC9C0\uC815 \uC7A5\uC18C \uAE09\uC218: \uC9C0\uC5ED\uBCC4\uB85C \uB3CC\uC544\uAC00\uBA70 \uB2E8\uC218\uD558\uAC70\uB098 \uAE09\uC218\uC18C\uC5D0\uC11C \uAE09\uC218"] }, DAM_TYPES: { \u571F\u77F3\u58E9: "\uD544\uB310(\uD759\xB7\uC554\uC11D)", \u6EFE\u58D3\u5F0F\u571F\u77F3\u58E9: "\uB2E4\uC9D0\uC2DD \uD544\uB310", \u6EFE\u58D3\u571F\u77F3\u58E9: "\uB2E4\uC9D0\uC2DD \uD544\uB310", \u571F\u58E9: "\uD759\uB310", \u6EFE\u58D3\u5F0F\u571F\u58E9: "\uB2E4\uC9D0\uC2DD \uD759\uB310", \u4E2D\u592E\u5FC3\u5C64\u5206\u571F\u58E9: "\uC911\uC2EC \uCF54\uC5B4\uD615 \uC874 \uD759\uB310", \u6DF7\u51DD\u571F\u5FC3\u7246\u571F\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uC2EC\uBCBD \uD759\uB310", \u6DF7\u51DD\u571F\u91CD\u529B\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uC911\uB825\uC2DD \uB310", \u6DF7\u51DD\u571F\u62F1\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uC544\uCE58\uB310", \u6DF7\u51DD\u571F\u53CC\u66F2\u7DDA\u62F1\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uB3D4\uD615 \uC544\uCE58\uB310", \u62F1\u5F62\u91CD\u529B\u5F0F\u6DF7\u51DD\u571F\u58E9: "\uC911\uB825\uC2DD \uC544\uCE58\uB310", \u6DF7\u51DD\u571F\u5830: "\uCF58\uD06C\uB9AC\uD2B8 \uBCF4", \u6DF7\u51DD\u571F\u58E9\u53CA\u5806\u77F3\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uB310\xB7\uC11D\uAD34\uB310" }, PURPOSES: { \u516C\u5171\u7D66\u6C34: "\uC0DD\uD65C\uC6A9\uC218", \u704C\u6E89: "\uB18D\uC5C5\uC6A9\uC218", \u89C0\u5149: "\uAD00\uAD11", \u767C\u96FB: "\uBC1C\uC804", \u9632\u6D2A: "\uD64D\uC218 \uC870\uC808", \u5DE5\u696D\u7528\u6C34: "\uACF5\uC5C5\uC6A9\uC218" } } };
+
+// src/reservoir_page.js
+var { ISLAND_COUNTY, TANK, LIGHTS, INFO_FIELDS, CHART_MIN_DAYS, FOOT, MON: MON2 } = consts_res_default;
+var isNum = (x) => typeof x === "number";
+var fmt2 = (n4, d = 0) => n4 === null || n4 === void 0 ? "\u2013" : fmt(n4, `,.${d}f`);
+var vol = (n4) => fmt2(n4, n4 !== null && n4 !== void 0 && n4 < 100 ? 1 : 0);
+function volM(n4) {
+  if (n4 === null || n4 === void 0) return "\u2013";
+  const v = n4 / 100;
+  return fmt2(v, v < 10 ? 2 : 1);
+}
+var enTime = (iso) => iso ? `${MON2[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}, ${iso.slice(11, 16)}` : "";
+var enDate = (d) => d ? `${MON2[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}` : "";
+var twTime = (iso) => iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))} ${iso.slice(11, 16)}` : "";
+var ok = (r) => isNum(r.percent) && r.percent >= 0 && !r.suspect;
+var L = (lang, zh, en3, ja3, ko3) => lang === "en" ? en3 : lang === "ja" ? ja3 : lang === "ko" ? ko3 : zh;
+var pstr = (v) => String(v);
+var truthy = (v) => v !== null && v !== void 0 && v !== "" && v !== 0 && v !== false;
+function countyOf(r, info) {
+  if (ISLAND_COUNTY[r.region] !== void 0) return ISLAND_COUNTY[r.region];
+  const loc = (info || {})["\u9109\u93AE\u5E02\u5340\u540D\u7A31"] || "";
+  const c = [...loc].slice(0, 3).join("").replace(/巿/g, "\u5E02").replace(/台/g, "\u81FA");
+  return c.endsWith("\u5E02") || c.endsWith("\u7E23") ? c : null;
+}
+var T2 = (lang) => consts_res_default[lang];
+var trName = (lang, x) => lang === "zh" ? x.name : T2(lang).RESERVOIRS[String(x.id)] !== void 0 ? T2(lang).RESERVOIRS[String(x.id)] : x.name;
+var purposes = (lang, zh) => String(zh || "").replace(/,/g, "\u3001").split("\u3001").filter((p) => p.trim()).map((p) => T2(lang).PURPOSES[p.trim()] !== void 0 ? T2(lang).PURPOSES[p.trim()] : p.trim()).join(lang === "ja" ? "\u3001" : ", ");
+function load(latestText, historyText, infoText) {
+  const latest = JSON.parse(latestText);
+  for (const r of latest.reservoirs) {
+    if (isNum(r.percent) && !r.suspect) r.percent = Math.min(r.percent, 100);
+    if (isNum(r.last_year_percent)) r.last_year_percent = Math.min(r.last_year_percent, 100);
+  }
+  const info = {};
+  if (infoText) for (const x of JSON.parse(infoText.replace(/^﻿/, ""))) info[String(x["\u6C34\u5EAB\u4EE3\u78BC"])] = x;
+  return { latest, info, history: historyText };
+}
+function historyChart(rows3, lang) {
+  const en3 = lang === "en";
+  const allRows = rows3.filter((r) => r.percent);
+  rows3 = allRows.slice(-30);
+  if (rows3.length < CHART_MIN_DAYS) return "";
+  const byDate = new Map(allRows.map((r) => [r.date, Number(r.percent)]));
+  const days = rows3.map((r) => D.iso(r.date));
+  const now = rows3.map((r) => Number(r.percent));
+  const last = days.map((d) => {
+    const ly = d.replaceYear(d.year - 1) || d.add(-365);
+    return byDate.has(ly.isoformat()) ? byDate.get(ly.isoformat()) : null;
+  });
+  const hasLast = last.filter((v) => v !== null).length >= CHART_MIN_DAYS;
+  const vals = now.concat(hasLast ? last.filter((v) => v !== null) : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  lo = Math.max(0, Math.floor(Math.trunc(lo) / 10) * 10);
+  hi = Math.min(110, -Math.floor(-Math.trunc(hi + 0.999) / 10) * 10);
+  if (hi - lo < 20) {
+    lo = Math.max(0, hi - 20);
+    hi = lo + 20;
+  }
+  const W5 = 420, H5 = 220, L_ = 46, Rr = 12, Tt = 12, B3 = 26;
+  const t0 = days[0], span = Math.max(1, Math.round((days[days.length - 1].key() - t0.key()) / 864e5));
+  const X = (d) => L_ + (W5 - L_ - Rr) * Math.round((d.key() - t0.key()) / 864e5) / span;
+  const Y = (v) => Tt + (H5 - Tt - B3) * (hi - v) / (hi - lo);
+  const path = (series) => {
+    const out = [];
+    let pen = "M";
+    days.forEach((d, i) => {
+      const v = series[i];
+      if (v === null) {
+        pen = "M";
+        return;
+      }
+      out.push(`${pen}${fmt(X(d), ".1f")},${fmt(Y(v), ".1f")}`);
+      pen = "L";
+    });
+    return out.join(" ");
+  };
+  const step2 = hi - lo <= 40 ? 10 : 20;
+  let grid = "";
+  for (let g = lo; g < hi + 1; g += step2) grid += `<line x1="${L_}" x2="${W5 - Rr}" y1="${fmt(Y(g), ".1f")}" y2="${fmt(Y(g), ".1f")}" class="g"/><text x="${L_ - 5}" y="${fmt(Y(g) + 4, ".1f")}" text-anchor="end">${g}%</text>`;
+  const ticks = [.../* @__PURE__ */ new Set([0, Math.floor(days.length / 2), days.length - 1])].sort((a, b) => a - b);
+  const xlab = ticks.map((i) => `<text x="${fmt(X(days[i]), ".1f")}" y="${H5 - 8}" text-anchor="${i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}">${en3 ? enDate(days[i].isoformat()) : `${days[i].month}/${days[i].day}`}</text>`).join("");
+  const lyLine = hasLast ? `<path d="${path(last)}" class="ly"/>` : "";
+  const dot = `<circle cx="${fmt(X(days[days.length - 1]), ".1f")}" cy="${fmt(Y(now[now.length - 1]), ".1f")}" r="4" class="dot"/>`;
+  const legend = hasLast ? `<p class="legend"><span class="k now"></span>${L(lang, "\u4ECA\u5E74", "This year", "\u4ECA\u5E74", "\uC62C\uD574")}<span class="k ly"></span>${L(lang, "\u53BB\u5E74\u540C\u671F", "Same day last year", "\u524D\u5E74\u540C\u65E5", "\uC791\uB144 \uAC19\uC740 \uB0A0")}</p>` : "";
+  const n4 = days.length;
+  const title = L(lang, `\u904E\u53BB ${n4} \u5929\u84C4\u6C34\u7387`, `Storage over the last ${n4} days`, `\u904E\u53BB${n4}\u65E5\u9593\u306E\u8CAF\u6C34\u7387`, `\uCD5C\uADFC ${n4}\uC77C \uC800\uC218\uC728`);
+  return `<section class="box"><h2>${title}</h2>${legend}<svg class="chart" viewBox="0 0 ${W5} ${H5}" role="img" aria-label="${title}">${grid}${lyLine}<path d="${path(now)}" class="line"/>${dot}${xlab}</svg></section>`;
+}
+var md = (d, en3) => en3 ? enDate(d) : `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+function historyTable(rows3, lang) {
+  const en3 = lang === "en";
+  rows3 = rows3.filter((r) => r.percent).slice(-30);
+  if (rows3.length < 2) return "";
+  const v = en3 ? volM : vol;
+  const flow = en3 ? (x) => fmt2(x / 100, 2) : (x) => fmt2(x, 1);
+  const body = [...rows3].reverse().map((r) => `<tr><td>${md(r.date, en3)}</td><td class="n">${fmt(Number(r.percent), ".1f")}%</td><td class="n">${r.storage ? v(Number(r.storage)) : "\u2013"}</td><td class="n">${r.inflow_daily ? flow(Number(r.inflow_daily)) : "\u2013"}</td></tr>`).join("");
+  let table2, summary, h2;
+  const n4 = rows3.length;
+  if (en3) {
+    table2 = `<table><tr><th>Date</th><th class="n">Storage %</th><th class="n">Storage</th><th class="n">Inflow</th></tr>${body}</table><p class="lead">Storage and inflow in million m\xB3</p>`;
+    summary = "Daily figures";
+    h2 = `Storage over the last ${n4} days`;
+  } else if (lang === "ja") {
+    table2 = `<table><tr><th>\u65E5\u4ED8</th><th class="n">\u8CAF\u6C34\u7387</th><th class="n">\u8CAF\u6C34\u91CF</th><th class="n">\u6D41\u5165\u91CF</th></tr>${body}</table><p class="lead">\u8CAF\u6C34\u91CF\u30FB\u6D41\u5165\u91CF\u306E\u5358\u4F4D\uFF1A\u4E07m\xB3\uFF08\u7D041\u4E07\u30C8\u30F3\uFF09</p>`;
+    summary = "\u65E5\u5225\u306E\u6570\u5024\u3092\u898B\u308B";
+    h2 = `\u76F4\u8FD1${n4}\u65E5\u9593\u306E\u8CAF\u6C34\u7387`;
+  } else if (lang === "ko") {
+    table2 = `<table><tr><th>\uB0A0\uC9DC</th><th class="n">\uC800\uC218\uC728</th><th class="n">\uC800\uC218\uB7C9</th><th class="n">\uC720\uC785\uB7C9</th></tr>${body}</table><p class="lead">\uC800\uC218\uB7C9\xB7\uC720\uC785\uB7C9 \uB2E8\uC704: \uB9CC m\xB3(\uC57D 1\uB9CC \uD1A4)</p>`;
+    summary = "\uC77C\uBCC4 \uC218\uCE58 \uBCF4\uAE30";
+    h2 = `\uCD5C\uADFC ${n4}\uC77C \uC800\uC218\uC728`;
+  } else {
+    table2 = `<table><tr><th>\u65E5\u671F</th><th class="n">\u84C4\u6C34\u7387</th><th class="n">\u84C4\u6C34\u91CF</th><th class="n">\u9032\u6C34\u91CF</th></tr>${body}</table><p class="lead">\u84C4\u6C34\u91CF\u3001\u9032\u6C34\u91CF\u55AE\u4F4D\uFF1A\u842C\u7ACB\u65B9\u516C\u5C3A\uFF08\u7D04\u842C\u5678\uFF09</p>`;
+    summary = "\u770B\u6BCF\u65E5\u6578\u5B57";
+    h2 = `\u6700\u8FD1 ${n4} \u5929\u84C4\u6C34\u7387`;
+  }
+  if (n4 >= CHART_MIN_DAYS) return `<section class="box"><details><summary>${summary}</summary>${table2}</details></section>`;
+  return `<section class="box"><h2>${h2}</h2>${table2}</section>`;
+}
+var STATS = [
+  ["water_level", "\u6C34\u4F4D", "Water level", "\u6C34\u4F4D", "\uC218\uC704", "\u516C\u5C3A", "m", "m", "m", 2, false],
+  ["full_level", "\u6EFF\u6C34\u4F4D", "Full level", "\u6E80\u6C34\u4F4D", "\uB9CC\uC218\uC704", "\u516C\u5C3A", "m", "m", "m", 1, false],
+  ["inflow_daily", "\u6628\u65E5\u9032\u6C34\u91CF", "Inflow yesterday", "\u524D\u65E5\u306E\u6D41\u5165\u91CF", "\uC5B4\uC81C \uC720\uC785\uB7C9", "\u842C\u5678", "million m\xB3", "\u4E07m\xB3", "\uB9CC m\xB3", 1, true],
+  ["outflow_daily", "\u6628\u65E5\u53D6\u7528\u91CF", "Drawn yesterday", "\u524D\u65E5\u306E\u53D6\u6C34\u91CF", "\uC5B4\uC81C \uCDE8\uC218\uB7C9", "\u842C\u5678", "million m\xB3", "\u4E07m\xB3", "\uB9CC m\xB3", 1, true],
+  ["rainfall_daily", "\u6628\u65E5\u96C6\u6C34\u5340\u96E8\u91CF", "Catchment rain yesterday", "\u524D\u65E5\u306E\u6D41\u57DF\u96E8\u91CF", "\uC5B4\uC81C \uC720\uC5ED \uAC15\uC6B0\uB7C9", "\u6BEB\u7C73", "mm", "mm", "mm", 1, false],
+  ["inflow_cms", "\u76EE\u524D\u9032\u6C34", "Inflow now", "\u73FE\u5728\u306E\u6D41\u5165\u91CF", "\uD604\uC7AC \uC720\uC785\uB7C9", "\u7ACB\u65B9\u516C\u5C3A/\u79D2", "m\xB3/s", "m\xB3/s", "m\xB3/s", 1, false]
+];
+function page(r, info, hist, alert, peers, updated, lang) {
+  const en3 = lang === "en", ja3 = lang === "ja", ko3 = lang === "ko";
+  const rid = r.id;
+  const name = trName(lang, r);
+  const region = lang === "zh" ? r.region : T2(lang).REGIONS[r.region] !== void 0 ? T2(lang).REGIONS[r.region] : r.region;
+  const when = en3 ? enTime(r.observed_at) || enDate(r.daily_date) : twTime(r.observed_at) || (r.daily_date || "").slice(5).replace(/-/g, "/");
+  let title, desc, big, tank;
+  if (ok(r)) {
+    const p = r.percent, ps = fmt(p, ".1f");
+    if (en3) {
+      title = `${name} Storage ${ps}% (${when}) | Taiwan Reservoir Levels`;
+      desc = `${name}, Taiwan, is at ${ps}% of capacity: ${volM(r.storage)} of ${volM(r.capacity)} million m\xB3 effective storage (observed ${when}). Updated hourly from Water Resources Agency open data.`;
+    } else if (ja3) {
+      title = `${name}\u306E\u8CAF\u6C34\u7387 ${ps}%\uFF08${when} \u66F4\u65B0\uFF09\uFF5C\u53F0\u6E7E\u30C0\u30E0\u8CAF\u6C34\u7387`;
+      desc = `\u53F0\u6E7E\u30FB${name}\u306E\u73FE\u5728\u306E\u8CAF\u6C34\u7387\u306F ${ps}%\u3001\u6709\u52B9\u8CAF\u6C34\u91CF ${vol(r.storage)} \u4E07m\xB3\u3001\u6709\u52B9\u8CAF\u6C34\u5BB9\u91CF ${vol(r.capacity)} \u4E07m\xB3\uFF08${when} \u89B3\u6E2C\uFF09\u3002\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u304B\u3089\u6BCE\u6642\u66F4\u65B0\u3002`;
+    } else if (ko3) {
+      title = `${name} \uC800\uC218\uC728 ${ps}% (${when} \uC5C5\uB370\uC774\uD2B8) | \uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728`;
+      desc = `\uB300\uB9CC ${name}\uC758 \uD604\uC7AC \uC800\uC218\uC728\uC740 ${ps}%, \uC720\uD6A8\uC800\uC218\uB7C9 ${vol(r.storage)}\uB9CC m\xB3, \uC720\uD6A8\uC800\uC218\uC6A9\uB7C9 ${vol(r.capacity)}\uB9CC m\xB3(${when} \uAD00\uCE21). \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130\uB85C \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8.`;
+    } else {
+      title = `${name}\u84C4\u6C34\u7387 ${ps}%\uFF08${when} \u66F4\u65B0\uFF09\uFF5C\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5`;
+      desc = `${name}\u76EE\u524D\u84C4\u6C34\u7387 ${ps}%\uFF0C\u6709\u6548\u84C4\u6C34\u91CF ${vol(r.storage)} \u842C\u7ACB\u65B9\u516C\u5C3A\uFF0C\u6709\u6548\u5BB9\u91CF ${vol(r.capacity)} \u842C\u7ACB\u65B9\u516C\u5C3A\uFF08${when} \u89C0\u6E2C\uFF09\u3002\u6BCF\u5C0F\u6642\u66F4\u65B0\uFF0C\u8CC7\u6599\u4F86\u81EA\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u3002`;
+    }
+    const today = (r.observed_at || "").slice(0, 10);
+    const prev = hist.filter((x) => x.percent && x.date < today);
+    let change = "";
+    if (prev.length) {
+      const d = pyround(p - Number(prev[prev.length - 1].percent), 1);
+      const [cls, arrow] = d > 0 ? ["up", "\u25B2"] : d < 0 ? ["down", "\u25BC"] : ["flat", "\u25B6"];
+      change = `<span class="delta">${L(lang, "\u6BD4\u6628\u5929", "vs yesterday", "\u524D\u65E5\u6BD4", "\uC804\uC77C \uB300\uBE44")} <b class="${cls}">${arrow} ${fmt(Math.abs(d), ".1f")}%</b></span>`;
+    }
+    const lvl = Math.max(0, Math.min(100, p));
+    const wc = (TANK.find(([m]) => p >= m) || TANK[TANK.length - 1])[1];
+    tank = `<div class="tank${p >= 58 ? " deep" : ""}" style="--p:${fmt(lvl, ".1f")}%;--wc:${wc}"><div class="pct">${ps}<small>%</small></div>${change}</div>`;
+    big = en3 ? `<div class="lead">Effective storage ${volM(r.storage)} / ${volM(r.capacity)} million m\xB3</div>` : ja3 ? `<div class="lead">\u6709\u52B9\u8CAF\u6C34\u91CF ${vol(r.storage)} / ${vol(r.capacity)} \u4E07m\xB3</div>` : ko3 ? `<div class="lead">\uC720\uD6A8\uC800\uC218\uB7C9 ${vol(r.storage)} / ${vol(r.capacity)}\uB9CC m\xB3</div>` : `<div class="lead">\u6709\u6548\u84C4\u6C34\u91CF ${vol(r.storage)} / ${vol(r.capacity)} \u842C\u7ACB\u65B9\u516C\u5C3A</div>`;
+  } else {
+    let msg;
+    if (en3) {
+      title = `${name} Live Conditions | Taiwan Reservoir Levels`;
+      desc = `Water level, inflow and facts for ${name}, Taiwan. Updated hourly from Water Resources Agency open data.`;
+      msg = r.suspect ? "The official figure looks wrong, so storage % is hidden for now" : "The Water Resources Agency doesn't publish a storage % for this reservoir";
+    } else if (ja3) {
+      title = `${name}\u306E\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u6C34\u60C5\uFF5C\u53F0\u6E7E\u30C0\u30E0\u8CAF\u6C34\u7387`;
+      desc = `\u53F0\u6E7E\u30FB${name}\u306E\u6C34\u4F4D\u3001\u6D41\u5165\u91CF\u3001\u57FA\u672C\u30C7\u30FC\u30BF\u3002\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u304B\u3089\u6BCE\u6642\u66F4\u65B0\u3002`;
+      msg = r.suspect ? "\u516C\u5F0F\u5024\u306B\u8AA4\u308A\u306E\u53EF\u80FD\u6027\u304C\u3042\u308B\u305F\u3081\u3001\u8CAF\u6C34\u7387\u3092\u4E00\u6642\u7684\u306B\u8868\u793A\u3057\u3066\u3044\u307E\u305B\u3093" : "\u6C34\u5229\u7F72\u306F\u3053\u306E\u30C0\u30E0\u306E\u8CAF\u6C34\u7387\u3092\u516C\u8868\u3057\u3066\u3044\u307E\u305B\u3093";
+    } else if (ko3) {
+      title = `${name} \uC2E4\uC2DC\uAC04 \uC218\uBB38 \uD604\uD669 | \uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728`;
+      desc = `\uB300\uB9CC ${name}\uC758 \uC218\uC704, \uC720\uC785\uB7C9, \uAE30\uBCF8 \uC815\uBCF4. \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130\uB85C \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8.`;
+      msg = r.suspect ? "\uACF5\uC2DD \uC218\uCE58\uC5D0 \uC624\uB958 \uAC00\uB2A5\uC131\uC774 \uC788\uC5B4 \uC800\uC218\uC728\uC744 \uC7A0\uC2DC \uD45C\uC2DC\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4" : "\uC218\uB9AC\uC11C\uB294 \uC774 \uC800\uC218\uC9C0\uC758 \uC800\uC218\uC728\uC744 \uACF5\uAC1C\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4";
+    } else {
+      title = `${name}\u5373\u6642\u6C34\u60C5\uFF5C\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5`;
+      desc = `${name}\u7684\u6C34\u4F4D\u3001\u9032\u51FA\u6C34\u91CF\u8207\u57FA\u672C\u8CC7\u6599\uFF0C\u6BCF\u5C0F\u6642\u66F4\u65B0\uFF0C\u8CC7\u6599\u4F86\u81EA\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u3002`;
+      msg = r.suspect ? "\u5B98\u65B9\u6578\u5B57\u7591\u4F3C\u6709\u8AA4\uFF0C\u66AB\u4E0D\u986F\u793A\u84C4\u6C34\u7387" : "\u6C34\u5229\u7F72\u76EE\u524D\u6C92\u6709\u63D0\u4F9B\u9019\u5EA7\u6C34\u5EAB\u7684\u84C4\u6C34\u7387";
+    }
+    big = `<div class="pct none">${msg}</div>`;
+    tank = "";
+  }
+  const stats = [];
+  for (const [key, label, labelEn, labelJa, labelKo, unit, unitEn, unitJa, unitKo, d, mm] of STATS) {
+    if (r[key] !== null && r[key] !== void 0) {
+      const v = en3 && mm ? fmt2(r[key] / 100, 2) : fmt2(r[key], d);
+      stats.push(`<div><dt>${L(lang, label, labelEn, labelJa, labelKo)}</dt><dd>${v}<small>${L(lang, unit, unitEn, unitJa, unitKo)}</small></dd></div>`);
+    }
+  }
+  const county = countyOf(r, info);
+  let light = "";
+  const ak = alert && county && alert.counties ? alert.counties[county] : void 0;
+  if (ak !== void 0 && LIGHTS[ak]) {
+    let [nm, lbl, c] = LIGHTS[ak];
+    const pub = alert.published || "";
+    if (en3) {
+      [nm, lbl] = T2("en").LIGHTS[ak];
+      const cn = T2("en").COUNTIES[county] !== void 0 ? T2("en").COUNTIES[county] : county;
+      light = `<section class="box"><h2>${esc(cn)} water alert</h2><div class="light"><i class="lamp" style="background:${c}"></i><span><b>${lbl} (${nm} light)</b>  <span class="lead">Water Resources Agency, ${esc(enDate(pub))}</span></span></div></section>`;
+    } else if (ja3) {
+      [nm, lbl] = T2("ja").LIGHTS[ak];
+      const cn = T2("ja").COUNTIES[county] !== void 0 ? T2("ja").COUNTIES[county] : county;
+      light = `<section class="box"><h2>${esc(cn)}\u306E\u6C34\u60C5\u4FE1\u53F7</h2><div class="light"><i class="lamp" style="background:${c}"></i><span><b>${lbl}\uFF08${nm}\uFF09</b>\u3000<span class="lead">\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72 ${esc(pub)} \u767A\u8868</span></span></div></section>`;
+    } else if (ko3) {
+      [nm, lbl] = T2("ko").LIGHTS[ak];
+      const cn = T2("ko").COUNTIES[county] !== void 0 ? T2("ko").COUNTIES[county] : county;
+      light = `<section class="box"><h2>${esc(cn)} \uBB3C \uC218\uAE09 \uC2E0\uD638</h2><div class="light"><i class="lamp" style="background:${c}"></i><span><b>${lbl}(${nm})</b>  <span class="lead">\uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C ${esc(pub)} \uBC1C\uD45C</span></span></div></section>`;
+    } else light = `<section class="box"><h2>${esc(county)}\u6C34\u60C5\u71C8\u865F</h2><div class="light"><i class="lamp" style="background:${c}"></i><span><b>${lbl}\uFF08${nm}\uFF09</b>\u3000<span class="lead">\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72 ${esc(pub)} \u516C\u544A</span></span></div></section>`;
+  }
+  const sv = (k) => (info && truthy(info[k]) ? pstr(info[k]) : "").trim();
+  let facts = "";
+  if (en3 || ja3 || ko3) {
+    const t = T2(lang);
+    let rows3 = "";
+    if (county) rows3 += `<tr><th>${L(lang, "", "Location", "\u6240\u5728\u5730", "\uC704\uCE58")}</th><td>${esc(t.COUNTIES[county] !== void 0 ? t.COUNTIES[county] : county)}</td></tr>`;
+    if (info && t.DAM_TYPES[sv("\u578B\u5F0F")] !== void 0) rows3 += `<tr><th>${L(lang, "", "Dam type", "\u578B\u5F0F", "\uD615\uC2DD")}</th><td>${esc(t.DAM_TYPES[sv("\u578B\u5F0F")])}</td></tr>`;
+    if (info && !["", "\u2026"].includes(sv("\u58E9\u5830\u9AD8"))) rows3 += `<tr><th>${L(lang, "", "Dam height", "\u5824\u9AD8", "\uB310 \uB192\uC774")}</th><td>${esc(sv("\u58E9\u5830\u9AD8"))} m</td></tr>`;
+    const purpose = truthy((info || {})["\u529F\u80FD"]) ? info["\u529F\u80FD"] : r.purpose;
+    if (truthy(purpose)) rows3 += `<tr><th>${L(lang, "", "Purpose", "\u76EE\u7684", "\uC6A9\uB3C4")}</th><td>${esc(purposes(lang, purpose))}</td></tr>`;
+    if (rows3) facts = `<section class="box"><h2>${L(lang, "", `About ${esc(name)}`, `${esc(name)}\u306E\u57FA\u672C\u30C7\u30FC\u30BF`, `${esc(name)} \uAE30\uBCF8 \uC815\uBCF4`)}</h2><table>${rows3}</table></section>`;
+  } else if (info && Object.keys(info).length) {
+    let rows3 = INFO_FIELDS.filter(([k]) => !["", "\u2026"].includes(sv(k))).map(([k, lbl]) => `<tr><th>${lbl}</th><td>${esc(sv(k))}</td></tr>`).join("");
+    if (truthy(r.purpose) && !("\u529F\u80FD" in info)) rows3 += `<tr><th>\u7528\u9014</th><td>${esc(r.purpose)}</td></tr>`;
+    facts = `<section class="box"><h2>${esc(name)}\u57FA\u672C\u8CC7\u6599</h2><table>${rows3}</table></section>`;
+  } else if (truthy(r.purpose)) {
+    facts = `<section class="box"><h2>${esc(name)}\u57FA\u672C\u8CC7\u6599</h2><table><tr><th>\u7528\u9014</th><td>${esc(r.purpose)}</td></tr></table></section>`;
+  }
+  let others = peers.filter((x) => x.id !== rid).map((x) => `<li><a href="../${x.id}/">${esc(trName(lang, x))}</a>` + (ok(x) ? `<span>${fmt(x.percent, ".1f")}%</span>` : "") + "</li>").join("");
+  if (others) {
+    const h = L(lang, `${esc(region)}\u5176\u4ED6\u6C34\u5EAB`, `Other reservoirs in ${esc(region)}`, `${esc(region)}\u306E\u305D\u306E\u4ED6\u306E\u30C0\u30E0`, `${esc(region)}\uC758 \uB2E4\uB978 \uC800\uC218\uC9C0`);
+    others = `<section class="box"><h2>${h}</h2><ul class="links">${others}</ul></section>`;
+  }
+  let top, cta, foot;
+  if (en3) {
+    top = `<nav class="crumb"><a href="../">Taiwan reservoirs</a> \u203A ${esc(region)}</nav>
+  <h1>${esc(name)}</h1>
+  <p class="lead">${esc(region)} \xB7 observed ${esc(when)} \xB7 updated ${esc(updated)}</p>`;
+    cta = "See all reservoirs on the map";
+    foot = `<div>Source: Water Resources Agency (WRA), Ministry of Economic Affairs, open data (hourly reservoir conditions, daily operations, reservoir facts); updated hourly. Storage % = effective storage \xF7 effective capacity. 1 million m\xB3 = 1 billion litres.</div>
+    <div>${FOOT[lang]}</div>`;
+  } else if (ja3) {
+    top = `<nav class="crumb"><a href="../../">Taiwan Data \u53F0\u6E7E\u30C7\u30FC\u30BF</a> \u203A <a href="../">\u53F0\u6E7E\u306E\u30C0\u30E0\u8CAF\u6C34\u7387</a> \u203A ${esc(region)}</nav>
+  <h1>${esc(name)}\u306E\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u8CAF\u6C34\u7387</h1>
+  <p class="lead">${esc(region)}\u30FB${esc(when)} \u89B3\u6E2C\u30FB\u66F4\u65B0 ${esc(updated)}</p>`;
+    cta = "\u53F0\u6E7E\u5168\u4F53\u306E\u30C0\u30E0\u5730\u56F3\u3092\u898B\u308B";
+    foot = `<div>\u51FA\u5178\uFF1A\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\uFF08\u30C0\u30E0\u6C34\u60C5\u30C7\u30FC\u30BF\u3001\u30C0\u30E0\u65E5\u5831\u3001\u30C0\u30E0\u57FA\u672C\u30C7\u30FC\u30BF\uFF09\u3001\u6BCE\u6642\u66F4\u65B0\u3002\u8CAF\u6C34\u7387\uFF1D\u6709\u52B9\u8CAF\u6C34\u91CF \xF7 \u6709\u52B9\u8CAF\u6C34\u5BB9\u91CF\u30021\u4E07m\xB3\u306F\u7D041\u4E07\u30C8\u30F3\u306E\u6C34\u3067\u3059\u3002</div>
+    <div>${FOOT[lang]}</div>`;
+  } else if (ko3) {
+    top = `<nav class="crumb"><a href="../../">Taiwan Data \uB300\uB9CC \uB370\uC774\uD130</a> \u203A <a href="../">\uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728</a> \u203A ${esc(region)}</nav>
+  <h1>${esc(name)} \uC2E4\uC2DC\uAC04 \uC800\uC218\uC728</h1>
+  <p class="lead">${esc(region)} \xB7 ${esc(when)} \uAD00\uCE21 \xB7 \uC5C5\uB370\uC774\uD2B8 ${esc(updated)}</p>`;
+    cta = "\uB300\uB9CC \uC804\uCCB4 \uC800\uC218\uC9C0 \uC9C0\uB3C4 \uBCF4\uAE30";
+    foot = `<div>\uCD9C\uCC98: \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130(\uC800\uC218\uC9C0 \uC218\uBB38 \uB370\uC774\uD130, \uC800\uC218\uC9C0 \uC77C\uC77C \uC6B4\uC601 \uD604\uD669, \uC800\uC218\uC9C0 \uAE30\uBCF8 \uB370\uC774\uD130), \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8. \uC800\uC218\uC728 = \uC720\uD6A8\uC800\uC218\uB7C9 \xF7 \uC720\uD6A8\uC800\uC218\uC6A9\uB7C9. 1\uB9CC m\xB3\uB294 \uBB3C \uC57D 1\uB9CC \uD1A4\uC785\uB2C8\uB2E4.</div>
+    <div>${FOOT[lang]}</div>`;
+  } else {
+    top = `<nav class="crumb"><a href="../../">Taiwan Data \u53F0\u7063\u6578\u64DA</a> \u203A <a href="../">\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5</a> \u203A ${esc(region)}</nav>
+  <h1>${esc(name)}\u5373\u6642\u84C4\u6C34\u7387</h1>
+  <p class="lead">${esc(region)}\u30FB${esc(when)} \u89C0\u6E2C\u30FB\u8CC7\u6599\u66F4\u65B0 ${esc(updated)}</p>`;
+    cta = "\u770B\u5168\u53F0\u6C34\u5EAB\u5730\u5716";
+    foot = `<div>\u8CC7\u6599\u4F86\u6E90\uFF1A\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u958B\u653E\u8CC7\u6599\uFF08\u6C34\u5EAB\u6C34\u60C5\u8CC7\u6599\u3001\u6C34\u5EAB\u6BCF\u65E5\u71DF\u904B\u72C0\u6CC1\u3001\u6C34\u5EAB\u57FA\u672C\u8CC7\u6599\uFF09\uFF0C\u6BCF\u5C0F\u6642\u66F4\u65B0\u3002\u84C4\u6C34\u7387\uFF1D\u6709\u6548\u84C4\u6C34\u91CF \xF7 \u6709\u6548\u5BB9\u91CF\uFF0C1 \u842C\u7ACB\u65B9\u516C\u5C3A\u7D04\u7B49\u65BC 1 \u842C\u5678\u6C34\u3002</div>
+    <div>${FOOT[lang]}</div>`;
+  }
+  const body = `
+  ${top}
+  <section class="box hero${tank ? " has-tank" : ""}">
+    <div class="info">
+      <div class="big">${big}</div>
+      <dl class="stats">${stats.join("")}</dl>
+      <a class="cta" href="../">${cta}</a>
+    </div>
+    ${tank}
+  </section>
+  ${light}
+  ${historyChart(hist, lang)}
+  ${historyTable(hist, lang)}
+  ${facts}
+  ${others}
+  <footer>
+    ${foot}
+  </footer>
+`;
+  return { title, desc, body };
+}
+function context(latest, lang) {
+  const named = latest.reservoirs.filter((r) => r.name);
+  const byRegion = {};
+  for (const r of [...named].sort((a, b) => -(a.capacity || 0) + (b.capacity || 0))) (byRegion[r.region] = byRegion[r.region] || []).push(r);
+  const g = latest.generated_at;
+  return { byRegion, updated: lang === "en" ? enTime(g) : twTime(g) };
 }
 
 // src/consts.json
@@ -1994,11 +2157,10 @@ var bb = { W: 420, H: 280, L: 50, R: 14, T: 12, B: 26, MON: ["Jan", "Feb", "Mar"
 var ja = { FOOT: "\u672C\u30B5\u30A4\u30C8\u306F\u500B\u4EBA\u304C\u904B\u55B6\u3059\u308B\u975E\u516C\u5F0F\u30B5\u30A4\u30C8\u3067\u3001\u653F\u5E9C\u3068\u306F\u95A2\u4FC2\u3042\u308A\u307E\u305B\u3093\u3002\u6570\u5024\u306F\u3059\u3079\u3066\u653F\u5E9C\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u306B\u3088\u308B\u3082\u306E\u3067\u3059\u3002", COUNTIES: { \u57FA\u9686\u5E02: "\u57FA\u9686\u5E02", \u81FA\u5317\u5E02: "\u53F0\u5317\u5E02", \u65B0\u5317\u5E02: "\u65B0\u5317\u5E02", \u6843\u5712\u5E02: "\u6843\u5712\u5E02", \u65B0\u7AF9\u5E02: "\u65B0\u7AF9\u5E02", \u65B0\u7AF9\u7E23: "\u65B0\u7AF9\u770C", \u82D7\u6817\u7E23: "\u82D7\u6817\u770C", \u81FA\u4E2D\u5E02: "\u53F0\u4E2D\u5E02", \u5F70\u5316\u7E23: "\u5F70\u5316\u770C", \u5357\u6295\u7E23: "\u5357\u6295\u770C", \u96F2\u6797\u7E23: "\u96F2\u6797\u770C", \u5609\u7FA9\u5E02: "\u5609\u7FA9\u5E02", \u5609\u7FA9\u7E23: "\u5609\u7FA9\u770C", \u81FA\u5357\u5E02: "\u53F0\u5357\u5E02", \u9AD8\u96C4\u5E02: "\u9AD8\u96C4\u5E02", \u5C4F\u6771\u7E23: "\u5C4F\u6771\u770C", \u5B9C\u862D\u7E23: "\u5B9C\u862D\u770C", \u82B1\u84EE\u7E23: "\u82B1\u84EE\u770C", \u81FA\u6771\u7E23: "\u53F0\u6771\u770C", \u6F8E\u6E56\u7E23: "\u6F8E\u6E56\u770C", \u91D1\u9580\u7E23: "\u91D1\u9580\u770C", \u9023\u6C5F\u7E23: "\u9023\u6C5F\u770C" } };
 var ko = { FOOT: "\uC774 \uC0AC\uC774\uD2B8\uB294 \uAC1C\uC778\uC774 \uC6B4\uC601\uD558\uB294 \uBE44\uACF5\uC2DD \uC0AC\uC774\uD2B8\uB85C, \uC815\uBD80\uC640 \uAD00\uACC4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uBAA8\uB4E0 \uC218\uCE58\uB294 \uC815\uBD80 \uACF5\uACF5\uB370\uC774\uD130\uC5D0\uC11C \uAC00\uC838\uC654\uC2B5\uB2C8\uB2E4.", COUNTIES: { \u57FA\u9686\u5E02: "\uC9C0\uB8FD\uC2DC", \u81FA\u5317\u5E02: "\uD0C0\uC774\uBCA0\uC774\uC2DC", \u65B0\u5317\u5E02: "\uC2E0\uBCA0\uC774\uC2DC", \u6843\u5712\u5E02: "\uD0C0\uC624\uC704\uC548\uC2DC", \u65B0\u7AF9\u5E02: "\uC2E0\uC8FC\uC2DC", \u65B0\u7AF9\u7E23: "\uC2E0\uC8FC\uD604", \u82D7\u6817\u7E23: "\uBA00\uC624\uB9AC\uD604", \u81FA\u4E2D\u5E02: "\uD0C0\uC774\uC911\uC2DC", \u5F70\u5316\u7E23: "\uC7A5\uD654\uD604", \u5357\u6295\u7E23: "\uB09C\uD130\uC6B0\uD604", \u96F2\u6797\u7E23: "\uC708\uB9B0\uD604", \u5609\u7FA9\u5E02: "\uC790\uC774\uC2DC", \u5609\u7FA9\u7E23: "\uC790\uC774\uD604", \u81FA\u5357\u5E02: "\uD0C0\uC774\uB09C\uC2DC", \u9AD8\u96C4\u5E02: "\uAC00\uC624\uC29D\uC2DC", \u5C4F\u6771\u7E23: "\uD551\uB465\uD604", \u5B9C\u862D\u7E23: "\uC774\uB780\uD604", \u82B1\u84EE\u7E23: "\uD654\uB844\uD604", \u81FA\u6771\u7E23: "\uD0C0\uC774\uB465\uD604", \u6F8E\u6E56\u7E23: "\uD391\uD6C4\uD604", \u91D1\u9580\u7E23: "\uC9C4\uBA3C\uD604", \u9023\u6C5F\u7E23: "\uB844\uC7A5\uD604(\uB9C8\uCB48)" }, ISLAND_SHORT: { \u9023\u6C5F\u7E23: "\uB9C8\uCB48", \u91D1\u9580\u7E23: "\uC9C4\uBA3C", \u6F8E\u6E56\u7E23: "\uD391\uD6C4" } };
 var en = { COUNTIES: { \u57FA\u9686\u5E02: "Keelung", \u81FA\u5317\u5E02: "Taipei", \u65B0\u5317\u5E02: "New Taipei", \u6843\u5712\u5E02: "Taoyuan", \u65B0\u7AF9\u5E02: "Hsinchu City", \u65B0\u7AF9\u7E23: "Hsinchu County", \u82D7\u6817\u7E23: "Miaoli", \u81FA\u4E2D\u5E02: "Taichung", \u5F70\u5316\u7E23: "Changhua", \u5357\u6295\u7E23: "Nantou", \u96F2\u6797\u7E23: "Yunlin", \u5609\u7FA9\u5E02: "Chiayi City", \u5609\u7FA9\u7E23: "Chiayi County", \u81FA\u5357\u5E02: "Tainan", \u9AD8\u96C4\u5E02: "Kaohsiung", \u5C4F\u6771\u7E23: "Pingtung", \u5B9C\u862D\u7E23: "Yilan", \u82B1\u84EE\u7E23: "Hualien", \u81FA\u6771\u7E23: "Taitung", \u6F8E\u6E56\u7E23: "Penghu", \u91D1\u9580\u7E23: "Kinmen", \u9023\u6C5F\u7E23: "Lienchiang (Matsu)" } };
-var consts_default = { bb, power: { FUELS: [["lng", "\u71C3\u6C23", "Gas (LNG)", "LNG\u706B\u529B", "#f28e2b"], ["coal", "\u71C3\u7164", "Coal", "\u77F3\u70AD\u706B\u529B", "#9c755f"], ["nuclear", "\u6838\u80FD", "Nuclear", "\u539F\u5B50\u529B", "#b07aa1"], ["cogen", "\u6C7D\u96FB\u5171\u751F", "Cogeneration", "\u30B3\u30FC\u30B8\u30A7\u30CD", "#bab0ac"], ["oil", "\u71C3\u6CB9", "Oil", "\u77F3\u6CB9\u706B\u529B", "#e15759"], ["solar", "\u592A\u967D\u80FD", "Solar", "\u592A\u967D\u5149", "#edc948"], ["wind", "\u98A8\u529B", "Wind", "\u98A8\u529B", "#76b7b2"], ["hydro", "\u6C34\u529B", "Hydro", "\u6C34\u529B", "#4e79a7"], ["other", "\u5176\u4ED6\u518D\u751F\u80FD\u6E90", "Other renewables", "\u305D\u306E\u4ED6\u518D\u30A8\u30CD", "#59a14f"], ["storage", "\u5132\u80FD", "Storage", "\u84C4\u96FB\uFF08\u63DA\u6C34\u30FB\u96FB\u6C60\uFF09", "#ff9da7"]], RENEW: ["hydro", "other", "solar", "wind"], FUELS_KO: { lng: "\uAC00\uC2A4(LNG)", coal: "\uC11D\uD0C4", nuclear: "\uC6D0\uC790\uB825", cogen: "\uC5F4\uBCD1\uD569", oil: "\uC11D\uC720", solar: "\uD0DC\uC591\uAD11", wind: "\uD48D\uB825", hydro: "\uC218\uB825", other: "\uAE30\uD0C0 \uC7AC\uC0DD\uC5D0\uB108\uC9C0", storage: "\uC5D0\uB108\uC9C0\uC800\uC7A5(\uC591\uC218\xB7\uBC30\uD130\uB9AC)" }, LIGHTS: [["G", "\u7DA0\u71C8", "\u4F9B\u96FB\u5145\u88D5", "Green", "Ample supply", "#2e9e5b", "\u7DD1", "\u4F9B\u7D66\u306B\u4F59\u88D5"], ["Y", "\u9EC3\u71C8", "\u4F9B\u96FB\u5403\u7DCA", "Yellow", "Tight supply", "#e2b600", "\u9EC4", "\u9700\u7D66\u3072\u3063\u8FEB"], ["O", "\u6A58\u71C8", "\u4F9B\u96FB\u8B66\u6212", "Orange", "Supply warning", "#f08a24", "\u6A59", "\u9700\u7D66\u8B66\u6212"], ["R", "\u7D05\u71C8", "\u9650\u96FB\u8B66\u6212", "Red", "Rationing warning", "#d93c3c", "\u8D64", "\u96FB\u529B\u5236\u9650\u8B66\u6212"], ["B", "\u9ED1\u71C8", "\u9650\u96FB\u6E96\u5099", "Black", "Rationing ready", "#222222", "\u9ED2", "\u96FB\u529B\u5236\u9650\u6E96\u5099"]], LIGHTS_KO: { G: ["\uCD08\uB85D", "\uACF5\uAE09 \uC5EC\uC720"], Y: ["\uB178\uB791", "\uACF5\uAE09 \uBE60\uB4EF"], O: ["\uC8FC\uD669", "\uACF5\uAE09 \uACBD\uACC4"], R: ["\uBE68\uAC15", "\uC81C\uD55C\uC1A1\uC804 \uACBD\uACC4"], B: ["\uAC80\uC815", "\uC81C\uD55C\uC1A1\uC804 \uC900\uBE44"] }, PLANTS_EN: { \u5927\u6F6D: "Datan", \u53F0\u4E2D: "Taichung", \u8208\u9054: "Hsinta", \u6797\u53E3: "Linkou", \u5927\u6797: "Talin", \u901A\u9704: "Tunghsiao", \u5357\u90E8: "Nanbu", \u548C\u5E73: "Ho-Ping", \u9EA5\u5BEE: "Mailiao", \u5354\u548C: "Hsieh-ho", \u6D77\u6E56: "Haihu", \u65B0\u6843: "Hsin-Tao", \u570B\u5149: "Kuo Kuang", \u661F\u5F70: "Star Energy Changhua", \u661F\u5143: "Star Energy Yuan", \u5609\u60E0: "Chiahui", \u8C50\u5FB7: "Fengde", \u6C7D\u96FB\u5171\u751F: "Cogeneration plants", \u6838\u4E8C: "Kuosheng (gas turbines)", \u6838\u4E09: "Maanshan (gas turbines)", \u6F8E\u6E56\u5C16\u5C71: "Penghu Jianshan", \u91D1\u9580\u5854\u5C71: "Kinmen Tashan", \u99AC\u7956\u73E0\u5C71: "Matsu Zhushan", \u96E2\u5CF6\u5176\u5B83: "Other islands", \u660E\u6F6D: "Mingtan", \u5927\u89C0\u4E8C: "Takuan II", \u5927\u89C0\u4E00: "Takuan I", \u5FB7\u57FA: "Techi", \u9752\u5C71: "Chingshan", \u8C37\u95DC: "Kukuan", \u5929\u8F2A: "Tienlun", \u99AC\u978D: "Ma-an", \u5353\u862D: "Zhuolan", \u842C\u5927: "Wanta", \u9245\u5DE5: "Chukung", \u7FE1\u7FE0: "Feitsui", \u77F3\u9580: "Shihmen", \u66FE\u6587: "Zengwen", \u96FB\u6C60: "Batteries", \u5176\u5B83\u8CFC\u96FB\u592A\u967D\u80FD: "Other solar (purchased)", \u5176\u5B83\u8CFC\u96FB\u98A8\u529B: "Other wind (purchased)", \u5F70\u6FF1\u5149: "Changbin Solar", \u5357\u9E7D\u5149: "Nanyan Solar" }, PLANTS_KO: { \u6C7D\u96FB\u5171\u751F: "\uC5F4\uBCD1\uD569 \uBC1C\uC804\uC18C", \u5176\u5B83\u8CFC\u96FB\u592A\u967D\u80FD: "\uAE30\uD0C0 \uD0DC\uC591\uAD11(\uAD6C\uB9E4)", \u5176\u5B83\u8CFC\u96FB\u98A8\u529B: "\uAE30\uD0C0 \uD48D\uB825(\uAD6C\uB9E4)", \u96FB\u6C60: "\uBC30\uD130\uB9AC", \u96E2\u5CF6\u5176\u5B83: "\uAE30\uD0C0 \uC12C \uC9C0\uC5ED", \u6838\u4E8C: "\uAD88\uC131(\uAC00\uC2A4\uD130\uBE48)", \u6838\u4E09: "\uB9C8\uC548\uC0B0(\uAC00\uC2A4\uD130\uBE48)" }, JA_TXT: { " (": "\uFF08", ")": "\uFF09", " (solar ": "\uFF08\u592A\u967D\u5149 ", " \xB7 coal ": "\u30FB\u77F3\u70AD ", " \xB7 gas ": "\u30FBLNG ", " \xB7 renewables ": "\u30FB\u518D\u30A8\u30CD ", ", renewables ": "\u3001\u518D\u30A8\u30CD ", ": ": "\uFF1A", ": operating reserve ": "\uFF1A\u4E88\u5099\u7387 ", ": peak demand ": "\uFF1A\u6700\u5927\u96FB\u529B ", " (same day last year ": "\uFF08\u524D\u5E74\u540C\u65E5 ", "1 year": "1\u5E74", "90 days": "90\u65E5", All: "\u3059\u3079\u3066", h: "\u6642", "Daily operating reserve at peak": "\u65E5\u5225\u306E\u30D4\u30FC\u30AF\u6642\u4E88\u5099\u7387", "Daily peak demand": "\u65E5\u5225\u6700\u5927\u96FB\u529B", "Electricity used each month": "\u6708\u5225\u306E\u96FB\u529B\u4F7F\u7528\u91CF", "Generation mix by hour today": "\u4ECA\u65E5\u306E\u6642\u9593\u5225\u96FB\u6E90\u69CB\u6210", "Homes and businesses": "\u6C11\u751F\u7528\uFF08\u5BB6\u5EAD\u30FB\u696D\u52D9\uFF09", Industry: "\u7523\u696D\u7528", "Hover or tap a bar for each month (TWh)": "\u68D2\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u6708\u5225\u306E\u6570\u5024\u3092\u8868\u793A\uFF08\u5358\u4F4D\uFF1A\u5104kWh\uFF09", "Hover or tap a bar for that hour (GW)": "\u68D2\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u6642\u9593\u5225\u306E\u6570\u5024\u3092\u8868\u793A\uFF08\u5358\u4F4D\uFF1A\u4E07kW\uFF09", "Hover or tap the chart to see each day (GW)": "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u65E5\u5225\u306E\u6570\u5024\u3092\u8868\u793A\uFF08\u5358\u4F4D\uFF1A\u4E07kW\uFF09", "Hover or tap the chart to see each day": "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u65E5\u5225\u306E\u6570\u5024\u3092\u8868\u793A", "Lights follow Taipower\u2019s rules: reserve margin 10% or more is green, 6\u201310% yellow, under 6% orange; reserve of 0.9 GW or less is red, 0.5 GW or less black. Figures in GW.": "\u30E9\u30F3\u30D7\u306F\u53F0\u6E7E\u96FB\u529B\u306E\u57FA\u6E96\u306B\u3088\u308B\uFF1A\u4E88\u5099\u738710%\u4EE5\u4E0A\u306F\u7DD1\u30016\uFF5E10%\u306F\u9EC4\u30016%\u672A\u6E80\u306F\u6A59\u3001\u4E88\u5099\u529B90\u4E07kW\u4EE5\u4E0B\u306F\u8D64\u300150\u4E07kW\u4EE5\u4E0B\u306F\u9ED2\u3002\u5358\u4F4D\uFF1A\u4E07kW\u3002", Load: "\u7A3C\u50CD\u7387", "Monthly industrial and residential use": "\u6708\u5225\u306E\u7523\u696D\u7528\u30FB\u6C11\u751F\u7528\u96FB\u529B", "Next 7 days (Taipower forecast)": "\u4ECA\u5F8C1\u9031\u9593\uFF08\u53F0\u6E7E\u96FB\u529B\u306E\u898B\u901A\u3057\uFF09", "Operating reserve each day": "\u65E5\u5225\u306E\u4E88\u5099\u7387", "Output (GW)": "\u51FA\u529B\uFF08\u4E07kW\uFF09", "Past year": "\u76F4\u8FD11\u5E74", "Peak demand each day": "\u65E5\u5225\u306E\u6700\u5927\u96FB\u529B", "Peak demand": "\u6700\u5927\u96FB\u529B", Period: "\u671F\u9593", Plant: "\u767A\u96FB\u6240", "Power demand right now": "\u3044\u307E\u306E\u96FB\u529B\u9700\u8981", "Power plants right now": "\u767A\u96FB\u6240\u5225\u306E\u3044\u307E\u306E\u51FA\u529B", "Power supply light": "\u96FB\u529B\u9700\u7D66\u30E9\u30F3\u30D7", "Reserve ": "\u4E88\u5099\u529B ", Reserve: "\u4E88\u5099\u7387", "Reserve margin at each day\u2019s peak (Taipower actuals). Dashed lines mark the yellow (10%) and orange (6%) thresholds.": "\u6BCE\u65E5\u306E\u30D4\u30FC\u30AF\u6642\u306E\u4E88\u5099\u7387\uFF08\u53F0\u6E7E\u96FB\u529B\u306E\u5B9F\u7E3E\uFF09\u3002\u7834\u7DDA\u306F\u9EC4\uFF0810%\uFF09\u3068\u6A59\uFF086%\uFF09\u306E\u5883\u76EE\u3002", "Same day a year earlier": "\u524D\u5E74\u540C\u65E5", "Sum of Taipower daily industrial and residential use; complete months only.": "\u53F0\u6E7E\u96FB\u529B\u306E\u65E5\u5225\u306E\u7523\u696D\u7528\u30FB\u6C11\u751F\u7528\u96FB\u529B\u91CF\u306E\u5408\u8A08\u3002\u30C7\u30FC\u30BF\u304C\u305D\u308D\u3063\u305F\u6708\u306E\u307F\u3002", "Sum of net output of all generating units. Taipower updates every 10 minutes; this page refreshes hourly. Private plants are included with their fuel type.": "\u5168\u767A\u96FB\u6A5F\u306E\u9001\u96FB\u7AEF\u51FA\u529B\u306E\u5408\u8A08\u3002\u53F0\u6E7E\u96FB\u529B\u306F10\u5206\u3054\u3068\u306B\u66F4\u65B0\u3001\u3053\u306E\u30DA\u30FC\u30B8\u306F1\u6642\u9593\u3054\u3068\u306B\u66F4\u65B0\u3002\u6C11\u9593\u767A\u96FB\u6240\uFF08IPP\uFF09\u306F\u540C\u3058\u71C3\u6599\u306B\u542B\u3080\u3002", "Today\u2019s generation, hour by hour": "\u4ECA\u65E5\u306E\u6642\u9593\u5225\u767A\u96FB\u91CF", Type: "\u7A2E\u985E", "Units at the same plant are combined. Load = output \xF7 installed capacity.": "\u540C\u3058\u767A\u96FB\u6240\u306E\u767A\u96FB\u6A5F\u306F\u5408\u7B97\u3002\u7A3C\u50CD\u7387\uFF1D\u51FA\u529B\xF7\u8A2D\u5099\u5BB9\u91CF\u3002", "We record the generation mix every hour; the chart appears once today has 3 hours of records.": "\u5F53\u30B5\u30A4\u30C8\u306F1\u6642\u9593\u3054\u3068\u306B\u96FB\u6E90\u69CB\u6210\u3092\u8A18\u9332\u3057\u3066\u3044\u307E\u3059\u3002\u4ECA\u65E5\u306E\u8A18\u9332\u304C3\u6642\u9593\u5206\u305F\u307E\u308B\u3068\u30B0\u30E9\u30D5\u3092\u8868\u793A\u3057\u307E\u3059\u3002", "operating reserve": "\u4E88\u5099\u7387" }, KO_TXT: { " (": " (", ")": ")", " (solar ": " (\uD0DC\uC591\uAD11 ", " \xB7 coal ": " \xB7 \uC11D\uD0C4 ", " \xB7 gas ": " \xB7 \uAC00\uC2A4 ", " \xB7 renewables ": " \xB7 \uC7AC\uC0DD\uC5D0\uB108\uC9C0 ", ", renewables ": ", \uC7AC\uC0DD\uC5D0\uB108\uC9C0 ", ": ": ": ", ": operating reserve ": ": \uC6B4\uC601\uC608\uBE44\uC728 ", ": peak demand ": ": \uCD5C\uB300\uC804\uB825 ", " (same day last year ": " (\uC791\uB144 \uAC19\uC740 \uB0A0 ", "1 year": "1\uB144", "90 days": "90\uC77C", All: "\uC804\uCCB4", h: "\uC2DC", "Daily operating reserve at peak": "\uC77C\uBCC4 \uD53C\uD06C \uC2DC\uAC04 \uC6B4\uC601\uC608\uBE44\uC728", "Daily peak demand": "\uC77C\uBCC4 \uCD5C\uB300\uC804\uB825", "Electricity used each month": "\uC6D4\uBCC4 \uC804\uB825 \uC0AC\uC6A9\uB7C9", "Generation mix by hour today": "\uC624\uB298 \uC2DC\uAC04\uB300\uBCC4 \uC804\uC6D0 \uAD6C\uC131", "Homes and businesses": "\uAC00\uC815\xB7\uC0C1\uC5C5\uC6A9", Industry: "\uC0B0\uC5C5\uC6A9", "Hover or tap a bar for each month (TWh)": "\uB9C9\uB300\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC6D4\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4(\uB2E8\uC704: \uC5B5 kWh)", "Hover or tap a bar for that hour (GW)": "\uB9C9\uB300\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC2DC\uAC04\uB300\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4(\uB2E8\uC704: \uB9CC kW)", "Hover or tap the chart to see each day (GW)": "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC77C\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4(\uB2E8\uC704: \uB9CC kW)", "Hover or tap the chart to see each day": "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC77C\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4", "Lights follow Taipower\u2019s rules: reserve margin 10% or more is green, 6\u201310% yellow, under 6% orange; reserve of 0.9 GW or less is red, 0.5 GW or less black. Figures in GW.": "\uC2E0\uD638\uB294 \uB300\uB9CC\uC804\uB825\uACF5\uC0AC \uAE30\uC900: \uC6B4\uC601\uC608\uBE44\uC728 10% \uC774\uC0C1 \uCD08\uB85D, 6~10% \uB178\uB791, 6% \uBBF8\uB9CC \uC8FC\uD669, \uC6B4\uC601\uC608\uBE44\uB825 90\uB9CC kW \uC774\uD558 \uBE68\uAC15, 50\uB9CC kW \uC774\uD558 \uAC80\uC815. \uB2E8\uC704: \uB9CC kW.", Load: "\uAC00\uB3D9\uB960", "Monthly industrial and residential use": "\uC6D4\uBCC4 \uC0B0\uC5C5\uC6A9\xB7\uAC00\uC815\uC6A9 \uC804\uB825", "Next 7 days (Taipower forecast)": "\uD5A5\uD6C4 1\uC8FC\uC77C(\uB300\uB9CC\uC804\uB825\uACF5\uC0AC \uC804\uB9DD)", "Operating reserve each day": "\uC77C\uBCC4 \uC6B4\uC601\uC608\uBE44\uC728", "Output (GW)": "\uCD9C\uB825(\uB9CC kW)", "Past year": "\uCD5C\uADFC 1\uB144", "Peak demand each day": "\uC77C\uBCC4 \uCD5C\uB300\uC804\uB825", "Peak demand": "\uCD5C\uB300\uC804\uB825", Period: "\uAE30\uAC04", Plant: "\uBC1C\uC804\uC18C", "Power demand right now": "\uD604\uC7AC \uC804\uB825 \uC218\uC694", "Power plants right now": "\uBC1C\uC804\uC18C\uBCC4 \uD604\uC7AC \uCD9C\uB825", "Power supply light": "\uC804\uB825 \uC218\uAE09 \uC2E0\uD638", "Reserve ": "\uC6B4\uC601\uC608\uBE44\uB825 ", Reserve: "\uC6B4\uC601\uC608\uBE44\uC728", "Reserve margin at each day\u2019s peak (Taipower actuals). Dashed lines mark the yellow (10%) and orange (6%) thresholds.": "\uB9E4\uC77C \uD53C\uD06C \uC2DC\uAC04\uC758 \uC6B4\uC601\uC608\uBE44\uC728(\uB300\uB9CC\uC804\uB825\uACF5\uC0AC \uC2E4\uC801). \uC810\uC120\uC740 \uB178\uB791(10%)\uACFC \uC8FC\uD669(6%)\uC758 \uACBD\uACC4\uC785\uB2C8\uB2E4.", "Same day a year earlier": "\uC791\uB144 \uAC19\uC740 \uB0A0", "Sum of Taipower daily industrial and residential use; complete months only.": "\uB300\uB9CC\uC804\uB825\uACF5\uC0AC\uC758 \uC77C\uBCC4 \uC0B0\uC5C5\uC6A9\xB7\uAC00\uC815\uC6A9 \uC804\uB825\uB7C9 \uD569\uACC4. \uB370\uC774\uD130\uAC00 \uBAA8\uB450 \uC788\uB294 \uB2EC\uB9CC \uD45C\uC2DC\uD569\uB2C8\uB2E4.", "Sum of net output of all generating units. Taipower updates every 10 minutes; this page refreshes hourly. Private plants are included with their fuel type.": "\uBAA8\uB4E0 \uBC1C\uC804\uAE30\uC758 \uC1A1\uC804\uB2E8 \uCD9C\uB825 \uD569\uACC4. \uB300\uB9CC\uC804\uB825\uACF5\uC0AC\uB294 10\uBD84\uB9C8\uB2E4, \uC774 \uD398\uC774\uC9C0\uB294 1\uC2DC\uAC04\uB9C8\uB2E4 \uC5C5\uB370\uC774\uD2B8\uD569\uB2C8\uB2E4. \uBBFC\uAC04 \uBC1C\uC804\uC18C\uB294 \uAC19\uC740 \uC5F0\uB8CC\uC5D0 \uD3EC\uD568\uD569\uB2C8\uB2E4.", "Today\u2019s generation, hour by hour": "\uC624\uB298 \uC2DC\uAC04\uB300\uBCC4 \uBC1C\uC804\uB7C9", Type: "\uC885\uB958", "Units at the same plant are combined. Load = output \xF7 installed capacity.": "\uAC19\uC740 \uBC1C\uC804\uC18C\uC758 \uBC1C\uC804\uAE30\uB294 \uD569\uC0B0\uD588\uC2B5\uB2C8\uB2E4. \uAC00\uB3D9\uB960 = \uCD9C\uB825 \xF7 \uC124\uBE44\uC6A9\uB7C9.", "We record the generation mix every hour; the chart appears once today has 3 hours of records.": "\uC774 \uC0AC\uC774\uD2B8\uB294 1\uC2DC\uAC04\uB9C8\uB2E4 \uC804\uC6D0 \uAD6C\uC131\uC744 \uAE30\uB85D\uD569\uB2C8\uB2E4. \uC624\uB298 \uAE30\uB85D\uC774 3\uC2DC\uAC04 \uBD84 \uC313\uC774\uBA74 \uADF8\uB798\uD504\uAC00 \uB098\uD0C0\uB0A9\uB2C8\uB2E4.", "operating reserve": "\uC6B4\uC601\uC608\uBE44\uC728" }, CSS: '\n[hidden] { display:none !important; }\n.wrap { max-width:1840px; padding-inline:max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }\n.top, .grid { display:grid; gap:12px; align-items:start; }\n.top > .box, .grid > .box { margin-top:12px; min-width:0; }\n@media (min-width:860px) { .top, .grid { grid-template-columns:1fr 1fr; column-gap:16px; row-gap:0; } }\n@media (min-width:1360px) { .grid { grid-template-columns:1fr 1fr 1fr; } .grid > .wide { grid-column:span 2; } }\n.hero .v { font-size:clamp(34px,9vw,56px); font-weight:700; line-height:1.1; white-space:nowrap; }\n.hero .v small { font-size:16px; color:var(--muted); font-weight:500; margin-left:4px; }\n.hero .sub { font-size:14px; color:var(--muted); }\n.hero .sub b { font-weight:500; color:var(--fg); }\n.chart.bd { max-height:none; }\n:root { --rsv:#4e79a7; --y0:#4e79a7; --y1:#f28e2b; --ind:#4e79a7; --home:#f28e2b; }  /* \u5E74\u4EFD\uFF1A\u4ECA\u5E74\u85CD\u3001\u53BB\u5E74\u6A58\uFF08\u8DDF\u51FA\u751F\u9801\u4E00\u6A23\uFF09 */\n@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rsv:#7aa6d6; --y0:#7aa6d6; --y1:#f5a05a; --ind:#7aa6d6; --home:#f5a05a; } }\n:root[data-theme="dark"] { --rsv:#7aa6d6; --y0:#7aa6d6; --y1:#f5a05a; --ind:#7aa6d6; --home:#f5a05a; }\n.bd .line.r { stroke:var(--rsv); stroke-width:2; }\n.bd .line.b { stroke:var(--y0); }\n.bd .line.y1 { stroke:var(--y1); stroke-width:2; }\n.bd .dot.b { fill:var(--y0); }\n.bd .th { stroke-width:1.5; stroke-dasharray:4 4; }\n.bd .thl { font-size:11px; font-weight:500; }\n.bd .hit { fill:transparent; }\n.bd .hit:hover, .bd .hit:focus { fill:var(--fg); fill-opacity:.06; outline:none; }\n.bd .lab { font-size:12px; font-weight:700; fill:var(--fg); }\n.legend { flex-wrap:wrap; }\n.legend .sq { width:12px; height:12px; border-radius:3px; display:inline-block; margin-left:8px; }\n.legend .sq:first-child { margin-left:0; }\n.legend .k.b { border-color:var(--y0); }\n.legend .k.y1 { border-color:var(--y1); }\n.legend .k.r { border-color:var(--rsv); }\n.tip { font-size:13px; color:var(--muted); margin:2px 0 0; min-height:1.6em; }\n.note { font-size:13px; color:var(--muted); margin:8px 0 0; }\n.seg { display:inline-flex; flex-wrap:wrap; border:1px solid var(--line); border-radius:999px; padding:2px; gap:2px; margin:2px 6px 6px 0; }\n.seg button { font:inherit; font-size:14px; border:0; background:none; color:var(--muted); padding:4px 11px; white-space:nowrap; border-radius:999px; cursor:pointer; }\n.seg button[aria-pressed="true"] { background:var(--fg); color:var(--bg); }\n.mix { display:flex; height:22px; border-radius:6px; overflow:hidden; margin:14px 0 10px; }\n.mix span { display:block; height:100%; }\n.hbars { list-style:none; margin:4px 0 0; padding:0; display:grid; gap:6px; }\n.hbars li { display:grid; grid-template-columns:7.5em 1fr auto; align-items:center; gap:8px; font-size:14px; }\nhtml[lang="en"] .hbars li, html[lang="ja"] .hbars li, html[lang="ko"] .hbars li { grid-template-columns:10em 1fr auto; }\n.hbars .nm { display:flex; align-items:center; gap:6px; overflow:hidden; white-space:nowrap; }\n.hbars .nm i { width:10px; height:10px; border-radius:3px; flex:none; }\n.hbars .track { height:14px; background:var(--chip); border-radius:4px; overflow:hidden; }\n.hbars .fill { display:block; height:100%; border-radius:4px; }\n.hbars .val { text-align:right; white-space:nowrap; min-width:7.5em; }\n.hbars .val small { color:var(--muted); margin-left:6px; display:inline-block; min-width:3.6em; text-align:right; }\n.lamp { width:14px; height:14px; border-radius:50%; display:inline-block; flex:none; box-shadow:0 0 0 1px rgba(0,0,0,.08) inset; }\n.lightnow { display:flex; align-items:center; gap:10px; margin-top:6px; }\n.lightnow .lamp { width:28px; height:28px; }\n.lightnow b { font-size:20px; }\n.fc { margin-top:14px; }\n.fc td { white-space:nowrap; }\n.fc th { white-space:normal; vertical-align:bottom; }\n.fc td .lamp { vertical-align:-2px; margin-right:6px; }\n.pl td:nth-child(2) i { width:10px; height:10px; border-radius:3px; display:inline-block; margin-right:6px; vertical-align:0; }\n.pl td.nt { color:var(--muted); font-size:13px; white-space:normal; }\n.pl td, .pl th { white-space:nowrap; }\n.pl td.r { color:var(--muted); width:2.2em; }\n.plwrap { overflow-x:auto; }\n@media (max-width:520px) { .pl .nt, .fc .rs { display:none; } }\ndetails.more summary { margin-top:8px; font-size:14px; font-weight:500; color:var(--fg); }\n', JS: '<script>\n(function () {\n  document.querySelectorAll("svg.bd").forEach(function (svg) {\n    var tip = svg.closest(".box").querySelector(".tip"), def = tip.textContent;\n    svg.querySelectorAll(".hit").forEach(function (h) {\n      function on() { tip.textContent = h.getAttribute("data-tip"); }\n      h.addEventListener("mouseenter", on); h.addEventListener("focus", on); h.addEventListener("click", on);\n      h.addEventListener("mouseleave", function () { tip.textContent = def; });\n    });\n  });\n  document.querySelectorAll("[data-swap]").forEach(function (grp) {\n    var box = grp.closest(".box");\n    grp.querySelectorAll("button").forEach(function (b) {\n      b.addEventListener("click", function () {\n        grp.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); });\n        box.querySelectorAll("[data-pane]").forEach(function (p) { p.hidden = p.getAttribute("data-pane") !== b.getAttribute("data-k"); });\n      });\n    });\n  });\n})();\n<\/script>', WEEK: "\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u65E5", WEEK_JA: "\u6708\u706B\u6C34\u6728\u91D1\u571F\u65E5", WEEK_KO: "\uC6D4\uD654\uC218\uBAA9\uAE08\uD1A0\uC77C", WEEK_EN: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] }, ja, ko, en };
 
 // src/charts.js
 var C = { bb };
-var { W: W2, H, L, R, T: T2, B, MON: MON2, PREFIX } = C.bb;
+var { W: W2, H, L: L2, R, T: T3, B, MON: MON3, PREFIX } = C.bb;
 var S = { LANG: "zh", EN: false, JA: false, KO: false };
 function setLang(lang) {
   Object.assign(S, { LANG: lang, EN: lang === "en", JA: lang === "ja", KO: lang === "ko" });
@@ -2012,7 +2174,7 @@ function pct(now, before) {
 }
 function ymLabel(ym2) {
   const y = parseInt(ym2.slice(0, 4), 10), m = parseInt(ym2.slice(5), 10);
-  return S.EN ? `${MON2[m - 1]} ${y}` : S.JA ? `${y}\u5E74${m}\u6708` : S.KO ? `${y}\uB144 ${m}\uC6D4` : `${y} \u5E74 ${m} \u6708`;
+  return S.EN ? `${MON3[m - 1]} ${y}` : S.JA ? `${y}\u5E74${m}\u6708` : S.KO ? `${y}\uB144 ${m}\uC6D4` : `${y} \u5E74 ${m} \u6708`;
 }
 function niceScale(lo, hi, ticks = 4, zero = false) {
   if (zero) lo = 0;
@@ -2042,7 +2204,7 @@ function frame(lo, hi, step2, Y) {
   let out = "", g = lo;
   const wan2 = Math.max(Math.abs(lo), Math.abs(hi)) >= 1e4;
   while (g <= hi + 1e-9) {
-    out += `<line x1="${L}" x2="${W2 - R}" y1="${fmt(Y(g), ".1f")}" y2="${fmt(Y(g), ".1f")}" class="${lo < 0 && Math.abs(g) < 1e-9 ? "z" : "g"}"/><text x="${L - 5}" y="${fmt(Y(g) + 4, ".1f")}" text-anchor="end">${short(g, wan2)}</text>`;
+    out += `<line x1="${L2}" x2="${W2 - R}" y1="${fmt(Y(g), ".1f")}" y2="${fmt(Y(g), ".1f")}" class="${lo < 0 && Math.abs(g) < 1e-9 ? "z" : "g"}"/><text x="${L2 - 5}" y="${fmt(Y(g) + 4, ".1f")}" text-anchor="end">${short(g, wan2)}</text>`;
     g += step2;
   }
   return out;
@@ -2055,7 +2217,7 @@ function xlabels(X, labels) {
       out += `<text class="xl" x="${fmt(X(i), ".1f")}" y="${H - 8}" text-anchor="middle">${t}</text><text class="xs" x="${fmt(X(i), ".1f")}" y="${H - 8}" text-anchor="middle">${sm[0]}</text>`;
       continue;
     }
-    out += `<text x="${fmt(X(i), ".1f")}" y="${H - 8}" text-anchor="${i === 0 && X(i) - L < 12 ? "start" : i === k && W2 - R - X(i) < 12 ? "end" : "middle"}">${t}</text>`;
+    out += `<text x="${fmt(X(i), ".1f")}" y="${H - 8}" text-anchor="${i === 0 && X(i) - L2 < 12 ? "start" : i === k && W2 - R - X(i) < 12 ? "end" : "middle"}">${t}</text>`;
   }
   return out;
 }
@@ -2066,8 +2228,8 @@ function linesChart(nX, series, labels, tips, zero = false, endLabels = null, wi
   const vals = series.flatMap(([, s]) => s.filter((v) => v !== null && v !== void 0)).concat(with0 ? [0] : []);
   const [lo, hi, step2] = niceScale(Math.min(...vals), Math.max(...vals), 4, zero);
   const k = Math.max(1, nX - 1);
-  const X = (i) => L + (W2 - L - R - (endLabels ? S.EN ? 44 : 34 : 0)) * i / k;
-  const Y = (v) => T2 + (H - T2 - B) * (hi - v) / (hi - lo);
+  const X = (i) => L2 + (W2 - L2 - R - (endLabels ? S.EN ? 44 : 34 : 0)) * i / k;
+  const Y = (v) => T3 + (H - T3 - B) * (hi - v) / (hi - lo);
   let svg = frame(lo, hi, step2, Y);
   const ends = [];
   for (const [cls, s] of series) {
@@ -2093,648 +2255,20 @@ function linesChart(nX, series, labels, tips, zero = false, endLabels = null, wi
   for (let i = 1; i < ends.length; i++) ends[i][0] = Math.max(ends[i][0], ends[i - 1][0] + 15);
   svg += ends.map(([y, x, t]) => `<text x="${fmt(x + 8, ".1f")}" y="${fmt(y + 4, ".1f")}" class="lab">${t}</text>`).join("");
   svg += xlabels(X, labels);
-  const cw = nX > 1 ? X(1) - X(0) : W2 - L - R;
-  svg += tips.map((t, i) => `<rect x="${fmt(X(i) - cw / 2, ".1f")}" y="${T2}" width="${fmt(cw, ".1f")}" height="${H - T2 - B}" class="hit" tabindex="0" data-tip="${esc(t)}"/>`).join("");
+  const cw = nX > 1 ? X(1) - X(0) : W2 - L2 - R;
+  svg += tips.map((t, i) => `<rect x="${fmt(X(i) - cw / 2, ".1f")}" y="${T3}" width="${fmt(cw, ".1f")}" height="${H - T3 - B}" class="hit" tabindex="0" data-tip="${esc(t)}"/>`).join("");
   return svg;
 }
 function signed(v, wan2 = false) {
   return v === 0 ? "0" : (v < 0 ? "\u2212" : "+") + short(Math.abs(v), wan2).replace(/ /g, "");
 }
 
-// src/power.js
-var P = consts_default.power;
-var { FUELS: FUELS3, FUELS_KO, LIGHTS, LIGHTS_KO, PLANTS_EN, PLANTS_KO, JA_TXT, KO_TXT, CSS, JS, WEEK, WEEK_JA, WEEK_KO, WEEK_EN } = P;
-var RENEW = new Set(P.RENEW);
-var SITE = "https://taiwandata.info";
-function setLang2(lang) {
-  setLang(lang);
-}
-function tr(zh, en3, ja3 = null, ko3 = null) {
-  if (S.JA) return ja3 !== null ? ja3 : JA_TXT[en3];
-  if (S.KO) return ko3 !== null ? ko3 : KO_TXT[en3];
-  return S.EN ? en3 : zh;
-}
-function fuelName(k) {
-  if (S.KO) return FUELS_KO[k] !== void 0 ? FUELS_KO[k] : k;
-  for (const [key, zh, en3, ja3] of FUELS3) if (key === k) return S.EN ? en3 : S.JA ? ja3 : zh;
-  return k;
-}
-var gw = (mw, d = 1) => S.EN ? fmt(mw / 1e3, `,.${d}f`) : fmt(mw / 10, `,.${d}f`);
-var unit = () => tr("\u842C\u74E9", "GW", "\u4E07kW", "\uB9CC kW");
-function lightOf2(rate, reserve) {
-  if (reserve !== null && reserve !== void 0 && reserve <= 50) return LIGHTS[4];
-  if (reserve !== null && reserve !== void 0 && reserve <= 90) return LIGHTS[3];
-  if (rate >= 10) return LIGHTS[0];
-  if (rate >= 6) return LIGHTS[1];
-  return LIGHTS[2];
-}
-var lamp = (li) => `<i class="lamp" style="background:${li[5]}"></i>`;
-function lightText(li) {
-  if (S.KO) return LIGHTS_KO[li[0]].join(" \xB7 ");
-  return S.EN ? `${li[3]} \xB7 ${li[4]}` : S.JA ? `${li[6]}\u30FB${li[7]}` : `${li[1]}\u30FB${li[2]}`;
-}
-function ddate(d, week = true) {
-  const wd = d.weekday();
-  const w = S.EN ? WEEK_EN[wd] : S.JA ? WEEK_JA[wd] : S.KO ? WEEK_KO[wd] : WEEK[wd];
-  if (S.KO) return week ? `${d.month}/${d.day}(${w})` : `${d.year}\uB144 ${d.month}\uC6D4 ${d.day}\uC77C`;
-  if (S.JA) return week ? `${d.month}/${d.day}\uFF08${w}\uFF09` : `${d.year}\u5E74${d.month}\u6708${d.day}\u65E5`;
-  if (S.EN) return week ? `${w} ${MON2[d.month - 1]} ${d.day}` : `${MON2[d.month - 1]} ${d.day}, ${d.year}`;
-  return week ? `${d.month}/${d.day}\uFF08${w}\uFF09` : `${d.year} \u5E74 ${d.month} \u6708 ${d.day} \u65E5`;
-}
-function fl(x) {
-  if (x === null || x === void 0) return null;
-  const s = String(x).trim();
-  if (s === "" || !/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$|^[+-]?(inf|nan)$/i.test(s)) return null;
-  return Number(s);
-}
-function load(files) {
-  const latest = JSON.parse(files["latest.json"]);
-  const reserve = readCSV(files["reserve.csv"]).filter((r) => fl(r.rate) !== null).map((r) => [D.iso(r.date), fl(r.reserve), fl(r.rate)]);
-  const toObj = (r) => {
-    const o = {};
-    for (const k in r) if (k !== "date") o[k] = fl(r[k]);
-    return o;
-  };
-  const daily = readCSV(files["daily.csv"]).map((r) => [D.iso(r.date), toObj(r)]).filter(([, x]) => x.peak);
-  const forecast = readCSV(files["forecast.csv"]).map((r) => [D.iso(r.date), toObj(r)]);
-  let hourly = [];
-  for (const t of files.hourly || []) hourly = hourly.concat(readCSV(t));
-  return [latest, reserve, daily, forecast, hourly];
-}
-function plantOf(name) {
-  name = name.replace(/\(註\d+\)/g, "").trim();
-  let base = name.replace(/(新)?(CC|GT)?#.*$/, "");
-  base = base.replace(/Gas.*$/, "").trim();
-  return base || name;
-}
-function plants(units) {
-  const agg = /* @__PURE__ */ new Map();
-  for (const u of units) {
-    if (u.fuel === "storage_load") continue;
-    const k = plantOf(u.name) + "\0" + u.fuel;
-    if (!agg.has(k)) agg.set(k, { name: plantOf(u.name), fuel: u.fuel, mw: 0, cap: 0, n: 0, notes: /* @__PURE__ */ new Set() });
-    const a = agg.get(k);
-    a.mw += u.mw || 0;
-    a.cap += u.cap || 0;
-    a.n += 1;
-    if (u.note) a.notes.add(u.note);
-  }
-  return [...agg.values()].sort((a, b) => b.mw - a.mw);
-}
-function seg(attrs, opts, cur) {
-  return `<div class="seg" role="group" ${attrs}>` + opts.map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${k === cur ? "true" : "false"}">${t}</button>`).join("") + "</div>";
-}
-function reserveChart(rows3) {
-  const vals = rows3.map((x) => x[2]);
-  const [lo, hi, step2] = niceScale(0, Math.max(...vals, 12), 4, true);
-  const n4 = rows3.length;
-  const X = (i) => L + (W2 - L - R) * i / Math.max(1, n4 - 1);
-  const Y = (v) => T2 + (H - T2 - B) * (hi - v) / (hi - lo);
-  let svg = "", g = lo;
-  while (g <= hi + 1e-9) {
-    svg += `<line x1="${L}" x2="${W2 - R}" y1="${fmt(Y(g), ".1f")}" y2="${fmt(Y(g), ".1f")}" class="g"/><text x="${L - 5}" y="${fmt(Y(g) + 4, ".1f")}" text-anchor="end">${fmt(g, "g")}%</text>`;
-    g += step2;
-  }
-  for (const [v, li] of [[10, LIGHTS[1]], [6, LIGHTS[2]]]) {
-    svg += `<line x1="${L}" x2="${W2 - R}" y1="${fmt(Y(v), ".1f")}" y2="${fmt(Y(v), ".1f")}" class="th" stroke="${li[5]}"/><text x="${W2 - R - 2}" y="${fmt(Y(v) - 3, ".1f")}" text-anchor="end" class="thl" fill="${li[5]}">${v}%</text>`;
-  }
-  svg += '<path d="' + rows3.map(([, , r], i) => `${i === 0 ? "M" : "L"}${fmt(X(i), ".1f")},${fmt(Y(r), ".1f")}`).join(" ") + '" class="line r"/>';
-  rows3.forEach(([d, res, r], i) => {
-    const li = lightOf2(r, res);
-    if (li[0] !== "G") svg += `<circle cx="${fmt(X(i), ".1f")}" cy="${fmt(Y(r), ".1f")}" r="3.5" fill="${li[5]}"/>`;
-  });
-  const k = n4 - 1;
-  const labels = [[0, `${rows3[0][0].year}/${rows3[0][0].month}`]];
-  if (n4 > 1) labels.push([k, `${rows3[n4 - 1][0].month}/${rows3[n4 - 1][0].day}`]);
-  if (n4 > 200) rows3.forEach(([d], i) => {
-    if (d.month === 1 && d.day === 1 && 30 < i && i < k - 30) labels.push([i, String(d.year)]);
-  });
-  labels.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
-  svg += xlabels(X, labels);
-  const cw = n4 > 1 ? X(1) - X(0) : W2 - L - R;
-  svg += rows3.map(([d, res, r], i) => `<rect x="${fmt(X(i) - cw / 2, ".1f")}" y="${T2}" width="${fmt(Math.max(cw, 0.5), ".1f")}" height="${H - T2 - B}" class="hit" data-tip="${esc(ddate(d, false))}${tr("\uFF1A\u5099\u8F49\u5BB9\u91CF\u7387 ", ": operating reserve ")}${fmt(r, ".2f")}%${tr("\uFF08", " (")}${res !== null ? gw(res * 10) : "\u2013"} ${unit()}${tr("\uFF09", ")")}\u30FB${esc(lightText(lightOf2(r, res)))}"/>`).join("");
-  return svg;
-}
-function peakChart(daily) {
-  const last = daily[daily.length - 1][0];
-  const by = new Map(daily.map(([d, x]) => [d.key(), x.peak]));
-  let days = [];
-  for (let i = 364; i >= 0; i--) days.push(last.add(-i));
-  days = days.filter((d) => by.has(d.key()));
-  if (days.length < 30) return "";
-  const cur = days.map((d) => by.get(d.key()));
-  const ly = (d) => {
-    const p = d.replaceYear(d.year - 1);
-    return p && by.has(p.key()) ? by.get(p.key()) : null;
-  };
-  const prev = days.map(ly);
-  let series = prev.some((v) => v) ? [["y1", prev], ["b", cur]] : [["b", cur]];
-  const labels = [[0, `${days[0].year}/${days[0].month}`], [days.length - 1, `${days[days.length - 1].month}/${days[days.length - 1].day}`]];
-  const tips = days.map((d, i) => {
-    const v = cur[i], p = prev[i];
-    return `${ddate(d, false)}${tr("\uFF1A\u5C16\u5CF0\u7528\u96FB ", ": peak demand ")}${gw(v * 10)} ${unit()}` + (p ? `${tr("\uFF08\u53BB\u5E74\u540C\u4E00\u5929 ", " (same day last year ")}${gw(p * 10)}${tr("\uFF09", ")")}` : "");
-  });
-  if (S.EN) series = series.map(([c, s]) => [c, s.map((v) => v ? v / 100 : null)]);
-  return linesChart(days.length, series, labels, tips);
-}
-function monthUse(daily) {
-  const m = /* @__PURE__ */ new Map();
-  const fix = (v) => v && v > 2e3 ? v / 100 : v || 0;
-  for (const [d, x] of daily) {
-    const k = `${d.year}-${String(d.month).padStart(2, "0")}`;
-    if (!m.has(k)) m.set(k, [0, 0, 0]);
-    const a = m.get(k);
-    a[0] += fix(x.industry);
-    a[1] += fix(x.home);
-    a[2] += 1;
-  }
-  const months = [...m.keys()].sort().filter((k) => m.get(k)[2] >= 28);
-  if (months.length < 3) return ["", null];
-  const tot = months.map((k) => (m.get(k)[0] + m.get(k)[1]) / 100);
-  const [lo, hi, step2] = niceScale(0, Math.max(...tot), 4, true);
-  const n4 = months.length;
-  const slot = (W2 - L - R) / n4;
-  const bw = Math.max(2, slot - 3);
-  const X = (i) => L + slot * (i + 0.5);
-  const Y = (v) => T2 + (H - T2 - B) * (hi - v) / (hi - lo);
-  let svg = "", g = lo;
-  while (g <= hi + 1e-9) {
-    const lab = S.EN ? fmt(g / 10, "g") : fmt(g, "g");
-    svg += `<line x1="${L}" x2="${W2 - R}" y1="${fmt(Y(g), ".1f")}" y2="${fmt(Y(g), ".1f")}" class="g"/><text x="${L - 5}" y="${fmt(Y(g) + 4, ".1f")}" text-anchor="end">${lab}</text>`;
-    g += step2;
-  }
-  months.forEach((k, i) => {
-    const ind = m.get(k)[0] / 100, home2 = m.get(k)[1] / 100;
-    const x = X(i) - bw / 2;
-    svg += `<rect x="${fmt(x, ".1f")}" y="${fmt(Y(ind), ".1f")}" width="${fmt(bw, ".1f")}" height="${fmt(Y(0) - Y(ind), ".1f")}" fill="var(--ind)"/><rect x="${fmt(x, ".1f")}" y="${fmt(Y(ind + home2), ".1f")}" width="${fmt(bw, ".1f")}" height="${fmt(Math.max(0, Y(ind) - Y(ind + home2) - 1), ".1f")}" rx="2" fill="var(--home)"/>`;
-  });
-  const labels = [];
-  months.forEach((k, i) => {
-    if (i === 0 || i === n4 - 1 || k.slice(5) === "01" && 2 <= i && i <= n4 - 3) labels.push([i, `${parseInt(k.slice(0, 4), 10)}/${parseInt(k.slice(5), 10)}`]);
-  });
-  svg += xlabels(X, labels);
-  svg += months.map((k, i) => {
-    const [a, b] = m.get(k);
-    const lab = ymLabel(k);
-    const tip = S.EN ? `${lab}: ${fmt((a + b) / 1e3, ".1f")} TWh (industry ${fmt(a / 1e3, ".1f")}, homes and businesses ${fmt(b / 1e3, ".1f")})` : S.JA ? `${lab}\uFF1A${fmt((a + b) / 100, ",.1f")} \u5104kWh\uFF08\u7523\u696D\u7528 ${fmt(a / 100, ",.1f")}\u3001\u6C11\u751F\u7528 ${fmt(b / 100, ",.1f")}\uFF09` : S.KO ? `${lab}: ${fmt((a + b) / 100, ",.1f")}\uC5B5 kWh(\uC0B0\uC5C5\uC6A9 ${fmt(a / 100, ",.1f")}, \uAC00\uC815\xB7\uC0C1\uC5C5\uC6A9 ${fmt(b / 100, ",.1f")})` : `${lab}\uFF1A${fmt((a + b) / 100, ",.1f")} \u5104\u5EA6\uFF08\u5DE5\u696D ${fmt(a / 100, ",.1f")}\u3001\u6C11\u751F ${fmt(b / 100, ",.1f")}\uFF09`;
-    return `<rect x="${fmt(X(i) - slot / 2, ".1f")}" y="${T2}" width="${fmt(slot, ".1f")}" height="${H - T2 - B}" class="hit" tabindex="0" data-tip="` + tip + '"/>';
-  }).join("");
-  return [svg, months[months.length - 1]];
-}
-function todayChart(hourly, day) {
-  const rows3 = hourly.filter((r) => (r.time || "").slice(0, 10) === day);
-  if (rows3.length < 3) return "";
-  const keys = FUELS3.map((f) => f[0]);
-  const vals = rows3.map((r) => {
-    const o = {};
-    for (const k of keys) o[k] = Math.max(0, fl(r[k]) || 0);
-    return o;
-  });
-  const tot = vals.map((v) => pysum(keys.map((k) => v[k])));
-  const [lo, hi, step2] = niceScale(0, Math.max(...tot) / (S.EN ? 1e3 : 10), 4, true);
-  const slot = (W2 - L - R) / 24;
-  const bw = Math.max(2, slot - 2);
-  const X = (h) => L + slot * (h + 0.5);
-  const Y = (v) => T2 + (H - T2 - B) * (hi - v) / (hi - lo);
-  const sc = S.EN ? (mw) => mw / 1e3 : (mw) => mw / 10;
-  let svg = "", g = lo;
-  while (g <= hi + 1e-9) {
-    svg += `<line x1="${L}" x2="${W2 - R}" y1="${fmt(Y(g), ".1f")}" y2="${fmt(Y(g), ".1f")}" class="g"/><text x="${L - 5}" y="${fmt(Y(g) + 4, ".1f")}" text-anchor="end">${fmt(g, ",g")}</text>`;
-    g += step2;
-  }
-  rows3.forEach((r, j2) => {
-    const v = vals[j2], t = tot[j2];
-    const h = parseInt(r.time.slice(11, 13), 10);
-    let acc = 0;
-    for (const [k, , , , c] of FUELS3) {
-      if (v[k] <= 0) continue;
-      const y0 = Y(sc(acc)), y1 = Y(sc(acc + v[k]));
-      svg += `<rect x="${fmt(X(h) - bw / 2, ".1f")}" y="${fmt(y1, ".1f")}" width="${fmt(bw, ".1f")}" height="${fmt(Math.max(0, y0 - y1), ".1f")}" fill="${c}"/>`;
-      acc += v[k];
-    }
-    const ren = pysum([...RENEW].map((k) => v[k]));
-    const tip = `${r.time.slice(11, 16)}${tr("\uFF1A\u767C\u96FB ", ": ")}${gw(t)} ${unit()}${tr("\uFF0C\u518D\u751F\u80FD\u6E90 ", ", renewables ")}${fmt(ren / t * 100, ".1f")}%` + tr("\uFF08\u592A\u967D\u80FD ", " (solar ") + `${fmt(v.solar / t * 100, ".1f")}%` + tr("\uFF09", ")");
-    svg += `<rect x="${fmt(X(h) - slot / 2, ".1f")}" y="${T2}" width="${fmt(slot, ".1f")}" height="${H - T2 - B}" class="hit" tabindex="0" data-tip="${esc(tip)}"/>`;
-  });
-  svg += xlabels(X, [[0, "0"], [6, "6"], [12, "12"], [18, "18"], [23, "23" + tr(" \u6642", "h")]]);
-  return svg;
-}
-function reserveBlock(reserve) {
-  const blocks = [];
-  if (reserve.length) {
-    const opts = [];
-    let panes = "";
-    const lastD = reserve[reserve.length - 1][0];
-    for (const [key, label, days] of [["90", tr("90 \u5929", "90 days"), 90], ["365", tr("1 \u5E74", "1 year"), 365], ["all", tr("\u5168\u90E8", "All"), 99999]]) {
-      const cut = lastD.add(-days).key();
-      const rows3 = reserve.filter((x) => x[0].key() > cut);
-      opts.push([key, label]);
-      panes += `<svg class="chart bd" viewBox="0 0 ${W2} ${H}" role="img" data-pane="${key}"${key === "90" ? "" : " hidden"} aria-label="${esc(tr("\u6BCF\u65E5\u5C16\u5CF0\u5099\u8F49\u5BB9\u91CF\u7387", "Daily operating reserve at peak"))}">${reserveChart(rows3)}</svg>`;
-    }
-    blocks.push(`<section class="box"><h2>${tr("\u6BCF\u5929\u7684\u5099\u8F49\u5BB9\u91CF\u7387", "Operating reserve each day")}</h2>` + seg('data-swap aria-label="' + tr("\u671F\u9593", "Period") + '"', opts, "90") + `<p class="tip">${tr("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u5929\u6578\u5B57", "Hover or tap the chart to see each day")}</p>${panes}<p class="note">${tr("\u6BCF\u5929\u7528\u96FB\u5C16\u5CF0\u6642\u6BB5\u7684\u5099\u8F49\u5BB9\u91CF\u7387\uFF08\u53F0\u96FB\u516C\u5E03\u7684\u5BE6\u7E3E\uFF09\u3002\u865B\u7DDA\u662F\u9EC3\u71C8\uFF0810%\uFF09\u548C\u6A58\u71C8\uFF086%\uFF09\u7684\u754C\u7DDA\u3002", "Reserve margin at each day\u2019s peak (Taipower actuals). Dashed lines mark the yellow (10%) and orange (6%) thresholds.")}</p></section>`);
-  }
-  return blocks.join("");
-}
-function page(head, nav, latest, reserve, daily, forecast, hourly, foot_ja, foot_ko, pre) {
-  const units = latest.units;
-  const t = latest.time;
-  const tday = D.iso(t.slice(0, 10));
-  const tot = /* @__PURE__ */ new Map();
-  const get2 = (k) => tot.has(k) ? tot.get(k) : 0;
-  for (const u of units) tot.set(u.fuel, get2(u.fuel) + (u.mw || 0));
-  const gen = pysum([...tot].filter(([k]) => k !== "storage_load").map(([, v]) => v));
-  const load6 = gen + get2("storage_load");
-  const ren = pysum([...RENEW].map((k) => get2(k)));
-  const order = FUELS3.filter((f) => get2(f[0]) > 0.5).sort((a, b) => get2(b[0]) - get2(a[0]));
-  const hm = t.slice(11, 16);
-  const when = S.EN ? `${MON2[tday.month - 1]} ${tday.day}, ${hm}` : S.JA ? `${tday.month}\u6708${tday.day}\u65E5 ${hm}` : S.KO ? `${tday.month}\uC6D4 ${tday.day}\uC77C ${hm}` : `${tday.month} \u6708 ${tday.day} \u65E5 ${hm}`;
-  const mix = order.map(([k, , , , c]) => `<span style="width:${fmt(get2(k) / gen * 100, ".2f")}%;background:${c}" title="${esc(fuelName(k))}"></span>`).join("");
-  const bars = order.map(([k, , , , c]) => `<li><span class="nm"><i style="background:${c}"></i>${esc(fuelName(k))}</span><span class="track"><span class="fill" style="width:${fmt(get2(k) / get2(order[0][0]) * 100, ".1f")}%;background:${c}"></span></span><span class="val">${gw(get2(k), S.EN ? 2 : 1)}<small>${fmt(get2(k) / gen * 100, ".1f")}%</small></span></li>`).join("");
-  const charge = -get2("storage_load");
-  const hero = `<section class="box hero"><h2>${tr("\u73FE\u5728\u7528\u96FB", "Power demand right now")}</h2><div class="v">${gw(load6)}<small>${unit()}</small></div><div class="sub">${when}${tr("\u30FB\u518D\u751F\u80FD\u6E90 ", " \xB7 renewables ")}<b>${fmt(ren / gen * 100, ".1f")}%</b>${tr("\u30FB\u71C3\u6C23 ", " \xB7 gas ")}<b>${fmt(get2("lng") / gen * 100, ".1f")}%</b>${tr("\u30FB\u71C3\u7164 ", " \xB7 coal ")}<b>${fmt(get2("coal") / gen * 100, ".1f")}%</b></div><div class="mix" aria-hidden="true">${mix}</div><ul class="hbars">${bars}</ul>` + (charge > 0.5 ? `<p class="note">${tr(
-    `\u53E6\u6709 ${gw(charge)} \u842C\u74E9\u7528\u4F86\u66FF\u5132\u80FD\u5145\u96FB\uFF08\u62BD\u84C4\u3001\u96FB\u6C60\uFF09\uFF0C\u5DF2\u5F9E\u7528\u96FB\u6263\u9664\u3002`,
-    `Another ${gw(charge, 2)} GW is charging storage (pumped hydro, batteries) and is not counted as demand.`,
-    `\u3053\u306E\u307B\u304B ${gw(charge)} \u4E07kW \u3092\u84C4\u96FB\uFF08\u63DA\u6C34\u30FB\u96FB\u6C60\uFF09\u306E\u5145\u96FB\u306B\u4F7F\u3063\u3066\u304A\u308A\u3001\u9700\u8981\u304B\u3089\u306F\u9664\u3044\u3066\u3044\u307E\u3059\u3002`,
-    `\uC774 \uBC16\uC5D0 ${gw(charge)}\uB9CC kW\uB294 \uC5D0\uB108\uC9C0\uC800\uC7A5(\uC591\uC218\xB7\uBC30\uD130\uB9AC) \uCDA9\uC804\uC5D0 \uC4F0\uC774\uBA70 \uC218\uC694\uC5D0\uC11C \uC81C\uC678\uD588\uC2B5\uB2C8\uB2E4.`
-  )}</p>` : "") + `<p class="note">${tr("\u5404\u985E\u6A5F\u7D44\u6DE8\u767C\u96FB\u91CF\u52A0\u7E3D\uFF0C\u53F0\u96FB\u6BCF 10 \u5206\u9418\u66F4\u65B0\uFF0C\u672C\u7AD9\u6BCF\u5C0F\u6642\u6293\u4E00\u6B21\u3002\u6C11\u71DF\u96FB\u5EE0\u4F75\u5165\u540C\u71C3\u6599\u3002", "Sum of net output of all generating units. Taipower updates every 10 minutes; this page refreshes hourly. Private plants are included with their fuel type.")}</p></section>`;
-  let lightBox = "";
-  if (reserve.length) {
-    const [d, res, r] = reserve[reserve.length - 1];
-    const li = lightOf2(r, res);
-    const fcRows = forecast.filter(([fd, x]) => fd.key() > d.key() && x.rate !== null && x.rate !== void 0).map(([fd, x]) => `<tr><td>${ddate(fd)}</td><td>${lamp(lightOf2(x.rate, x.reserve === void 0 ? null : x.reserve))}${fmt(x.rate, ".2f")}%</td><td class="n">${gw((x.peak || 0) * 10, !S.EN ? 0 : 1)}</td><td class="n rs">${gw((x.reserve || 0) * 10, !S.EN ? 0 : 2)}</td></tr>`).join("");
-    lightBox = `<section class="box hero"><h2>${tr("\u4F9B\u96FB\u71C8\u865F", "Power supply light")}</h2><div class="sub">${tr(`${ddate(d)}\u5C16\u5CF0\u6642\u6BB5`, `Peak hours, ${ddate(d)}`, `${ddate(d)}\u306E\u30D4\u30FC\u30AF\u6642`, `${ddate(d)} \uD53C\uD06C \uC2DC\uAC04`)}</div><div class="lightnow">${lamp(li)}<b>${esc(lightText(li))}</b></div><div class="v" style="margin-top:6px">${fmt(r, ".2f")}<small>% ${tr("\u5099\u8F49\u5BB9\u91CF\u7387", "operating reserve")}</small></div><div class="sub">${tr("\u5099\u8F49\u5BB9\u91CF ", "Reserve ")}<b>${gw(res * 10)}</b> ${unit()}</div>` + (fcRows ? `<div class="plwrap"><table class="fc"><thead><tr><th>${tr("\u672A\u4F86\u4E00\u9031\uFF08\u53F0\u96FB\u9810\u4F30\uFF09", "Next 7 days (Taipower forecast)")}</th><th>${tr("\u5099\u8F49\u5BB9\u91CF\u7387", "Reserve")}</th><th class="n">${tr("\u5C16\u5CF0\u7528\u96FB", "Peak demand")}</th><th class="n rs">${tr("\u5099\u8F49\u5BB9\u91CF", "Reserve", "\u4E88\u5099\u529B", "\uC6B4\uC601\uC608\uBE44\uB825")}</th></tr></thead><tbody>${fcRows}</tbody></table></div>` : "") + '<p class="note">' + LIGHTS.map((x) => `${lamp(x)} ${S.EN ? x[3] : S.JA ? x[6] : S.KO ? LIGHTS_KO[x[0]][0] : x[1]}`).join("\u3000") + `</p><p class="note">${tr("\u71C8\u865F\u4F9D\u53F0\u96FB\u6A19\u6E96\uFF1A\u5099\u8F49\u5BB9\u91CF\u7387 10% \u4EE5\u4E0A\u7DA0\u71C8\u30016\uFF5E10% \u9EC3\u71C8\u30016% \u4EE5\u4E0B\u6A58\u71C8\uFF1B\u5099\u8F49\u5BB9\u91CF 90 \u842C\u74E9\u4EE5\u4E0B\u7D05\u71C8\u300150 \u842C\u74E9\u4EE5\u4E0B\u9ED1\u71C8\u3002\u55AE\u4F4D\uFF1A\u842C\u74E9\u3002", "Lights follow Taipower\u2019s rules: reserve margin 10% or more is green, 6\u201310% yellow, under 6% orange; reserve of 0.9 GW or less is red, 0.5 GW or less black. Figures in GW.")}</p></section>`;
-  }
-  const blocks = [];
-  const rb = pre && pre.reserve !== void 0 ? pre.reserve : reserveBlock(reserve);
-  if (rb) blocks.push(rb);
-  const tc = todayChart(hourly, t.slice(0, 10));
-  let leg = FUELS3.filter(([k]) => get2(k) > 0.5).map(([k, , , , c]) => `<span class="sq" style="background:${c}"></span>${esc(fuelName(k))}`).join("");
-  blocks.push(`<section class="box"><h2>${tr("\u4ECA\u5929\u6BCF\u5C0F\u6642\u7684\u767C\u96FB", "Today\u2019s generation, hour by hour")}</h2>` + (tc ? `<p class="legend">${leg}</p><p class="tip">${tr("\u6ED1\u904E\u6216\u9EDE\u9577\u689D\u770B\u6BCF\u5C0F\u6642\u6578\u5B57\uFF08\u55AE\u4F4D\uFF1A\u842C\u74E9\uFF09", "Hover or tap a bar for that hour (GW)")}</p><svg class="chart bd" viewBox="0 0 ${W2} ${H}" role="img" aria-label="${esc(tr("\u4ECA\u5929\u6BCF\u5C0F\u6642\u767C\u96FB\u7D44\u6210", "Generation mix by hour today"))}">${tc}</svg>` : `<p class="note">${tr("\u672C\u7AD9\u5F9E 2026 \u5E74 10 \u6708\u8D77\u6BCF\u5C0F\u6642\u8A18\u9304\u4E00\u6B21\u5404\u985E\u767C\u96FB\u91CF\uFF0C\u4ECA\u5929\u8A18\u9304\u6EFF 3 \u500B\u5C0F\u6642\u5F8C\u9019\u88E1\u6703\u51FA\u73FE\u5716\u8868\u3002", "We record the generation mix every hour; the chart appears once today has 3 hours of records.")}</p>`) + "</section>");
-  if (daily.length) {
-    const pc = peakChart(daily);
-    if (pc) {
-      const hasLy = pc.includes('class="line y1"');
-      leg = `<p class="legend"><span class="k b"></span>${tr("\u6700\u8FD1\u4E00\u5E74", "Past year")}` + (hasLy ? `<span class="k y1"></span>${tr("\u524D\u4E00\u5E74\u540C\u4E00\u5929", "Same day a year earlier")}` : "") + "</p>";
-      const ld = ddate(daily[daily.length - 1][0], false);
-      blocks.push(`<section class="box"><h2>${tr("\u6BCF\u5929\u7684\u5C16\u5CF0\u7528\u96FB", "Peak demand each day")}</h2>${leg}<p class="tip">${tr("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u5929\u6578\u5B57\uFF08\u55AE\u4F4D\uFF1A\u842C\u74E9\uFF09", "Hover or tap the chart to see each day (GW)")}</p><svg class="chart bd" viewBox="0 0 ${W2} ${H}" role="img" aria-label="${esc(tr("\u6BCF\u65E5\u5C16\u5CF0\u8CA0\u8F09", "Daily peak demand"))}">${pc}</svg><p class="note">${tr(`\u53F0\u96FB\u6BCF\u65E5\u5C16\u5CF0\u8CA0\u8F09\uFF0C\u76EE\u524D\u516C\u5E03\u5230 ${ld}\u3002`, `Taipower daily peak load, published up to ${ld}.`, `\u53F0\u6E7E\u96FB\u529B\u306E\u65E5\u5225\u6700\u5927\u96FB\u529B\u3002${ld}\u307E\u3067\u516C\u8868\u6E08\u307F\u3002`, `\uB300\uB9CC\uC804\uB825\uACF5\uC0AC\uC758 \uC77C\uBCC4 \uCD5C\uB300\uC804\uB825. ${ld}\uAE4C\uC9C0 \uACF5\uAC1C.`)}</p></section>`);
-    }
-    const [mu] = monthUse(daily);
-    if (mu) {
-      blocks.push(`<section class="box"><h2>${tr("\u6BCF\u6708\u7528\u96FB\u91CF", "Electricity used each month")}</h2><p class="legend"><span class="sq" style="background:var(--ind)"></span>${tr("\u5DE5\u696D", "Industry")}<span class="sq" style="background:var(--home)"></span>${tr("\u6C11\u751F\uFF08\u4F4F\u5B85\u3001\u5546\u696D\uFF09", "Homes and businesses")}</p><p class="tip">${tr("\u6ED1\u904E\u6216\u9EDE\u9577\u689D\u770B\u6BCF\u6708\u6578\u5B57\uFF08\u55AE\u4F4D\uFF1A\u5104\u5EA6\uFF09", "Hover or tap a bar for each month (TWh)")}</p><svg class="chart bd" viewBox="0 0 ${W2} ${H}" role="img" aria-label="${esc(tr("\u6BCF\u6708\u5DE5\u696D\u8207\u6C11\u751F\u7528\u96FB", "Monthly industrial and residential use"))}">${mu}</svg><p class="note">${tr("\u53F0\u96FB\u6BCF\u65E5\u5DE5\u696D\u3001\u6C11\u751F\u7528\u96FB\u52A0\u7E3D\uFF0C\u53EA\u5217\u8CC7\u6599\u5B8C\u6574\u7684\u6708\u4EFD\u3002", "Sum of Taipower daily industrial and residential use; complete months only.")}</p></section>`);
-    }
-  }
-  const pl = plants(units);
-  let prow = "";
-  pl.forEach((a, i) => {
-    const f = FUELS3.find(([k]) => k === a.fuel);
-    const c = f ? f[4] : "#999";
-    const nm = S.KO ? PLANTS_KO[a.name] || (PLANTS_EN[a.name] !== void 0 ? PLANTS_EN[a.name] : a.name) : S.EN ? PLANTS_EN[a.name] !== void 0 ? PLANTS_EN[a.name] : a.name : a.name;
-    const cap = a.cap && a.mw <= a.cap * 1.2 ? `${fmt(a.mw / a.cap * 100, ".0f")}%` : "\u2013";
-    prow += `<tr${i >= 15 ? " hidden" : ""} class="${i >= 15 ? "x" : ""}"><td class="r">${i + 1}</td><td><i style="background:${c}"></i>${esc(nm)}</td><td>${esc(fuelName(a.fuel))}</td><td class="n">${gw(a.mw)}</td><td class="n cap">${cap}</td><td class="nt">${!(S.EN || S.JA || S.KO) ? esc([...a.notes].sort().join("\u3001")) : ""}</td></tr>`;
-  });
-  const N = pl.length;
-  blocks.push(`<section class="box wide"><h2>${tr("\u5404\u96FB\u5EE0\u73FE\u5728\u767C\u96FB", "Power plants right now")}</h2><div class="plwrap"><table class="pl"><thead><tr><th></th><th>${tr("\u96FB\u5EE0", "Plant")}</th><th>${tr("\u985E\u5225", "Type")}</th><th class="n">${tr("\u767C\u96FB\uFF08\u842C\u74E9\uFF09", "Output (GW)")}</th><th class="n cap">${tr("\u51FA\u529B", "Load")}</th><th>${S.EN || S.JA || S.KO ? "" : "\u5099\u8A3B"}</th></tr></thead><tbody>${prow}</tbody></table></div>` + (N > 15 ? `<button type="button" class="seg-more" onclick="this.parentNode.querySelectorAll('tr.x').forEach(function(r){r.hidden=false});this.remove()" style="margin-top:8px;font:inherit;font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:6px 14px;cursor:pointer">${tr(`\u770B\u5168\u90E8 ${N} \u5EA7`, `Show all ${N}`, `\u5168 ${N} \u304B\u6240\u3092\u898B\u308B`, `\uC804\uCCB4 ${N}\uACF3 \uBCF4\uAE30`)}</button>` : "") + `<p class="note">${tr("\u540C\u4E00\u96FB\u5EE0\u7684\u6A5F\u7D44\u5408\u4F75\u8A08\u7B97\uFF1B\u51FA\u529B\uFF1D\u767C\u96FB\xF7\u88DD\u7F6E\u5BB9\u91CF\u3002\u5099\u8A3B\u70BA\u53F0\u96FB\u6A19\u793A\uFF08\u6B72\u4FEE\u3001\u6AA2\u4FEE\u3001\u74B0\u4FDD\u505C\u6A5F\u7B49\uFF09\u3002", "Units at the same plant are combined. Load = output \xF7 installed capacity.")}</p></section>`);
-  const path = "power/";
-  const url = `${SITE}/${PREFIX[S.LANG]}${path}`;
-  const rtxt = reserve.length ? `${fmt(reserve[reserve.length - 1][2], ".2f")}%` : "";
-  const rp = fmt(ren / gen * 100, ".1f");
-  let title, desc, foot;
-  if (S.EN) {
-    title = "Taiwan Electricity Today: Live Power Demand, Operating Reserve and Energy Mix | Taiwan Data";
-    desc = `Taiwan's power demand right now (${gw(load6)} GW), the official supply light and operating reserve (${rtxt} yesterday), Taipower's 7-day forecast, and the live mix of gas, coal, solar, wind and hydro (renewables ${rp}%). Updated hourly.`;
-    foot = "<div>Source: Taiwan Power Company (Taipower) open data: live generation by unit, daily operating reserve, daily supply and demand, and the 7-day forecast. This page refreshes hourly.</div>\n    <div>An independent site, not affiliated with the government. All figures come from government open data.</div>";
-  } else if (S.JA) {
-    title = "\u53F0\u6E7E\u306E\u96FB\u529B\u9700\u7D66\uFF1A\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u306E\u96FB\u529B\u9700\u8981\u30FB\u4E88\u5099\u7387\u30FB\u96FB\u6E90\u69CB\u6210\uFF5CTaiwan Data";
-    desc = `\u53F0\u6E7E\u306E\u3044\u307E\u306E\u96FB\u529B\u9700\u8981 ${gw(load6)} \u4E07kW\u3001\u53F0\u6E7E\u96FB\u529B\u306E\u9700\u7D66\u30E9\u30F3\u30D7\u3068\u6628\u65E5\u306E\u4E88\u5099\u7387\uFF08${rtxt}\uFF09\u3001\u4ECA\u5F8C1\u9031\u9593\u306E\u898B\u901A\u3057\u3001LNG\u30FB\u77F3\u70AD\u30FB\u592A\u967D\u5149\u30FB\u98A8\u529B\u30FB\u6C34\u529B\u306E\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u96FB\u6E90\u69CB\u6210\uFF08\u518D\u30A8\u30CD ${rp}%\uFF09\u3068\u767A\u96FB\u6240\u5225\u306E\u51FA\u529B\u30021\u6642\u9593\u3054\u3068\u306B\u66F4\u65B0\u3002`;
-    foot = `<div>\u51FA\u5178\uFF1A\u53F0\u6E7E\u96FB\u529B\u516C\u53F8\uFF08\u53F0\u6E7E\u96FB\u529B\uFF09\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\uFF08\u767A\u96FB\u6A5F\u5225\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u51FA\u529B\u3001\u65E5\u5225\u4E88\u5099\u7387\u3001\u904E\u53BB\u306E\u96FB\u529B\u9700\u7D66\u3001\u4ECA\u5F8C1\u9031\u9593\u306E\u9700\u7D66\u898B\u901A\u3057\uFF09\u3002\u3053\u306E\u30DA\u30FC\u30B8\u306F1\u6642\u9593\u3054\u3068\u306B\u66F4\u65B0\u3057\u307E\u3059\u3002</div>
-    <div>${consts_default.ja.FOOT}</div>`;
-  } else if (S.KO) {
-    title = "\uB300\uB9CC \uC804\uB825 \uC218\uAE09: \uC2E4\uC2DC\uAC04 \uC804\uB825 \uC218\uC694, \uC6B4\uC601\uC608\uBE44\uC728, \uC804\uC6D0 \uAD6C\uC131 | Taiwan Data";
-    desc = `\uB300\uB9CC\uC758 \uD604\uC7AC \uC804\uB825 \uC218\uC694 ${gw(load6)}\uB9CC kW, \uB300\uB9CC\uC804\uB825\uACF5\uC0AC \uC218\uAE09 \uC2E0\uD638\uC640 \uC5B4\uC81C \uC6B4\uC601\uC608\uBE44\uC728(${rtxt}), \uD5A5\uD6C4 1\uC8FC\uC77C \uC804\uB9DD, \uAC00\uC2A4\xB7\uC11D\uD0C4\xB7\uD0DC\uC591\uAD11\xB7\uD48D\uB825\xB7\uC218\uB825\uC758 \uC2E4\uC2DC\uAC04 \uC804\uC6D0 \uAD6C\uC131(\uC7AC\uC0DD\uC5D0\uB108\uC9C0 ${rp}%)\uACFC \uBC1C\uC804\uC18C\uBCC4 \uCD9C\uB825. \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8.`;
-    foot = `<div>\uCD9C\uCC98: \uB300\uB9CC\uC804\uB825\uACF5\uC0AC(\u53F0\u7063\u96FB\u529B\u516C\u53F8) \uACF5\uACF5\uB370\uC774\uD130(\uBC1C\uC804\uAE30\uBCC4 \uC2E4\uC2DC\uAC04 \uCD9C\uB825, \uC77C\uBCC4 \uC6B4\uC601\uC608\uBE44\uC728, \uACFC\uAC70 \uC804\uB825 \uC218\uAE09, \uD5A5\uD6C4 1\uC8FC\uC77C \uC218\uAE09 \uC804\uB9DD). \uC774 \uD398\uC774\uC9C0\uB294 \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8\uB429\uB2C8\uB2E4.</div>
-    <div>${consts_default.ko.FOOT}</div>`;
-  } else {
-    title = "\u4ECA\u65E5\u96FB\u529B\uFF1A\u53F0\u7063\u5373\u6642\u7528\u96FB\u3001\u5099\u8F49\u5BB9\u91CF\u7387\u3001\u4F9B\u96FB\u71C8\u865F\u3001\u767C\u96FB\u4F86\u6E90\uFF5CTaiwan Data \u53F0\u7063\u6578\u64DA";
-    desc = `\u53F0\u7063\u73FE\u5728\u7528\u96FB ${gw(load6)} \u842C\u74E9\uFF0C\u6628\u5929\u5C16\u5CF0\u5099\u8F49\u5BB9\u91CF\u7387 ${rtxt}\u3002\u53F0\u96FB\u4F9B\u96FB\u71C8\u865F\u3001\u672A\u4F86\u4E00\u9031\u9810\u4F30\u3001\u71C3\u6C23\u3001\u71C3\u7164\u3001\u592A\u967D\u80FD\u3001\u98A8\u529B\u3001\u6C34\u529B\u5373\u6642\u767C\u96FB\u4F54\u6BD4\uFF08\u518D\u751F\u80FD\u6E90 ${rp}%\uFF09\u8207\u5404\u96FB\u5EE0\u767C\u96FB\uFF0C\u6BCF\u5C0F\u6642\u66F4\u65B0\u3002`;
-    foot = "<div>\u8CC7\u6599\u4F86\u6E90\uFF1A\u53F0\u7063\u96FB\u529B\u516C\u53F8\u958B\u653E\u8CC7\u6599\uFF08\u5404\u6A5F\u7D44\u5373\u6642\u767C\u96FB\u91CF\u3001\u6BCF\u65E5\u5099\u8F49\u5BB9\u91CF\u7387\u3001\u904E\u53BB\u96FB\u529B\u4F9B\u9700\u8CC7\u8A0A\u3001\u672A\u4F86\u4E00\u9031\u96FB\u529B\u4F9B\u9700\u9810\u6E2C\uFF09\u3002\u672C\u9801\u6BCF\u5C0F\u6642\u66F4\u65B0\u3002</div>\n    <div>\u672C\u7AD9\u70BA\u500B\u4EBA\u7D93\u71DF\uFF0C\u975E\u653F\u5E9C\u7DB2\u7AD9\uFF1B\u6240\u6709\u6578\u64DA\u7686\u4F86\u81EA\u653F\u5E9C\u958B\u653E\u8CC7\u6599\u3002</div>";
-  }
-  const html = `${head(title, desc, url, "og.png", S.LANG, "/" + path)}
-<body>
-<style>${CSS}</style>
-${nav(S.LANG, "/" + path)}
-<div class="wrap">
-  <div class="top">${hero}${lightBox}</div>
-  <div class="grid">${blocks.join("")}</div>
-  <footer>
-    ${foot}
-  </footer>
-</div>
-${JS}
-</body>
-</html>
-`;
-  return { html, title, desc, url };
-}
-
-// src/consts_res.json
-var consts_res_default = { ISLAND_COUNTY: { \u6F8E\u6E56: "\u6F8E\u6E56\u7E23", \u91D1\u9580: "\u91D1\u9580\u7E23", \u99AC\u7956: "\u9023\u6C5F\u7E23" }, TANK: [[80, "#0b4a8f"], [60, "#1f7ad6"], [40, "#5aaee8"], [-1, "#8a55dd"]], LIGHTS: { N: ["\u85CD\u71C8", "\u6C34\u60C5\u6B63\u5E38", "#2f6fd6"], G: ["\u7DA0\u71C8", "\u6C34\u60C5\u63D0\u9192", "#2e9d4f"], Y: ["\u9EC3\u71C8", "\u6E1B\u58D3\u4F9B\u6C34", "#e2b000"], O: ["\u6A59\u71C8", "\u6E1B\u91CF\u4F9B\u6C34", "#ef7d1a"], R: ["\u7D05\u71C8", "\u5206\u5340\u4F9B\u6C34", "#d93a2f"] }, INFO_FIELDS: [["\u9109\u93AE\u5E02\u5340\u540D\u7A31", "\u4F4D\u7F6E"], ["\u6CB3\u5DDD\u540D\u7A31", "\u6CB3\u5DDD"], ["\u6A5F\u95DC\u540D\u7A31", "\u7BA1\u7406\u6A5F\u95DC"], ["\u578B\u5F0F", "\u58E9\u578B"], ["\u58E9\u5830\u9AD8", "\u58E9\u9AD8\uFF08\u516C\u5C3A\uFF09"], ["\u529F\u80FD", "\u7528\u9014"]], CHART_MIN_DAYS: 7, FOOT: { zh: "\u672C\u7AD9\u70BA\u500B\u4EBA\u7D93\u71DF\uFF0C\u975E\u653F\u5E9C\u7DB2\u7AD9\uFF1B\u6240\u6709\u6578\u64DA\u7686\u4F86\u81EA\u653F\u5E9C\u958B\u653E\u8CC7\u6599\u3002", en: "An independent site, not affiliated with the government. All figures come from government open data.", ja: "\u672C\u30B5\u30A4\u30C8\u306F\u500B\u4EBA\u304C\u904B\u55B6\u3059\u308B\u975E\u516C\u5F0F\u30B5\u30A4\u30C8\u3067\u3001\u653F\u5E9C\u3068\u306F\u95A2\u4FC2\u3042\u308A\u307E\u305B\u3093\u3002\u6570\u5024\u306F\u3059\u3079\u3066\u653F\u5E9C\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u306B\u3088\u308B\u3082\u306E\u3067\u3059\u3002", ko: "\uC774 \uC0AC\uC774\uD2B8\uB294 \uAC1C\uC778\uC774 \uC6B4\uC601\uD558\uB294 \uBE44\uACF5\uC2DD \uC0AC\uC774\uD2B8\uB85C, \uC815\uBD80\uC640 \uAD00\uACC4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uBAA8\uB4E0 \uC218\uCE58\uB294 \uC815\uBD80 \uACF5\uACF5\uB370\uC774\uD130\uC5D0\uC11C \uAC00\uC838\uC654\uC2B5\uB2C8\uB2E4." }, MON: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], en: { RESERVOIRS: { "10201": "Shihmen Reservoir", "10203": "Xishi Reservoir", "10204": "Xinshan Reservoir", "10205": "Feitsui Reservoir", "10206": "Ronghua Dam", "10211": "Qingtan Weir", "10212": "Zhitan Dam", "10401": "Baoshan Reservoir", "10405": "Second Baoshan Reservoir", "10501": "Yongheshan Reservoir", "10503": "Dapu Reservoir", "10601": "Mingde Reservoir", "10802": "Luodong Weir", "20101": "Liyutan Reservoir", "20201": "Deji Reservoir", "20202": "Shigang Dam", "20405": "Shilin Weir", "20501": "Wushe Reservoir", "20502": "Sun Moon Lake Reservoir", "20503": "Jiji Weir", "20507": "Wujie Dam", "20508": "Minghu Lower Reservoir", "20509": "Hushan Reservoir", "30301": "Renyitan Reservoir", "30302": "Lantan Reservoir", "30306": "Neipuzi Reservoir", "30401": "Baihe Reservoir", "30403": "Deyuanpi Reservoir", "30501": "Wushantou Reservoir", "30502": "Zengwen Reservoir", "30503": "Nanhua Reservoir", "30504": "Jingmian Reservoir", "30601": "Hutoupi Reservoir", "30602": "Yanshuipi Reservoir", "30802": "Agongdian Reservoir", "30803": "Fengshan Reservoir", "31002": "Jiaxian Weir", "31201": "Mudan Reservoir", "31301": "Chenggong Reservoir", "50102": "Xingren Reservoir", "50103": "Dongwei Reservoir", "50104": "Chikan Underground Reservoir", "50105": "Xi'an Reservoir", "50106": "Qimei Reservoir", "50108": "Xiaochi Reservoir", "50109": "Wugou Pond", "50201": "Taihu Reservoir", "50202": "Tianpu Reservoir", "50203": "Yangminghu Reservoir", "50204": "Shanxi Reservoir", "50205": "Ronghu Reservoir", "50206": "Qingtian Reservoir", "50207": "Jinsha Reservoir", "50208": "Lianhu Reservoir", "50209": "Linghu Reservoir", "50210": "Xihu Reservoir", "50212": "Jinhu Reservoir", "50213": "Qionglin Reservoir", "50214": "Lanhu Reservoir", "50301": "Shengli Reservoir", "50302": "Qiuguishan Reservoir", "50303": "Zhuluo Dam", "50304": "Chushuiwo Upper Dam", "50305": "Chushuiwo Reservoir", "50306": "Jinsha Reservoir (Matsu)", "50307": "Jinsha No. 1 Reservoir", "50308": "Banli Reservoir", "50309": "Dongyong Reservoir", "50310": "Houwo Reservoir" }, REGIONS: { \u5168\u90E8: "All", \u5317\u90E8: "North", \u4E2D\u90E8: "Central", \u5357\u90E8: "South", \u6771\u90E8: "East", \u96E2\u5CF6: "Islands", \u6F8E\u6E56: "Penghu", \u91D1\u9580: "Kinmen", \u99AC\u7956: "Matsu" }, COUNTIES: { \u57FA\u9686\u5E02: "Keelung", \u81FA\u5317\u5E02: "Taipei", \u65B0\u5317\u5E02: "New Taipei", \u6843\u5712\u5E02: "Taoyuan", \u65B0\u7AF9\u5E02: "Hsinchu City", \u65B0\u7AF9\u7E23: "Hsinchu County", \u82D7\u6817\u7E23: "Miaoli", \u81FA\u4E2D\u5E02: "Taichung", \u5F70\u5316\u7E23: "Changhua", \u5357\u6295\u7E23: "Nantou", \u96F2\u6797\u7E23: "Yunlin", \u5609\u7FA9\u5E02: "Chiayi City", \u5609\u7FA9\u7E23: "Chiayi County", \u81FA\u5357\u5E02: "Tainan", \u9AD8\u96C4\u5E02: "Kaohsiung", \u5C4F\u6771\u7E23: "Pingtung", \u5B9C\u862D\u7E23: "Yilan", \u82B1\u84EE\u7E23: "Hualien", \u81FA\u6771\u7E23: "Taitung", \u6F8E\u6E56\u7E23: "Penghu", \u91D1\u9580\u7E23: "Kinmen", \u9023\u6C5F\u7E23: "Lienchiang (Matsu)" }, LIGHTS: { N: ["Blue", "Normal", "Normal water supply"], G: ["Green", "Advisory", "Advisory: tighter water allocation"], Y: ["Yellow", "Low pressure", "Reduced pressure at off-peak hours"], O: ["Orange", "Cutbacks", "Reduced supply to large users, pools, car washes"], R: ["Red", "Rationing", "Rotating supply cuts by district, or fixed-point supply"] }, DAM_TYPES: { \u571F\u77F3\u58E9: "Earth and rockfill", \u6EFE\u58D3\u5F0F\u571F\u77F3\u58E9: "Rolled earth and rockfill", \u6EFE\u58D3\u571F\u77F3\u58E9: "Rolled earth and rockfill", \u571F\u58E9: "Earthfill", \u6EFE\u58D3\u5F0F\u571F\u58E9: "Rolled earthfill", \u4E2D\u592E\u5FC3\u5C64\u5206\u571F\u58E9: "Zoned earthfill (central core)", \u6DF7\u51DD\u571F\u5FC3\u7246\u571F\u58E9: "Earthfill with concrete core", \u6DF7\u51DD\u571F\u91CD\u529B\u58E9: "Concrete gravity", \u6DF7\u51DD\u571F\u62F1\u58E9: "Concrete arch", \u6DF7\u51DD\u571F\u53CC\u66F2\u7DDA\u62F1\u58E9: "Concrete double-curvature arch", \u62F1\u5F62\u91CD\u529B\u5F0F\u6DF7\u51DD\u571F\u58E9: "Concrete arch-gravity", \u6DF7\u51DD\u571F\u5830: "Concrete weir", \u6DF7\u51DD\u571F\u58E9\u53CA\u5806\u77F3\u58E9: "Concrete and rockfill" }, PURPOSES: { \u516C\u5171\u7D66\u6C34: "Public water supply", \u704C\u6E89: "Irrigation", \u89C0\u5149: "Tourism", \u767C\u96FB: "Hydropower", \u9632\u6D2A: "Flood control", \u5DE5\u696D\u7528\u6C34: "Industrial water" } }, ja: { RESERVOIRS: { "10201": "\u77F3\u9580\u30C0\u30E0", "10203": "\u897F\u52E2\u30C0\u30E0", "10204": "\u65B0\u5C71\u30C0\u30E0", "10205": "\u7FE1\u7FE0\u30C0\u30E0", "10206": "\u6804\u83EF\u30C0\u30E0", "10211": "\u9752\u6F6D\u5830", "10212": "\u76F4\u6F6D\u30C0\u30E0", "10401": "\u5B9D\u5C71\u30C0\u30E0", "10405": "\u5B9D\u5C71\u7B2C\u4E8C\u30C0\u30E0", "10501": "\u6C38\u548C\u5C71\u30C0\u30E0", "10503": "\u5927\u57D4\u30C0\u30E0", "10601": "\u660E\u5FB3\u30C0\u30E0", "10802": "\u7F85\u6771\u5830", "20101": "\u9BC9\u9B5A\u6F6D\u30C0\u30E0", "20201": "\u5FB3\u57FA\u30C0\u30E0", "20202": "\u77F3\u5CA1\u30C0\u30E0", "20405": "\u58EB\u6797\u5830", "20501": "\u9727\u793E\u30C0\u30E0", "20502": "\u65E5\u6708\u6F6D\u30C0\u30E0", "20503": "\u96C6\u96C6\u5830", "20507": "\u6B66\u754C\u30C0\u30E0", "20508": "\u660E\u6E56\u4E0B\u6C60\u30C0\u30E0", "20509": "\u6E56\u5C71\u30C0\u30E0", "30301": "\u4EC1\u7FA9\u6F6D\u30C0\u30E0", "30302": "\u862D\u6F6D\u30C0\u30E0", "30306": "\u5185\u57D4\u5B50\u30C0\u30E0", "30401": "\u767D\u6CB3\u30C0\u30E0", "30403": "\u5FB3\u5143\u57E4\u30C0\u30E0", "30501": "\u70CF\u5C71\u982D\u30C0\u30E0", "30502": "\u66FD\u6587\u30C0\u30E0", "30503": "\u5357\u5316\u30C0\u30E0", "30504": "\u93E1\u9762\u30C0\u30E0", "30601": "\u864E\u982D\u57E4\u30C0\u30E0", "30602": "\u5869\u6C34\u57E4\u30C0\u30E0", "30802": "\u963F\u516C\u5E97\u30C0\u30E0", "30803": "\u9CF3\u5C71\u30C0\u30E0", "31002": "\u7532\u4ED9\u5830", "31201": "\u7261\u4E39\u30C0\u30E0", "31301": "\u6210\u529F\u30C0\u30E0", "50102": "\u8208\u4EC1\u30C0\u30E0", "50103": "\u6771\u885B\u30C0\u30E0", "50104": "\u8D64\u5D01\u5730\u4E0B\u30C0\u30E0", "50105": "\u897F\u5B89\u30C0\u30E0", "50106": "\u4E03\u7F8E\u30C0\u30E0", "50108": "\u5C0F\u6C60\u30C0\u30E0", "50109": "\u70CF\u6E9D\u8CAF\u6C34\u6C60", "50201": "\u592A\u6E56\u30C0\u30E0", "50202": "\u7530\u57D4\u30C0\u30E0", "50203": "\u967D\u660E\u6E56\u30C0\u30E0", "50204": "\u5C71\u897F\u30C0\u30E0", "50205": "\u6804\u6E56\u30C0\u30E0", "50206": "\u64CE\u5929\u30C0\u30E0", "50207": "\u91D1\u6C99\u30C0\u30E0", "50208": "\u84EE\u6E56\u30C0\u30E0", "50209": "\u83F1\u6E56\u30C0\u30E0", "50210": "\u897F\u6E56\u30C0\u30E0", "50212": "\u91D1\u6E56\u30C0\u30E0", "50213": "\u74CA\u6797\u30C0\u30E0", "50214": "\u862D\u6E56", "50301": "\u52DD\u5229\u30C0\u30E0", "50302": "\u79CB\u6842\u5C71\u30C0\u30E0", "50303": "\u73E0\u87BA\u30C0\u30E0", "50304": "\u5132\u6C34\u6C83\u4E0A\u30C0\u30E0", "50305": "\u5132\u6C34\u6C83\u30C0\u30E0", "50306": "\u6D25\u6C99\u30C0\u30E0", "50307": "\u6D25\u6C99\u4E00\u53F7\u30C0\u30E0", "50308": "\u5742\u91CC\u30C0\u30E0", "50309": "\u6771\u6E67\u30C0\u30E0", "50310": "\u540E\u6C83\u30C0\u30E0" }, REGIONS: { \u5168\u90E8: "\u3059\u3079\u3066", \u5317\u90E8: "\u5317\u90E8", \u4E2D\u90E8: "\u4E2D\u90E8", \u5357\u90E8: "\u5357\u90E8", \u6771\u90E8: "\u6771\u90E8", \u96E2\u5CF6: "\u96E2\u5CF6", \u6F8E\u6E56: "\u6F8E\u6E56", \u91D1\u9580: "\u91D1\u9580", \u99AC\u7956: "\u99AC\u7956" }, COUNTIES: { \u57FA\u9686\u5E02: "\u57FA\u9686\u5E02", \u81FA\u5317\u5E02: "\u53F0\u5317\u5E02", \u65B0\u5317\u5E02: "\u65B0\u5317\u5E02", \u6843\u5712\u5E02: "\u6843\u5712\u5E02", \u65B0\u7AF9\u5E02: "\u65B0\u7AF9\u5E02", \u65B0\u7AF9\u7E23: "\u65B0\u7AF9\u770C", \u82D7\u6817\u7E23: "\u82D7\u6817\u770C", \u81FA\u4E2D\u5E02: "\u53F0\u4E2D\u5E02", \u5F70\u5316\u7E23: "\u5F70\u5316\u770C", \u5357\u6295\u7E23: "\u5357\u6295\u770C", \u96F2\u6797\u7E23: "\u96F2\u6797\u770C", \u5609\u7FA9\u5E02: "\u5609\u7FA9\u5E02", \u5609\u7FA9\u7E23: "\u5609\u7FA9\u770C", \u81FA\u5357\u5E02: "\u53F0\u5357\u5E02", \u9AD8\u96C4\u5E02: "\u9AD8\u96C4\u5E02", \u5C4F\u6771\u7E23: "\u5C4F\u6771\u770C", \u5B9C\u862D\u7E23: "\u5B9C\u862D\u770C", \u82B1\u84EE\u7E23: "\u82B1\u84EE\u770C", \u81FA\u6771\u7E23: "\u53F0\u6771\u770C", \u6F8E\u6E56\u7E23: "\u6F8E\u6E56\u770C", \u91D1\u9580\u7E23: "\u91D1\u9580\u770C", \u9023\u6C5F\u7E23: "\u9023\u6C5F\u770C" }, LIGHTS: { N: ["\u9752\u4FE1\u53F7", "\u6C34\u60C5\u6B63\u5E38", "\u6C34\u60C5\u6B63\u5E38"], G: ["\u7DD1\u4FE1\u53F7", "\u6C34\u60C5\u6CE8\u610F", "\u6C34\u60C5\u6CE8\u610F\uFF1A\u6C34\u6E90\u306E\u878D\u901A\u30FB\u8ABF\u6574\u3092\u5F37\u5316"], Y: ["\u9EC4\u4FE1\u53F7", "\u6E1B\u5727\u7D66\u6C34", "\u6E1B\u5727\u7D66\u6C34\uFF1A\u4F7F\u7528\u306E\u5C11\u306A\u3044\u6642\u9593\u5E2F\u306B\u6C34\u5727\u3092\u4E0B\u3052\u308B"], O: ["\u30AA\u30EC\u30F3\u30B8\u4FE1\u53F7", "\u6E1B\u91CF\u7D66\u6C34", "\u6E1B\u91CF\u7D66\u6C34\uFF1A\u5927\u53E3\u5229\u7528\u8005\u30FB\u30D7\u30FC\u30EB\u30FB\u6D17\u8ECA\u306A\u3069\u3078\u306E\u7D66\u6C34\u3092\u524A\u6E1B"], R: ["\u8D64\u4FE1\u53F7", "\u533A\u57DF\u5225\u7D66\u6C34", "\u533A\u57DF\u5225\u30FB\u5B9A\u70B9\u7D66\u6C34\uFF1A\u5730\u533A\u3054\u3068\u306E\u8F2A\u756A\u65AD\u6C34\u3001\u307E\u305F\u306F\u7D66\u6C34\u6240\u3067\u306E\u7D66\u6C34"] }, DAM_TYPES: { \u571F\u77F3\u58E9: "\u30D5\u30A3\u30EB\u30C0\u30E0\uFF08\u571F\u30FB\u5CA9\uFF09", \u6EFE\u58D3\u5F0F\u571F\u77F3\u58E9: "\u8EE2\u5727\u5F0F\u30D5\u30A3\u30EB\u30C0\u30E0", \u6EFE\u58D3\u571F\u77F3\u58E9: "\u8EE2\u5727\u5F0F\u30D5\u30A3\u30EB\u30C0\u30E0", \u571F\u58E9: "\u30A2\u30FC\u30B9\u30C0\u30E0", \u6EFE\u58D3\u5F0F\u571F\u58E9: "\u8EE2\u5727\u5F0F\u30A2\u30FC\u30B9\u30C0\u30E0", \u4E2D\u592E\u5FC3\u5C64\u5206\u571F\u58E9: "\u4E2D\u592E\u30B3\u30A2\u578B\u30BE\u30FC\u30F3\u30A2\u30FC\u30B9\u30C0\u30E0", \u6DF7\u51DD\u571F\u5FC3\u7246\u571F\u58E9: "\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30B3\u30A2\u578B\u30A2\u30FC\u30B9\u30C0\u30E0", \u6DF7\u51DD\u571F\u91CD\u529B\u58E9: "\u91CD\u529B\u5F0F\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30C0\u30E0", \u6DF7\u51DD\u571F\u62F1\u58E9: "\u30A2\u30FC\u30C1\u5F0F\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30C0\u30E0", \u6DF7\u51DD\u571F\u53CC\u66F2\u7DDA\u62F1\u58E9: "\u30C9\u30FC\u30E0\u578B\u30A2\u30FC\u30C1\u5F0F\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30C0\u30E0", \u62F1\u5F62\u91CD\u529B\u5F0F\u6DF7\u51DD\u571F\u58E9: "\u91CD\u529B\u5F0F\u30A2\u30FC\u30C1\u30C0\u30E0", \u6DF7\u51DD\u571F\u5830: "\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u5830", \u6DF7\u51DD\u571F\u58E9\u53CA\u5806\u77F3\u58E9: "\u30B3\u30F3\u30AF\u30EA\u30FC\u30C8\u30C0\u30E0\u30FB\u30ED\u30C3\u30AF\u30D5\u30A3\u30EB\u30C0\u30E0" }, PURPOSES: { \u516C\u5171\u7D66\u6C34: "\u4E0A\u6C34\u9053\u7528\u6C34", \u704C\u6E89: "\u304B\u3093\u304C\u3044\u7528\u6C34", \u89C0\u5149: "\u89B3\u5149", \u767C\u96FB: "\u767A\u96FB", \u9632\u6D2A: "\u6D2A\u6C34\u8ABF\u7BC0", \u5DE5\u696D\u7528\u6C34: "\u5DE5\u696D\u7528\u6C34" } }, ko: { RESERVOIRS: { "10201": "\uC2A4\uBA3C \uC800\uC218\uC9C0", "10203": "\uC2DC\uC2A4 \uC800\uC218\uC9C0", "10204": "\uC2E0\uC0B0 \uC800\uC218\uC9C0", "10205": "\uD398\uC774\uCD94\uC774 \uC800\uC218\uC9C0", "10206": "\uB8FD\uD654 \uB310", "10211": "\uCE6D\uD0C4 \uBCF4", "10212": "\uC988\uD0C4 \uB310", "10401": "\uBC14\uC624\uC0B0 \uC800\uC218\uC9C0", "10405": "\uC81C2\uBC14\uC624\uC0B0 \uC800\uC218\uC9C0", "10501": "\uC735\uD5C8\uC0B0 \uC800\uC218\uC9C0", "10503": "\uB2E4\uD478 \uC800\uC218\uC9C0", "10601": "\uBC0D\uB354 \uC800\uC218\uC9C0", "10802": "\uB904\uB465 \uBCF4", "20101": "\uB9AC\uC704\uD0C4 \uC800\uC218\uC9C0", "20201": "\uB354\uC9C0 \uC800\uC218\uC9C0", "20202": "\uC2A4\uAC15 \uB310", "20405": "\uC2A4\uB9B0 \uBCF4", "20501": "\uC6B0\uC11C \uC800\uC218\uC9C0", "20502": "\uB974\uC6E8\uD0C4 \uC800\uC218\uC9C0", "20503": "\uC9C0\uC9C0 \uBCF4", "20507": "\uC6B0\uC81C \uB310", "20508": "\uBC0D\uD6C4 \uD558\uBD80 \uC800\uC218\uC9C0", "20509": "\uD6C4\uC0B0 \uC800\uC218\uC9C0", "30301": "\uB7F0\uC774\uD0C4 \uC800\uC218\uC9C0", "30302": "\uB780\uD0C4 \uC800\uC218\uC9C0", "30306": "\uB124\uC774\uD478\uCBD4 \uC800\uC218\uC9C0", "30401": "\uBC14\uC774\uD5C8 \uC800\uC218\uC9C0", "30403": "\uB354\uC704\uC548\uD53C \uC800\uC218\uC9C0", "30501": "\uC6B0\uC0B0\uD130\uC6B0 \uC800\uC218\uC9C0", "30502": "\uCA61\uC6D0 \uC800\uC218\uC9C0", "30503": "\uB09C\uD654 \uC800\uC218\uC9C0", "30504": "\uC9D5\uBA90 \uC800\uC218\uC9C0", "30601": "\uD6C4\uD130\uC6B0\uD53C \uC800\uC218\uC9C0", "30602": "\uC60C\uC218\uC774\uD53C \uC800\uC218\uC9C0", "30802": "\uC544\uAD81\uB3AC \uC800\uC218\uC9C0", "30803": "\uD391\uC0B0 \uC800\uC218\uC9C0", "31002": "\uC790\uC174 \uBCF4", "31201": "\uBB34\uB2E8 \uC800\uC218\uC9C0", "31301": "\uCCAD\uAD81 \uC800\uC218\uC9C0", "50102": "\uC2F1\uB7F0 \uC800\uC218\uC9C0", "50103": "\uB465\uC6E8\uC774 \uC800\uC218\uC9C0", "50104": "\uCE20\uCE78 \uC9C0\uD558 \uB310", "50105": "\uC2DC\uC548 \uC800\uC218\uC9C0", "50106": "\uCE58\uBA54\uC774 \uC800\uC218\uC9C0", "50108": "\uC0E4\uC624\uCE20 \uC800\uC218\uC9C0", "50109": "\uC6B0\uAC70\uC6B0 \uC800\uC218\uC9C0", "50201": "\uD0C0\uC774\uD6C4 \uC800\uC218\uC9C0", "50202": "\uD188\uD478 \uC800\uC218\uC9C0", "50203": "\uC591\uBC0D\uD6C4 \uC800\uC218\uC9C0", "50204": "\uC0B0\uC2DC \uC800\uC218\uC9C0", "50205": "\uB8FD\uD6C4 \uC800\uC218\uC9C0", "50206": "\uCE6D\uD188 \uC800\uC218\uC9C0", "50207": "\uC9C4\uC0AC \uC800\uC218\uC9C0", "50208": "\uB844\uD6C4 \uC800\uC218\uC9C0", "50209": "\uB9C1\uD6C4 \uC800\uC218\uC9C0", "50210": "\uC2DC\uD6C4 \uC800\uC218\uC9C0", "50212": "\uC9C4\uD6C4 \uC800\uC218\uC9C0", "50213": "\uCDA9\uB9B0 \uC800\uC218\uC9C0", "50214": "\uB780\uD6C4", "50301": "\uC131\uB9AC \uC800\uC218\uC9C0", "50302": "\uCD94\uAD6C\uC774\uC0B0 \uC800\uC218\uC9C0", "50303": "\uC8FC\uB904 \uC800\uC218\uC9C0", "50304": "\uCD94\uC218\uC774\uC6CC \uC0C1\uBD80 \uC800\uC218\uC9C0", "50305": "\uCD94\uC218\uC774\uC6CC \uC800\uC218\uC9C0", "50306": "\uC9C4\uC0AC(\u6D25\u6C99) \uC800\uC218\uC9C0", "50307": "\uC9C4\uC0AC 1\uD638 \uC800\uC218\uC9C0", "50308": "\uBC18\uB9AC \uC800\uC218\uC9C0", "50309": "\uB465\uC735 \uC800\uC218\uC9C0", "50310": "\uD5C8\uC6B0\uC6CC \uC800\uC218\uC9C0" }, REGIONS: { \u5168\u90E8: "\uC804\uCCB4", \u5317\u90E8: "\uBD81\uBD80", \u4E2D\u90E8: "\uC911\uBD80", \u5357\u90E8: "\uB0A8\uBD80", \u6771\u90E8: "\uB3D9\uBD80", \u96E2\u5CF6: "\uC12C \uC9C0\uC5ED", \u6F8E\u6E56: "\uD391\uD6C4", \u91D1\u9580: "\uC9C4\uBA3C", \u99AC\u7956: "\uB9C8\uCB48" }, COUNTIES: { \u57FA\u9686\u5E02: "\uC9C0\uB8FD\uC2DC", \u81FA\u5317\u5E02: "\uD0C0\uC774\uBCA0\uC774\uC2DC", \u65B0\u5317\u5E02: "\uC2E0\uBCA0\uC774\uC2DC", \u6843\u5712\u5E02: "\uD0C0\uC624\uC704\uC548\uC2DC", \u65B0\u7AF9\u5E02: "\uC2E0\uC8FC\uC2DC", \u65B0\u7AF9\u7E23: "\uC2E0\uC8FC\uD604", \u82D7\u6817\u7E23: "\uBA00\uC624\uB9AC\uD604", \u81FA\u4E2D\u5E02: "\uD0C0\uC774\uC911\uC2DC", \u5F70\u5316\u7E23: "\uC7A5\uD654\uD604", \u5357\u6295\u7E23: "\uB09C\uD130\uC6B0\uD604", \u96F2\u6797\u7E23: "\uC708\uB9B0\uD604", \u5609\u7FA9\u5E02: "\uC790\uC774\uC2DC", \u5609\u7FA9\u7E23: "\uC790\uC774\uD604", \u81FA\u5357\u5E02: "\uD0C0\uC774\uB09C\uC2DC", \u9AD8\u96C4\u5E02: "\uAC00\uC624\uC29D\uC2DC", \u5C4F\u6771\u7E23: "\uD551\uB465\uD604", \u5B9C\u862D\u7E23: "\uC774\uB780\uD604", \u82B1\u84EE\u7E23: "\uD654\uB844\uD604", \u81FA\u6771\u7E23: "\uD0C0\uC774\uB465\uD604", \u6F8E\u6E56\u7E23: "\uD391\uD6C4\uD604", \u91D1\u9580\u7E23: "\uC9C4\uBA3C\uD604", \u9023\u6C5F\u7E23: "\uB844\uC7A5\uD604(\uB9C8\uCB48)" }, LIGHTS: { N: ["\uD30C\uB780\uBD88", "\uC815\uC0C1", "\uBB3C \uC218\uAE09 \uC815\uC0C1"], G: ["\uCD08\uB85D\uBD88", "\uC8FC\uC758", "\uBB3C \uC218\uAE09 \uC8FC\uC758: \uC218\uC6D0 \uC870\uC815 \uAC15\uD654"], Y: ["\uB178\uB780\uBD88", "\uAC10\uC555 \uAE09\uC218", "\uAC10\uC555 \uAE09\uC218: \uC0AC\uC6A9\uB7C9\uC774 \uC801\uC740 \uC2DC\uAC04\uB300\uC5D0 \uC218\uC555\uC744 \uB0AE\uCDA4"], O: ["\uC8FC\uD669\uBD88", "\uAC10\uB7C9 \uAE09\uC218", "\uAC10\uB7C9 \uAE09\uC218: \uB300\uB7C9 \uC0AC\uC6A9\uC790\xB7\uC218\uC601\uC7A5\xB7\uC138\uCC28\uC7A5 \uB4F1\uC758 \uAE09\uC218\uB97C \uC904\uC784"], R: ["\uBE68\uAC04\uBD88", "\uAD6C\uC5ED\uBCC4 \uAE09\uC218", "\uAD6C\uC5ED\uBCC4\xB7\uC9C0\uC815 \uC7A5\uC18C \uAE09\uC218: \uC9C0\uC5ED\uBCC4\uB85C \uB3CC\uC544\uAC00\uBA70 \uB2E8\uC218\uD558\uAC70\uB098 \uAE09\uC218\uC18C\uC5D0\uC11C \uAE09\uC218"] }, DAM_TYPES: { \u571F\u77F3\u58E9: "\uD544\uB310(\uD759\xB7\uC554\uC11D)", \u6EFE\u58D3\u5F0F\u571F\u77F3\u58E9: "\uB2E4\uC9D0\uC2DD \uD544\uB310", \u6EFE\u58D3\u571F\u77F3\u58E9: "\uB2E4\uC9D0\uC2DD \uD544\uB310", \u571F\u58E9: "\uD759\uB310", \u6EFE\u58D3\u5F0F\u571F\u58E9: "\uB2E4\uC9D0\uC2DD \uD759\uB310", \u4E2D\u592E\u5FC3\u5C64\u5206\u571F\u58E9: "\uC911\uC2EC \uCF54\uC5B4\uD615 \uC874 \uD759\uB310", \u6DF7\u51DD\u571F\u5FC3\u7246\u571F\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uC2EC\uBCBD \uD759\uB310", \u6DF7\u51DD\u571F\u91CD\u529B\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uC911\uB825\uC2DD \uB310", \u6DF7\u51DD\u571F\u62F1\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uC544\uCE58\uB310", \u6DF7\u51DD\u571F\u53CC\u66F2\u7DDA\u62F1\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uB3D4\uD615 \uC544\uCE58\uB310", \u62F1\u5F62\u91CD\u529B\u5F0F\u6DF7\u51DD\u571F\u58E9: "\uC911\uB825\uC2DD \uC544\uCE58\uB310", \u6DF7\u51DD\u571F\u5830: "\uCF58\uD06C\uB9AC\uD2B8 \uBCF4", \u6DF7\u51DD\u571F\u58E9\u53CA\u5806\u77F3\u58E9: "\uCF58\uD06C\uB9AC\uD2B8 \uB310\xB7\uC11D\uAD34\uB310" }, PURPOSES: { \u516C\u5171\u7D66\u6C34: "\uC0DD\uD65C\uC6A9\uC218", \u704C\u6E89: "\uB18D\uC5C5\uC6A9\uC218", \u89C0\u5149: "\uAD00\uAD11", \u767C\u96FB: "\uBC1C\uC804", \u9632\u6D2A: "\uD64D\uC218 \uC870\uC808", \u5DE5\u696D\u7528\u6C34: "\uACF5\uC5C5\uC6A9\uC218" } } };
-
-// src/reservoir_page.js
-var { ISLAND_COUNTY, TANK, LIGHTS: LIGHTS2, INFO_FIELDS, CHART_MIN_DAYS, FOOT, MON: MON3 } = consts_res_default;
-var isNum = (x) => typeof x === "number";
-var fmt2 = (n4, d = 0) => n4 === null || n4 === void 0 ? "\u2013" : fmt(n4, `,.${d}f`);
-var vol = (n4) => fmt2(n4, n4 !== null && n4 !== void 0 && n4 < 100 ? 1 : 0);
-function volM(n4) {
-  if (n4 === null || n4 === void 0) return "\u2013";
-  const v = n4 / 100;
-  return fmt2(v, v < 10 ? 2 : 1);
-}
-var enTime = (iso) => iso ? `${MON3[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}, ${iso.slice(11, 16)}` : "";
-var enDate = (d) => d ? `${MON3[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}` : "";
-var twTime = (iso) => iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))} ${iso.slice(11, 16)}` : "";
-var ok = (r) => isNum(r.percent) && r.percent >= 0 && !r.suspect;
-var L2 = (lang, zh, en3, ja3, ko3) => lang === "en" ? en3 : lang === "ja" ? ja3 : lang === "ko" ? ko3 : zh;
-var pstr = (v) => String(v);
-var truthy = (v) => v !== null && v !== void 0 && v !== "" && v !== 0 && v !== false;
-function countyOf(r, info) {
-  if (ISLAND_COUNTY[r.region] !== void 0) return ISLAND_COUNTY[r.region];
-  const loc = (info || {})["\u9109\u93AE\u5E02\u5340\u540D\u7A31"] || "";
-  const c = [...loc].slice(0, 3).join("").replace(/巿/g, "\u5E02").replace(/台/g, "\u81FA");
-  return c.endsWith("\u5E02") || c.endsWith("\u7E23") ? c : null;
-}
-var T3 = (lang) => consts_res_default[lang];
-var trName = (lang, x) => lang === "zh" ? x.name : T3(lang).RESERVOIRS[String(x.id)] !== void 0 ? T3(lang).RESERVOIRS[String(x.id)] : x.name;
-var purposes = (lang, zh) => String(zh || "").replace(/,/g, "\u3001").split("\u3001").filter((p) => p.trim()).map((p) => T3(lang).PURPOSES[p.trim()] !== void 0 ? T3(lang).PURPOSES[p.trim()] : p.trim()).join(lang === "ja" ? "\u3001" : ", ");
-function load2(latestText, historyText, infoText) {
-  const latest = JSON.parse(latestText);
-  for (const r of latest.reservoirs) {
-    if (isNum(r.percent) && !r.suspect) r.percent = Math.min(r.percent, 100);
-    if (isNum(r.last_year_percent)) r.last_year_percent = Math.min(r.last_year_percent, 100);
-  }
-  const info = {};
-  if (infoText) for (const x of JSON.parse(infoText.replace(/^﻿/, ""))) info[String(x["\u6C34\u5EAB\u4EE3\u78BC"])] = x;
-  return { latest, info, history: historyText };
-}
-function historyChart(rows3, lang) {
-  const en3 = lang === "en";
-  const allRows = rows3.filter((r) => r.percent);
-  rows3 = allRows.slice(-30);
-  if (rows3.length < CHART_MIN_DAYS) return "";
-  const byDate = new Map(allRows.map((r) => [r.date, Number(r.percent)]));
-  const days = rows3.map((r) => D.iso(r.date));
-  const now = rows3.map((r) => Number(r.percent));
-  const last = days.map((d) => {
-    const ly = d.replaceYear(d.year - 1) || d.add(-365);
-    return byDate.has(ly.isoformat()) ? byDate.get(ly.isoformat()) : null;
-  });
-  const hasLast = last.filter((v) => v !== null).length >= CHART_MIN_DAYS;
-  const vals = now.concat(hasLast ? last.filter((v) => v !== null) : []);
-  let lo = Math.min(...vals), hi = Math.max(...vals);
-  lo = Math.max(0, Math.floor(Math.trunc(lo) / 10) * 10);
-  hi = Math.min(110, -Math.floor(-Math.trunc(hi + 0.999) / 10) * 10);
-  if (hi - lo < 20) {
-    lo = Math.max(0, hi - 20);
-    hi = lo + 20;
-  }
-  const W5 = 420, H5 = 220, L_ = 46, Rr = 12, Tt = 12, B3 = 26;
-  const t0 = days[0], span = Math.max(1, Math.round((days[days.length - 1].key() - t0.key()) / 864e5));
-  const X = (d) => L_ + (W5 - L_ - Rr) * Math.round((d.key() - t0.key()) / 864e5) / span;
-  const Y = (v) => Tt + (H5 - Tt - B3) * (hi - v) / (hi - lo);
-  const path = (series) => {
-    const out = [];
-    let pen = "M";
-    days.forEach((d, i) => {
-      const v = series[i];
-      if (v === null) {
-        pen = "M";
-        return;
-      }
-      out.push(`${pen}${fmt(X(d), ".1f")},${fmt(Y(v), ".1f")}`);
-      pen = "L";
-    });
-    return out.join(" ");
-  };
-  const step2 = hi - lo <= 40 ? 10 : 20;
-  let grid = "";
-  for (let g = lo; g < hi + 1; g += step2) grid += `<line x1="${L_}" x2="${W5 - Rr}" y1="${fmt(Y(g), ".1f")}" y2="${fmt(Y(g), ".1f")}" class="g"/><text x="${L_ - 5}" y="${fmt(Y(g) + 4, ".1f")}" text-anchor="end">${g}%</text>`;
-  const ticks = [.../* @__PURE__ */ new Set([0, Math.floor(days.length / 2), days.length - 1])].sort((a, b) => a - b);
-  const xlab = ticks.map((i) => `<text x="${fmt(X(days[i]), ".1f")}" y="${H5 - 8}" text-anchor="${i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}">${en3 ? enDate(days[i].isoformat()) : `${days[i].month}/${days[i].day}`}</text>`).join("");
-  const lyLine = hasLast ? `<path d="${path(last)}" class="ly"/>` : "";
-  const dot = `<circle cx="${fmt(X(days[days.length - 1]), ".1f")}" cy="${fmt(Y(now[now.length - 1]), ".1f")}" r="4" class="dot"/>`;
-  const legend = hasLast ? `<p class="legend"><span class="k now"></span>${L2(lang, "\u4ECA\u5E74", "This year", "\u4ECA\u5E74", "\uC62C\uD574")}<span class="k ly"></span>${L2(lang, "\u53BB\u5E74\u540C\u671F", "Same day last year", "\u524D\u5E74\u540C\u65E5", "\uC791\uB144 \uAC19\uC740 \uB0A0")}</p>` : "";
-  const n4 = days.length;
-  const title = L2(lang, `\u904E\u53BB ${n4} \u5929\u84C4\u6C34\u7387`, `Storage over the last ${n4} days`, `\u904E\u53BB${n4}\u65E5\u9593\u306E\u8CAF\u6C34\u7387`, `\uCD5C\uADFC ${n4}\uC77C \uC800\uC218\uC728`);
-  return `<section class="box"><h2>${title}</h2>${legend}<svg class="chart" viewBox="0 0 ${W5} ${H5}" role="img" aria-label="${title}">${grid}${lyLine}<path d="${path(now)}" class="line"/>${dot}${xlab}</svg></section>`;
-}
-var md = (d, en3) => en3 ? enDate(d) : `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-function historyTable(rows3, lang) {
-  const en3 = lang === "en";
-  rows3 = rows3.filter((r) => r.percent).slice(-30);
-  if (rows3.length < 2) return "";
-  const v = en3 ? volM : vol;
-  const flow = en3 ? (x) => fmt2(x / 100, 2) : (x) => fmt2(x, 1);
-  const body = [...rows3].reverse().map((r) => `<tr><td>${md(r.date, en3)}</td><td class="n">${fmt(Number(r.percent), ".1f")}%</td><td class="n">${r.storage ? v(Number(r.storage)) : "\u2013"}</td><td class="n">${r.inflow_daily ? flow(Number(r.inflow_daily)) : "\u2013"}</td></tr>`).join("");
-  let table3, summary, h2;
-  const n4 = rows3.length;
-  if (en3) {
-    table3 = `<table><tr><th>Date</th><th class="n">Storage %</th><th class="n">Storage</th><th class="n">Inflow</th></tr>${body}</table><p class="lead">Storage and inflow in million m\xB3</p>`;
-    summary = "Daily figures";
-    h2 = `Storage over the last ${n4} days`;
-  } else if (lang === "ja") {
-    table3 = `<table><tr><th>\u65E5\u4ED8</th><th class="n">\u8CAF\u6C34\u7387</th><th class="n">\u8CAF\u6C34\u91CF</th><th class="n">\u6D41\u5165\u91CF</th></tr>${body}</table><p class="lead">\u8CAF\u6C34\u91CF\u30FB\u6D41\u5165\u91CF\u306E\u5358\u4F4D\uFF1A\u4E07m\xB3\uFF08\u7D041\u4E07\u30C8\u30F3\uFF09</p>`;
-    summary = "\u65E5\u5225\u306E\u6570\u5024\u3092\u898B\u308B";
-    h2 = `\u76F4\u8FD1${n4}\u65E5\u9593\u306E\u8CAF\u6C34\u7387`;
-  } else if (lang === "ko") {
-    table3 = `<table><tr><th>\uB0A0\uC9DC</th><th class="n">\uC800\uC218\uC728</th><th class="n">\uC800\uC218\uB7C9</th><th class="n">\uC720\uC785\uB7C9</th></tr>${body}</table><p class="lead">\uC800\uC218\uB7C9\xB7\uC720\uC785\uB7C9 \uB2E8\uC704: \uB9CC m\xB3(\uC57D 1\uB9CC \uD1A4)</p>`;
-    summary = "\uC77C\uBCC4 \uC218\uCE58 \uBCF4\uAE30";
-    h2 = `\uCD5C\uADFC ${n4}\uC77C \uC800\uC218\uC728`;
-  } else {
-    table3 = `<table><tr><th>\u65E5\u671F</th><th class="n">\u84C4\u6C34\u7387</th><th class="n">\u84C4\u6C34\u91CF</th><th class="n">\u9032\u6C34\u91CF</th></tr>${body}</table><p class="lead">\u84C4\u6C34\u91CF\u3001\u9032\u6C34\u91CF\u55AE\u4F4D\uFF1A\u842C\u7ACB\u65B9\u516C\u5C3A\uFF08\u7D04\u842C\u5678\uFF09</p>`;
-    summary = "\u770B\u6BCF\u65E5\u6578\u5B57";
-    h2 = `\u6700\u8FD1 ${n4} \u5929\u84C4\u6C34\u7387`;
-  }
-  if (n4 >= CHART_MIN_DAYS) return `<section class="box"><details><summary>${summary}</summary>${table3}</details></section>`;
-  return `<section class="box"><h2>${h2}</h2>${table3}</section>`;
-}
-var STATS = [
-  ["water_level", "\u6C34\u4F4D", "Water level", "\u6C34\u4F4D", "\uC218\uC704", "\u516C\u5C3A", "m", "m", "m", 2, false],
-  ["full_level", "\u6EFF\u6C34\u4F4D", "Full level", "\u6E80\u6C34\u4F4D", "\uB9CC\uC218\uC704", "\u516C\u5C3A", "m", "m", "m", 1, false],
-  ["inflow_daily", "\u6628\u65E5\u9032\u6C34\u91CF", "Inflow yesterday", "\u524D\u65E5\u306E\u6D41\u5165\u91CF", "\uC5B4\uC81C \uC720\uC785\uB7C9", "\u842C\u5678", "million m\xB3", "\u4E07m\xB3", "\uB9CC m\xB3", 1, true],
-  ["outflow_daily", "\u6628\u65E5\u53D6\u7528\u91CF", "Drawn yesterday", "\u524D\u65E5\u306E\u53D6\u6C34\u91CF", "\uC5B4\uC81C \uCDE8\uC218\uB7C9", "\u842C\u5678", "million m\xB3", "\u4E07m\xB3", "\uB9CC m\xB3", 1, true],
-  ["rainfall_daily", "\u6628\u65E5\u96C6\u6C34\u5340\u96E8\u91CF", "Catchment rain yesterday", "\u524D\u65E5\u306E\u6D41\u57DF\u96E8\u91CF", "\uC5B4\uC81C \uC720\uC5ED \uAC15\uC6B0\uB7C9", "\u6BEB\u7C73", "mm", "mm", "mm", 1, false],
-  ["inflow_cms", "\u76EE\u524D\u9032\u6C34", "Inflow now", "\u73FE\u5728\u306E\u6D41\u5165\u91CF", "\uD604\uC7AC \uC720\uC785\uB7C9", "\u7ACB\u65B9\u516C\u5C3A/\u79D2", "m\xB3/s", "m\xB3/s", "m\xB3/s", 1, false]
-];
-function page2(r, info, hist, alert, peers, updated, lang) {
-  const en3 = lang === "en", ja3 = lang === "ja", ko3 = lang === "ko";
-  const rid = r.id;
-  const name = trName(lang, r);
-  const region = lang === "zh" ? r.region : T3(lang).REGIONS[r.region] !== void 0 ? T3(lang).REGIONS[r.region] : r.region;
-  const when = en3 ? enTime(r.observed_at) || enDate(r.daily_date) : twTime(r.observed_at) || (r.daily_date || "").slice(5).replace(/-/g, "/");
-  let title, desc, big, tank;
-  if (ok(r)) {
-    const p = r.percent, ps = fmt(p, ".1f");
-    if (en3) {
-      title = `${name} Storage ${ps}% (${when}) | Taiwan Reservoir Levels`;
-      desc = `${name}, Taiwan, is at ${ps}% of capacity: ${volM(r.storage)} of ${volM(r.capacity)} million m\xB3 effective storage (observed ${when}). Updated hourly from Water Resources Agency open data.`;
-    } else if (ja3) {
-      title = `${name}\u306E\u8CAF\u6C34\u7387 ${ps}%\uFF08${when} \u66F4\u65B0\uFF09\uFF5C\u53F0\u6E7E\u30C0\u30E0\u8CAF\u6C34\u7387`;
-      desc = `\u53F0\u6E7E\u30FB${name}\u306E\u73FE\u5728\u306E\u8CAF\u6C34\u7387\u306F ${ps}%\u3001\u6709\u52B9\u8CAF\u6C34\u91CF ${vol(r.storage)} \u4E07m\xB3\u3001\u6709\u52B9\u8CAF\u6C34\u5BB9\u91CF ${vol(r.capacity)} \u4E07m\xB3\uFF08${when} \u89B3\u6E2C\uFF09\u3002\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u304B\u3089\u6BCE\u6642\u66F4\u65B0\u3002`;
-    } else if (ko3) {
-      title = `${name} \uC800\uC218\uC728 ${ps}% (${when} \uC5C5\uB370\uC774\uD2B8) | \uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728`;
-      desc = `\uB300\uB9CC ${name}\uC758 \uD604\uC7AC \uC800\uC218\uC728\uC740 ${ps}%, \uC720\uD6A8\uC800\uC218\uB7C9 ${vol(r.storage)}\uB9CC m\xB3, \uC720\uD6A8\uC800\uC218\uC6A9\uB7C9 ${vol(r.capacity)}\uB9CC m\xB3(${when} \uAD00\uCE21). \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130\uB85C \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8.`;
-    } else {
-      title = `${name}\u84C4\u6C34\u7387 ${ps}%\uFF08${when} \u66F4\u65B0\uFF09\uFF5C\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5`;
-      desc = `${name}\u76EE\u524D\u84C4\u6C34\u7387 ${ps}%\uFF0C\u6709\u6548\u84C4\u6C34\u91CF ${vol(r.storage)} \u842C\u7ACB\u65B9\u516C\u5C3A\uFF0C\u6709\u6548\u5BB9\u91CF ${vol(r.capacity)} \u842C\u7ACB\u65B9\u516C\u5C3A\uFF08${when} \u89C0\u6E2C\uFF09\u3002\u6BCF\u5C0F\u6642\u66F4\u65B0\uFF0C\u8CC7\u6599\u4F86\u81EA\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u3002`;
-    }
-    const today = (r.observed_at || "").slice(0, 10);
-    const prev = hist.filter((x) => x.percent && x.date < today);
-    let change = "";
-    if (prev.length) {
-      const d = pyround(p - Number(prev[prev.length - 1].percent), 1);
-      const [cls, arrow] = d > 0 ? ["up", "\u25B2"] : d < 0 ? ["down", "\u25BC"] : ["flat", "\u25B6"];
-      change = `<span class="delta">${L2(lang, "\u6BD4\u6628\u5929", "vs yesterday", "\u524D\u65E5\u6BD4", "\uC804\uC77C \uB300\uBE44")} <b class="${cls}">${arrow} ${fmt(Math.abs(d), ".1f")}%</b></span>`;
-    }
-    const lvl = Math.max(0, Math.min(100, p));
-    const wc = (TANK.find(([m]) => p >= m) || TANK[TANK.length - 1])[1];
-    tank = `<div class="tank${p >= 58 ? " deep" : ""}" style="--p:${fmt(lvl, ".1f")}%;--wc:${wc}"><div class="pct">${ps}<small>%</small></div>${change}</div>`;
-    big = en3 ? `<div class="lead">Effective storage ${volM(r.storage)} / ${volM(r.capacity)} million m\xB3</div>` : ja3 ? `<div class="lead">\u6709\u52B9\u8CAF\u6C34\u91CF ${vol(r.storage)} / ${vol(r.capacity)} \u4E07m\xB3</div>` : ko3 ? `<div class="lead">\uC720\uD6A8\uC800\uC218\uB7C9 ${vol(r.storage)} / ${vol(r.capacity)}\uB9CC m\xB3</div>` : `<div class="lead">\u6709\u6548\u84C4\u6C34\u91CF ${vol(r.storage)} / ${vol(r.capacity)} \u842C\u7ACB\u65B9\u516C\u5C3A</div>`;
-  } else {
-    let msg;
-    if (en3) {
-      title = `${name} Live Conditions | Taiwan Reservoir Levels`;
-      desc = `Water level, inflow and facts for ${name}, Taiwan. Updated hourly from Water Resources Agency open data.`;
-      msg = r.suspect ? "The official figure looks wrong, so storage % is hidden for now" : "The Water Resources Agency doesn't publish a storage % for this reservoir";
-    } else if (ja3) {
-      title = `${name}\u306E\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u6C34\u60C5\uFF5C\u53F0\u6E7E\u30C0\u30E0\u8CAF\u6C34\u7387`;
-      desc = `\u53F0\u6E7E\u30FB${name}\u306E\u6C34\u4F4D\u3001\u6D41\u5165\u91CF\u3001\u57FA\u672C\u30C7\u30FC\u30BF\u3002\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u304B\u3089\u6BCE\u6642\u66F4\u65B0\u3002`;
-      msg = r.suspect ? "\u516C\u5F0F\u5024\u306B\u8AA4\u308A\u306E\u53EF\u80FD\u6027\u304C\u3042\u308B\u305F\u3081\u3001\u8CAF\u6C34\u7387\u3092\u4E00\u6642\u7684\u306B\u8868\u793A\u3057\u3066\u3044\u307E\u305B\u3093" : "\u6C34\u5229\u7F72\u306F\u3053\u306E\u30C0\u30E0\u306E\u8CAF\u6C34\u7387\u3092\u516C\u8868\u3057\u3066\u3044\u307E\u305B\u3093";
-    } else if (ko3) {
-      title = `${name} \uC2E4\uC2DC\uAC04 \uC218\uBB38 \uD604\uD669 | \uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728`;
-      desc = `\uB300\uB9CC ${name}\uC758 \uC218\uC704, \uC720\uC785\uB7C9, \uAE30\uBCF8 \uC815\uBCF4. \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130\uB85C \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8.`;
-      msg = r.suspect ? "\uACF5\uC2DD \uC218\uCE58\uC5D0 \uC624\uB958 \uAC00\uB2A5\uC131\uC774 \uC788\uC5B4 \uC800\uC218\uC728\uC744 \uC7A0\uC2DC \uD45C\uC2DC\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4" : "\uC218\uB9AC\uC11C\uB294 \uC774 \uC800\uC218\uC9C0\uC758 \uC800\uC218\uC728\uC744 \uACF5\uAC1C\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4";
-    } else {
-      title = `${name}\u5373\u6642\u6C34\u60C5\uFF5C\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5`;
-      desc = `${name}\u7684\u6C34\u4F4D\u3001\u9032\u51FA\u6C34\u91CF\u8207\u57FA\u672C\u8CC7\u6599\uFF0C\u6BCF\u5C0F\u6642\u66F4\u65B0\uFF0C\u8CC7\u6599\u4F86\u81EA\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u3002`;
-      msg = r.suspect ? "\u5B98\u65B9\u6578\u5B57\u7591\u4F3C\u6709\u8AA4\uFF0C\u66AB\u4E0D\u986F\u793A\u84C4\u6C34\u7387" : "\u6C34\u5229\u7F72\u76EE\u524D\u6C92\u6709\u63D0\u4F9B\u9019\u5EA7\u6C34\u5EAB\u7684\u84C4\u6C34\u7387";
-    }
-    big = `<div class="pct none">${msg}</div>`;
-    tank = "";
-  }
-  const stats = [];
-  for (const [key, label, labelEn, labelJa, labelKo, unit2, unitEn, unitJa, unitKo, d, mm] of STATS) {
-    if (r[key] !== null && r[key] !== void 0) {
-      const v = en3 && mm ? fmt2(r[key] / 100, 2) : fmt2(r[key], d);
-      stats.push(`<div><dt>${L2(lang, label, labelEn, labelJa, labelKo)}</dt><dd>${v}<small>${L2(lang, unit2, unitEn, unitJa, unitKo)}</small></dd></div>`);
-    }
-  }
-  const county = countyOf(r, info);
-  let light = "";
-  const ak = alert && county && alert.counties ? alert.counties[county] : void 0;
-  if (ak !== void 0 && LIGHTS2[ak]) {
-    let [nm, lbl, c] = LIGHTS2[ak];
-    const pub = alert.published || "";
-    if (en3) {
-      [nm, lbl] = T3("en").LIGHTS[ak];
-      const cn = T3("en").COUNTIES[county] !== void 0 ? T3("en").COUNTIES[county] : county;
-      light = `<section class="box"><h2>${esc(cn)} water alert</h2><div class="light"><i class="lamp" style="background:${c}"></i><span><b>${lbl} (${nm} light)</b>  <span class="lead">Water Resources Agency, ${esc(enDate(pub))}</span></span></div></section>`;
-    } else if (ja3) {
-      [nm, lbl] = T3("ja").LIGHTS[ak];
-      const cn = T3("ja").COUNTIES[county] !== void 0 ? T3("ja").COUNTIES[county] : county;
-      light = `<section class="box"><h2>${esc(cn)}\u306E\u6C34\u60C5\u4FE1\u53F7</h2><div class="light"><i class="lamp" style="background:${c}"></i><span><b>${lbl}\uFF08${nm}\uFF09</b>\u3000<span class="lead">\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72 ${esc(pub)} \u767A\u8868</span></span></div></section>`;
-    } else if (ko3) {
-      [nm, lbl] = T3("ko").LIGHTS[ak];
-      const cn = T3("ko").COUNTIES[county] !== void 0 ? T3("ko").COUNTIES[county] : county;
-      light = `<section class="box"><h2>${esc(cn)} \uBB3C \uC218\uAE09 \uC2E0\uD638</h2><div class="light"><i class="lamp" style="background:${c}"></i><span><b>${lbl}(${nm})</b>  <span class="lead">\uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C ${esc(pub)} \uBC1C\uD45C</span></span></div></section>`;
-    } else light = `<section class="box"><h2>${esc(county)}\u6C34\u60C5\u71C8\u865F</h2><div class="light"><i class="lamp" style="background:${c}"></i><span><b>${lbl}\uFF08${nm}\uFF09</b>\u3000<span class="lead">\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72 ${esc(pub)} \u516C\u544A</span></span></div></section>`;
-  }
-  const sv = (k) => (info && truthy(info[k]) ? pstr(info[k]) : "").trim();
-  let facts = "";
-  if (en3 || ja3 || ko3) {
-    const t = T3(lang);
-    let rows3 = "";
-    if (county) rows3 += `<tr><th>${L2(lang, "", "Location", "\u6240\u5728\u5730", "\uC704\uCE58")}</th><td>${esc(t.COUNTIES[county] !== void 0 ? t.COUNTIES[county] : county)}</td></tr>`;
-    if (info && t.DAM_TYPES[sv("\u578B\u5F0F")] !== void 0) rows3 += `<tr><th>${L2(lang, "", "Dam type", "\u578B\u5F0F", "\uD615\uC2DD")}</th><td>${esc(t.DAM_TYPES[sv("\u578B\u5F0F")])}</td></tr>`;
-    if (info && !["", "\u2026"].includes(sv("\u58E9\u5830\u9AD8"))) rows3 += `<tr><th>${L2(lang, "", "Dam height", "\u5824\u9AD8", "\uB310 \uB192\uC774")}</th><td>${esc(sv("\u58E9\u5830\u9AD8"))} m</td></tr>`;
-    const purpose = truthy((info || {})["\u529F\u80FD"]) ? info["\u529F\u80FD"] : r.purpose;
-    if (truthy(purpose)) rows3 += `<tr><th>${L2(lang, "", "Purpose", "\u76EE\u7684", "\uC6A9\uB3C4")}</th><td>${esc(purposes(lang, purpose))}</td></tr>`;
-    if (rows3) facts = `<section class="box"><h2>${L2(lang, "", `About ${esc(name)}`, `${esc(name)}\u306E\u57FA\u672C\u30C7\u30FC\u30BF`, `${esc(name)} \uAE30\uBCF8 \uC815\uBCF4`)}</h2><table>${rows3}</table></section>`;
-  } else if (info && Object.keys(info).length) {
-    let rows3 = INFO_FIELDS.filter(([k]) => !["", "\u2026"].includes(sv(k))).map(([k, lbl]) => `<tr><th>${lbl}</th><td>${esc(sv(k))}</td></tr>`).join("");
-    if (truthy(r.purpose) && !("\u529F\u80FD" in info)) rows3 += `<tr><th>\u7528\u9014</th><td>${esc(r.purpose)}</td></tr>`;
-    facts = `<section class="box"><h2>${esc(name)}\u57FA\u672C\u8CC7\u6599</h2><table>${rows3}</table></section>`;
-  } else if (truthy(r.purpose)) {
-    facts = `<section class="box"><h2>${esc(name)}\u57FA\u672C\u8CC7\u6599</h2><table><tr><th>\u7528\u9014</th><td>${esc(r.purpose)}</td></tr></table></section>`;
-  }
-  let others = peers.filter((x) => x.id !== rid).map((x) => `<li><a href="../${x.id}/">${esc(trName(lang, x))}</a>` + (ok(x) ? `<span>${fmt(x.percent, ".1f")}%</span>` : "") + "</li>").join("");
-  if (others) {
-    const h = L2(lang, `${esc(region)}\u5176\u4ED6\u6C34\u5EAB`, `Other reservoirs in ${esc(region)}`, `${esc(region)}\u306E\u305D\u306E\u4ED6\u306E\u30C0\u30E0`, `${esc(region)}\uC758 \uB2E4\uB978 \uC800\uC218\uC9C0`);
-    others = `<section class="box"><h2>${h}</h2><ul class="links">${others}</ul></section>`;
-  }
-  let top, cta, foot;
-  if (en3) {
-    top = `<nav class="crumb"><a href="../">Taiwan reservoirs</a> \u203A ${esc(region)}</nav>
-  <h1>${esc(name)}</h1>
-  <p class="lead">${esc(region)} \xB7 observed ${esc(when)} \xB7 updated ${esc(updated)}</p>`;
-    cta = "See all reservoirs on the map";
-    foot = `<div>Source: Water Resources Agency (WRA), Ministry of Economic Affairs, open data (hourly reservoir conditions, daily operations, reservoir facts); updated hourly. Storage % = effective storage \xF7 effective capacity. 1 million m\xB3 = 1 billion litres.</div>
-    <div>${FOOT[lang]}</div>`;
-  } else if (ja3) {
-    top = `<nav class="crumb"><a href="../../">Taiwan Data \u53F0\u6E7E\u30C7\u30FC\u30BF</a> \u203A <a href="../">\u53F0\u6E7E\u306E\u30C0\u30E0\u8CAF\u6C34\u7387</a> \u203A ${esc(region)}</nav>
-  <h1>${esc(name)}\u306E\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u8CAF\u6C34\u7387</h1>
-  <p class="lead">${esc(region)}\u30FB${esc(when)} \u89B3\u6E2C\u30FB\u66F4\u65B0 ${esc(updated)}</p>`;
-    cta = "\u53F0\u6E7E\u5168\u4F53\u306E\u30C0\u30E0\u5730\u56F3\u3092\u898B\u308B";
-    foot = `<div>\u51FA\u5178\uFF1A\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\uFF08\u30C0\u30E0\u6C34\u60C5\u30C7\u30FC\u30BF\u3001\u30C0\u30E0\u65E5\u5831\u3001\u30C0\u30E0\u57FA\u672C\u30C7\u30FC\u30BF\uFF09\u3001\u6BCE\u6642\u66F4\u65B0\u3002\u8CAF\u6C34\u7387\uFF1D\u6709\u52B9\u8CAF\u6C34\u91CF \xF7 \u6709\u52B9\u8CAF\u6C34\u5BB9\u91CF\u30021\u4E07m\xB3\u306F\u7D041\u4E07\u30C8\u30F3\u306E\u6C34\u3067\u3059\u3002</div>
-    <div>${FOOT[lang]}</div>`;
-  } else if (ko3) {
-    top = `<nav class="crumb"><a href="../../">Taiwan Data \uB300\uB9CC \uB370\uC774\uD130</a> \u203A <a href="../">\uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728</a> \u203A ${esc(region)}</nav>
-  <h1>${esc(name)} \uC2E4\uC2DC\uAC04 \uC800\uC218\uC728</h1>
-  <p class="lead">${esc(region)} \xB7 ${esc(when)} \uAD00\uCE21 \xB7 \uC5C5\uB370\uC774\uD2B8 ${esc(updated)}</p>`;
-    cta = "\uB300\uB9CC \uC804\uCCB4 \uC800\uC218\uC9C0 \uC9C0\uB3C4 \uBCF4\uAE30";
-    foot = `<div>\uCD9C\uCC98: \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130(\uC800\uC218\uC9C0 \uC218\uBB38 \uB370\uC774\uD130, \uC800\uC218\uC9C0 \uC77C\uC77C \uC6B4\uC601 \uD604\uD669, \uC800\uC218\uC9C0 \uAE30\uBCF8 \uB370\uC774\uD130), \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8. \uC800\uC218\uC728 = \uC720\uD6A8\uC800\uC218\uB7C9 \xF7 \uC720\uD6A8\uC800\uC218\uC6A9\uB7C9. 1\uB9CC m\xB3\uB294 \uBB3C \uC57D 1\uB9CC \uD1A4\uC785\uB2C8\uB2E4.</div>
-    <div>${FOOT[lang]}</div>`;
-  } else {
-    top = `<nav class="crumb"><a href="../../">Taiwan Data \u53F0\u7063\u6578\u64DA</a> \u203A <a href="../">\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5</a> \u203A ${esc(region)}</nav>
-  <h1>${esc(name)}\u5373\u6642\u84C4\u6C34\u7387</h1>
-  <p class="lead">${esc(region)}\u30FB${esc(when)} \u89C0\u6E2C\u30FB\u8CC7\u6599\u66F4\u65B0 ${esc(updated)}</p>`;
-    cta = "\u770B\u5168\u53F0\u6C34\u5EAB\u5730\u5716";
-    foot = `<div>\u8CC7\u6599\u4F86\u6E90\uFF1A\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u958B\u653E\u8CC7\u6599\uFF08\u6C34\u5EAB\u6C34\u60C5\u8CC7\u6599\u3001\u6C34\u5EAB\u6BCF\u65E5\u71DF\u904B\u72C0\u6CC1\u3001\u6C34\u5EAB\u57FA\u672C\u8CC7\u6599\uFF09\uFF0C\u6BCF\u5C0F\u6642\u66F4\u65B0\u3002\u84C4\u6C34\u7387\uFF1D\u6709\u6548\u84C4\u6C34\u91CF \xF7 \u6709\u6548\u5BB9\u91CF\uFF0C1 \u842C\u7ACB\u65B9\u516C\u5C3A\u7D04\u7B49\u65BC 1 \u842C\u5678\u6C34\u3002</div>
-    <div>${FOOT[lang]}</div>`;
-  }
-  const body = `
-  ${top}
-  <section class="box hero${tank ? " has-tank" : ""}">
-    <div class="info">
-      <div class="big">${big}</div>
-      <dl class="stats">${stats.join("")}</dl>
-      <a class="cta" href="../">${cta}</a>
-    </div>
-    ${tank}
-  </section>
-  ${light}
-  ${historyChart(hist, lang)}
-  ${historyTable(hist, lang)}
-  ${facts}
-  ${others}
-  <footer>
-    ${foot}
-  </footer>
-`;
-  return { title, desc, body };
-}
-function context(latest, lang) {
-  const named = latest.reservoirs.filter((r) => r.name);
-  const byRegion = {};
-  for (const r of [...named].sort((a, b) => -(a.capacity || 0) + (b.capacity || 0))) (byRegion[r.region] = byRegion[r.region] || []).push(r);
-  const g = latest.generated_at;
-  return { byRegion, updated: lang === "en" ? enTime(g) : twTime(g) };
-}
-
 // src/births_page.js
 var C2 = { bb, ja, ko, en };
 var { MON: MON4, PREFIX: PREFIX2, COUNTIES, ISLANDS, REGIONS, REGIONS_EN, REGIONS_KO } = C2.bb;
 var SLUG = Object.fromEntries(COUNTIES);
-var SITE2 = "https://taiwandata.info";
-var tr2 = (zh, en3, ja3, ko3) => S.EN ? en3 : S.JA ? ja3 : S.KO ? ko3 : zh;
+var SITE = "https://taiwandata.info";
+var tr = (zh, en3, ja3, ko3) => S.EN ? en3 : S.JA ? ja3 : S.KO ? ko3 : zh;
 var f1 = (x) => fmt(x, ".1f");
 function cname(c) {
   if (S.JA) return c === "\u5168\u53F0" ? "\u53F0\u6E7E\u5168\u4F53" : C2.ja.COUNTIES[c] ?? c;
@@ -2746,7 +2280,7 @@ var births = (a) => a[0] + a[1];
 var deaths = (a) => a[2] + a[3];
 var has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 var ym = (y, m) => `${y}-${String(m).padStart(2, "0")}`;
-function load3(text) {
+function load2(text) {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((x) => x);
   const head = splitCSV(lines[0]);
   const ix = (k) => head.indexOf(k);
@@ -2797,16 +2331,16 @@ function bdChart(months, b, d, labels, tips) {
   const hi2 = j2 * st2, lo2 = hi2 - nint * st2;
   const k = Math.max(1, months.length - 1);
   const PR = W2 - 50;
-  const X = (i) => L + 6 + (PR - L - 12) * i / k;
-  const Y = (v) => T2 + (H - T2 - B) * (hi - v) / (hi - lo);
-  const Y2 = (v) => T2 + (H - T2 - B) * (hi2 - v) / (hi2 - lo2);
+  const X = (i) => L2 + 6 + (PR - L2 - 12) * i / k;
+  const Y = (v) => T3 + (H - T3 - B) * (hi - v) / (hi - lo);
+  const Y2 = (v) => T3 + (H - T3 - B) * (hi2 - v) / (hi2 - lo2);
   const wan2 = hi >= 1e4, wan22 = Math.max(Math.abs(lo2), Math.abs(hi2)) >= 1e4;
   let svg = "";
   for (let i = 0; i <= nint; i++) {
     const g = lo + i * step2, g2 = lo2 + i * st2, y = Y(g);
-    svg += `<line x1="${L}" x2="${PR}" y1="${f1(y)}" y2="${f1(y)}" class="${g2 === 0 ? "z" : "g"}"/><text x="${L - 5}" y="${f1(y + 4)}" text-anchor="end">${short(g, wan2)}</text><text x="${PR + 5}" y="${f1(y + 4)}" class="rax">${signed(g2, wan22)}</text>`;
+    svg += `<line x1="${L2}" x2="${PR}" y1="${f1(y)}" y2="${f1(y)}" class="${g2 === 0 ? "z" : "g"}"/><text x="${L2 - 5}" y="${f1(y + 4)}" text-anchor="end">${short(g, wan2)}</text><text x="${PR + 5}" y="${f1(y + 4)}" class="rax">${signed(g2, wan22)}</text>`;
   }
-  const slot = k ? X(1) - X(0) : PR - L;
+  const slot = k ? X(1) - X(0) : PR - L2;
   const bw = Math.max(2, slot * 0.66);
   svg += ni.map((v, i) => `<rect x="${f1(X(i) - bw / 2)}" y="${f1(Math.min(Y2(0), Y2(v)))}" width="${f1(bw)}" height="${f1(Math.abs(Y2(v) - Y2(0)))}" class="bar ni"/>`).join("");
   for (const [cls, ser] of [["b", b], ["d", d]]) {
@@ -2814,15 +2348,15 @@ function bdChart(months, b, d, labels, tips) {
     svg += `<circle cx="${f1(X(k))}" cy="${f1(Y(ser[ser.length - 1]))}" r="4" class="dot ${cls}"/>`;
   }
   svg += xlabels(X, labels);
-  svg += tips.map((t, i) => `<rect x="${f1(X(i) - slot / 2)}" y="${T2}" width="${f1(slot)}" height="${H - T2 - B}" class="hit" tabindex="0" data-tip="${esc(t)}"/>`).join("");
+  svg += tips.map((t, i) => `<rect x="${f1(X(i) - slot / 2)}" y="${T3}" width="${f1(slot)}" height="${H - T3 - B}" class="hit" tabindex="0" data-tip="${esc(t)}"/>`).join("");
   return svg;
 }
 function pageBody(name, d) {
   const months = Object.keys(d).sort();
   const last = months[months.length - 1];
   const y = parseInt(last.slice(0, 4), 10), m = parseInt(last.slice(5), 10);
-  const get2 = (mm) => d[mm] || [0, 0, 0, 0];
-  const a = get2(last), la = d[ym(y - 1, m)] || null;
+  const get = (mm) => d[mm] || [0, 0, 0, 0];
+  const a = get(last), la = d[ym(y - 1, m)] || null;
   const ytd = (yy) => {
     const rows3 = [];
     for (let i = 1; i <= m; i++) if (has(d, ym(yy, i))) rows3.push(d[ym(yy, i)]);
@@ -2830,52 +2364,52 @@ function pageBody(name, d) {
   };
   function duo(a2, la2, cmp, cmpNi) {
     const one = (key, cls, v2, before, sex) => {
-      const yoy = `<div class="yoy"${before ? "" : " hidden"}>${tr2("\u6BD4", "", "", "")}${cmp} <b class="j-yoy">${pct(v2, before)}</b></div>`;
-      return `<div class="j-${cls}"><div class="k"><i style="background:var(--${cls})"></i>${key}</div><div class="v"><span class="j-v">${n2(v2)}</span><small>${tr2("\u4EBA", "", "\u4EBA", "\uBA85")}</small></div><div class="sex"><span><i style="background:var(--male)"></i>${tr2("\u7537", "Male", "\u7537", "\uB0A8")} <span class="j-m">${n2(sex[0])}</span></span><span><i style="background:var(--female)"></i>${tr2("\u5973", "Female", "\u5973", "\uC5EC")} <span class="j-f">${n2(sex[1])}</span></span></div>${yoy}</div>`;
+      const yoy = `<div class="yoy"${before ? "" : " hidden"}>${tr("\u6BD4", "", "", "")}${cmp} <b class="j-yoy">${pct(v2, before)}</b></div>`;
+      return `<div class="j-${cls}"><div class="k"><i style="background:var(--${cls})"></i>${key}</div><div class="v"><span class="j-v">${n2(v2)}</span><small>${tr("\u4EBA", "", "\u4EBA", "\uBA85")}</small></div><div class="sex"><span><i style="background:var(--male)"></i>${tr("\u7537", "Male", "\u7537", "\uB0A8")} <span class="j-m">${n2(sex[0])}</span></span><span><i style="background:var(--female)"></i>${tr("\u5973", "Female", "\u5973", "\uC5EC")} <span class="j-f">${n2(sex[1])}</span></span></div>${yoy}</div>`;
     };
     const v = births(a2) - deaths(a2), pv = la2 ? births(la2) - deaths(la2) : null;
-    const ni = `<div class="j-ni"><div class="k"><i style="background:var(--ni)"></i>${tr2("\u81EA\u7136\u589E\u6E1B", "Natural change", "\u81EA\u7136\u5897\u6E1B", "\uC790\uC5F0 \uC99D\uAC10")}</div><div class="v"><span class="j-v">${signed(v)}</span><small>${tr2("\u4EBA", "", "\u4EBA", "\uBA85")}</small></div><div class="sex">${tr2("\u51FA\u751F\u6E1B\u6B7B\u4EA1", "Births \u2212 deaths", "\u51FA\u751F\uFF0D\u6B7B\u4EA1", "\uCD9C\uC0DD\u2212\uC0AC\uB9DD")}</div><div class="yoy"${pv !== null ? "" : " hidden"}>${cmpNi} <b class="j-yoy">${pv !== null ? signed(pv) : ""}</b></div></div>`;
-    return `<div class="duo">${one(tr2("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD"), "birth", births(a2), la2 && births(la2), a2.slice(0, 2))}${one(tr2("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD"), "death", deaths(a2), la2 && deaths(la2), a2.slice(2, 4))}${ni}</div>`;
+    const ni = `<div class="j-ni"><div class="k"><i style="background:var(--ni)"></i>${tr("\u81EA\u7136\u589E\u6E1B", "Natural change", "\u81EA\u7136\u5897\u6E1B", "\uC790\uC5F0 \uC99D\uAC10")}</div><div class="v"><span class="j-v">${signed(v)}</span><small>${tr("\u4EBA", "", "\u4EBA", "\uBA85")}</small></div><div class="sex">${tr("\u51FA\u751F\u6E1B\u6B7B\u4EA1", "Births \u2212 deaths", "\u51FA\u751F\uFF0D\u6B7B\u4EA1", "\uCD9C\uC0DD\u2212\uC0AC\uB9DD")}</div><div class="yoy"${pv !== null ? "" : " hidden"}>${cmpNi} <b class="j-yoy">${pv !== null ? signed(pv) : ""}</b></div></div>`;
+    return `<div class="duo">${one(tr("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD"), "birth", births(a2), la2 && births(la2), a2.slice(0, 2))}${one(tr("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD"), "death", deaths(a2), la2 && deaths(la2), a2.slice(2, 4))}${ni}</div>`;
   }
   const where = name === "\u5168\u53F0" ? "" : cname(name) + (S.JA ? "\u306E" : " ");
   const pick = months.slice(-36).reverse();
   const opts = pick.map((mm) => `<option value="${mm}"${mm === last ? " selected" : ""}>${ymLabel(mm)}</option>`).join("");
-  const hero = duo(a, la, tr2("\u53BB\u5E74\u540C\u6708", "YoY", "\u524D\u5E74\u540C\u6708\u6BD4", "\uC804\uB144 \uB3D9\uC6D4 \uB300\uBE44"), tr2("\u53BB\u5E74\u540C\u6708", "Same month last year", "\u524D\u5E74\u540C\u6708", "\uC804\uB144 \uB3D9\uC6D4"));
-  const top = [`<section class="box" id="mbox"><h2 class="mhead"><select id="mpick" aria-label="${tr2("\u9078\u6708\u4EFD", "Choose month", "\u6708\u3092\u9078\u629E", "\uC6D4 \uC120\uD0DD")}">${opts}</select></h2>${hero}</section>`];
+  const hero = duo(a, la, tr("\u53BB\u5E74\u540C\u6708", "YoY", "\u524D\u5E74\u540C\u6708\u6BD4", "\uC804\uB144 \uB3D9\uC6D4 \uB300\uBE44"), tr("\u53BB\u5E74\u540C\u6708", "Same month last year", "\u524D\u5E74\u540C\u6708", "\uC804\uB144 \uB3D9\uC6D4"));
+  const top = [`<section class="box" id="mbox"><h2 class="mhead"><select id="mpick" aria-label="${tr("\u9078\u6708\u4EFD", "Choose month", "\u6708\u3092\u9078\u629E", "\uC6D4 \uC120\uD0DD")}">${opts}</select></h2>${hero}</section>`];
   const cy = ytd(y), ly = ytd(y - 1);
   if (m > 1 && cy) {
-    top.push(`<section class="box"><h2>${tr2("\u4ECA\u5E74\u7D2F\u8A08", `${y} YTD (Jan\u2013${MON4[m - 1]})`, `${y}\u5E741\uFF5E${m}\u6708\u306E\u7D2F\u8A08`, `${y}\uB144 1~${m}\uC6D4 \uB204\uACC4`)}</h2>${duo(cy, ly, tr2("\u53BB\u5E74\u540C\u671F", "YoY", "\u524D\u5E74\u540C\u671F\u6BD4", "\uC804\uB144 \uB3D9\uAE30 \uB300\uBE44"), tr2("\u53BB\u5E74\u540C\u671F", "Same period last year", "\u524D\u5E74\u540C\u671F", "\uC804\uB144 \uB3D9\uAE30"))}</section>`);
+    top.push(`<section class="box"><h2>${tr("\u4ECA\u5E74\u7D2F\u8A08", `${y} YTD (Jan\u2013${MON4[m - 1]})`, `${y}\u5E741\uFF5E${m}\u6708\u306E\u7D2F\u8A08`, `${y}\uB144 1~${m}\uC6D4 \uB204\uACC4`)}</h2>${duo(cy, ly, tr("\u53BB\u5E74\u540C\u671F", "YoY", "\u524D\u5E74\u540C\u671F\u6BD4", "\uC804\uB144 \uB3D9\uAE30 \uB300\uBE44"), tr("\u53BB\u5E74\u540C\u671F", "Same period last year", "\u524D\u5E74\u540C\u671F", "\uC804\uB144 \uB3D9\uAE30"))}</section>`);
   }
-  const hoverTip = tr2("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u6708\u6578\u5B57", "Hover or tap the chart to see each month", "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u5404\u6708\u306E\u6570\u5024\u3092\u8868\u793A", "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC6D4\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4");
+  const hoverTip = tr("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u6708\u6578\u5B57", "Hover or tap the chart to see each month", "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u5404\u6708\u306E\u6570\u5024\u3092\u8868\u793A", "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC6D4\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4");
   function yoyChart(title, fn, cls, word, fm = n2, lead = "", zero = false) {
     const yrs = [y, y - 1, y - 2].filter((yy) => [...Array(12)].some((_, i) => has(d, ym(yy, i + 1))));
     const cs = ["y0", "y1", "y2"];
     const series = yrs.map((yy, ix) => [cs[ix], [...Array(12)].map((_, i) => has(d, ym(yy, i + 1)) ? fn(d[ym(yy, i + 1)]) : null)]);
-    const legend = '<p class="legend">' + yrs.map((yy, ix) => `<span class="k ${cs[ix]}"></span>${yy}${tr2(" \u5E74", "", "\u5E74", "\uB144")}`).join("") + "</p>";
+    const legend = '<p class="legend">' + yrs.map((yy, ix) => `<span class="k ${cs[ix]}"></span>${yy}${tr(" \u5E74", "", "\u5E74", "\uB144")}`).join("") + "</p>";
     const tips2 = [];
     for (let i = 1; i <= 12; i++) {
-      const parts = yrs.filter((yy) => has(d, ym(yy, i))).map((yy) => `${yy}${tr2(" \u5E74 ", ": ", "\u5E74 ", "\uB144: ")}${fm(fn(d[ym(yy, i)]))}`);
-      tips2.push(tr2(`${i} \u6708${word}\uFF1A`, `${MON4[i - 1]} ${word}: `, `${i}\u6708\u306E${word}\uFF1A`, `${i}\uC6D4 ${word}: `) + parts.join(tr2("\u3001", ", ", "\u3001", ", ")));
+      const parts = yrs.filter((yy) => has(d, ym(yy, i))).map((yy) => `${yy}${tr(" \u5E74 ", ": ", "\u5E74 ", "\uB144: ")}${fm(fn(d[ym(yy, i)]))}`);
+      tips2.push(tr(`${i} \u6708${word}\uFF1A`, `${MON4[i - 1]} ${word}: `, `${i}\u6708\u306E${word}\uFF1A`, `${i}\uC6D4 ${word}: `) + parts.join(tr("\u3001", ", ", "\u3001", ", ")));
     }
     const labels = [...Array(12)].map((_, j2) => {
       const i = j2 + 1;
-      return [i - 1, tr2(`${i}\u6708`, MON4[i - 1], `${i}\u6708`, `${i}\uC6D4`), tr2(String(i), MON4[i - 1][0], String(i), String(i))];
+      return [i - 1, tr(`${i}\u6708`, MON4[i - 1], `${i}\u6708`, `${i}\uC6D4`), tr(String(i), MON4[i - 1][0], String(i), String(i))];
     });
     return box(
       title,
       (lead ? `<p class="lead">${lead}</p>` : "") + legend,
       linesChart(12, series.slice().reverse(), labels, tips2, false, null, zero),
-      tr2(`${where}${title}\u6298\u7DDA\u5716`, `${where}${title}`, `${where}${title}\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5`, `${where}${title} \uAEBE\uC740\uC120 \uADF8\uB798\uD504`),
+      tr(`${where}${title}\u6298\u7DDA\u5716`, `${where}${title}`, `${where}${title}\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5`, `${where}${title} \uAEBE\uC740\uC120 \uADF8\uB798\uD504`),
       hoverTip
     );
   }
   const out = [];
   const recent2 = months.slice(-12);
-  const bs = recent2.map((mm) => births(get2(mm))), ds = recent2.map((mm) => deaths(get2(mm)));
+  const bs = recent2.map((mm) => births(get(mm))), ds = recent2.map((mm) => deaths(get(mm)));
   const nis = bs.map((x, i) => x - ds[i]);
   const tips = recent2.map((mm, i) => {
     const x = bs[i], z = ds[i];
-    return tr2(
+    return tr(
       `${ymLabel(mm)}\uFF1A\u51FA\u751F ${n2(x)}\u3001\u6B7B\u4EA1 ${n2(z)}\u3001\u81EA\u7136\u589E\u6E1B ${signed(x - z)}`,
       `${ymLabel(mm)}: ${n2(x)} births, ${n2(z)} deaths, natural change ${signed(x - z)}`,
       `${ymLabel(mm)}\uFF1A\u51FA\u751F ${n2(x)}\u3001\u6B7B\u4EA1 ${n2(z)}\u3001\u81EA\u7136\u5897\u6E1B ${signed(x - z)}`,
@@ -2884,31 +2418,31 @@ function pageBody(name, d) {
   });
   const ticks = recent2.map((mm, i) => {
     const mo = parseInt(mm.slice(5), 10);
-    return [i, tr2(`${mo}\u6708`, MON4[mo - 1], `${mo}\u6708`, `${mo}\uC6D4`), tr2(String(mo), MON4[mo - 1][0], String(mo), String(mo))];
+    return [i, tr(`${mo}\u6708`, MON4[mo - 1], `${mo}\u6708`, `${mo}\uC6D4`), tr(String(mo), MON4[mo - 1][0], String(mo), String(mo))];
   });
   const svg = bdChart(recent2, bs, ds, ticks, tips);
   const gap = nis[nis.length - 1], negs = nis.filter((v) => v < 0).length, K = nis.length;
   const lastL = ymLabel(last);
-  const first2 = gap < 0 ? tr2(`${lastL}\u6B7B\u4EA1\u6BD4\u51FA\u751F\u591A <b>${n2(-gap)}</b> \u4EBA`, `In ${lastL}, deaths exceeded births by <b>${n2(-gap)}</b>`, `${lastL}\u306F\u6B7B\u4EA1\u304C\u51FA\u751F\u3092 <b>${n2(-gap)}</b>\u4EBA\u4E0A\u56DE\u308A\u307E\u3057\u305F`, `${lastL}\uC5D0\uB294 \uC0AC\uB9DD\uC774 \uCD9C\uC0DD\uBCF4\uB2E4 <b>${n2(-gap)}</b>\uBA85 \uB9CE\uC558\uC2B5\uB2C8\uB2E4`) : gap > 0 ? tr2(`${lastL}\u51FA\u751F\u6BD4\u6B7B\u4EA1\u591A <b>${n2(gap)}</b> \u4EBA`, `In ${lastL}, births exceeded deaths by <b>${n2(gap)}</b>`, `${lastL}\u306F\u51FA\u751F\u304C\u6B7B\u4EA1\u3092 <b>${n2(gap)}</b>\u4EBA\u4E0A\u56DE\u308A\u307E\u3057\u305F`, `${lastL}\uC5D0\uB294 \uCD9C\uC0DD\uC774 \uC0AC\uB9DD\uBCF4\uB2E4 <b>${n2(gap)}</b>\uBA85 \uB9CE\uC558\uC2B5\uB2C8\uB2E4`) : tr2(`${lastL}\u51FA\u751F\u548C\u6B7B\u4EA1\u4E00\u6A23\u591A`, `In ${lastL}, births and deaths were equal`, `${lastL}\u306F\u51FA\u751F\u3068\u6B7B\u4EA1\u304C\u540C\u6570\u3067\u3057\u305F`, `${lastL}\uC5D0\uB294 \uCD9C\uC0DD\uACFC \uC0AC\uB9DD\uC774 \uAC19\uC558\uC2B5\uB2C8\uB2E4`);
-  const rest = negs === K ? tr2(`\uFF0C\u6700\u8FD1 ${K} \u500B\u6708\u6BCF\u500B\u6708\u90FD\u662F\u6B7B\u4EA1\u6BD4\u8F03\u591A\u3002`, `; deaths have outnumbered births in every one of the last ${K} months.`, `\u3002\u76F4\u8FD1${K}\u304B\u6708\u306F\u3059\u3079\u3066\u306E\u6708\u3067\u6B7B\u4EA1\u304C\u51FA\u751F\u3092\u4E0A\u56DE\u3063\u3066\u3044\u307E\u3059\u3002`, `. \uCD5C\uADFC ${K}\uAC1C\uC6D4 \uB3D9\uC548 \uB9E4\uB2EC \uC0AC\uB9DD\uC774 \uCD9C\uC0DD\uBCF4\uB2E4 \uB9CE\uC558\uC2B5\uB2C8\uB2E4.`) : tr2(`\uFF0C\u6700\u8FD1 ${K} \u500B\u6708\u6709 ${negs} \u500B\u6708\u6B7B\u4EA1\u6BD4\u51FA\u751F\u591A\u3002`, `; deaths outnumbered births in ${negs} of the last ${K} months.`, `\u3002\u76F4\u8FD1${K}\u304B\u6708\u306E\u3046\u3061${negs}\u304B\u6708\u3067\u6B7B\u4EA1\u304C\u51FA\u751F\u3092\u4E0A\u56DE\u308A\u307E\u3057\u305F\u3002`, `. \uCD5C\uADFC ${K}\uAC1C\uC6D4 \uC911 ${negs}\uAC1C\uC6D4\uC740 \uC0AC\uB9DD\uC774 \uCD9C\uC0DD\uBCF4\uB2E4 \uB9CE\uC558\uC2B5\uB2C8\uB2E4.`);
+  const first2 = gap < 0 ? tr(`${lastL}\u6B7B\u4EA1\u6BD4\u51FA\u751F\u591A <b>${n2(-gap)}</b> \u4EBA`, `In ${lastL}, deaths exceeded births by <b>${n2(-gap)}</b>`, `${lastL}\u306F\u6B7B\u4EA1\u304C\u51FA\u751F\u3092 <b>${n2(-gap)}</b>\u4EBA\u4E0A\u56DE\u308A\u307E\u3057\u305F`, `${lastL}\uC5D0\uB294 \uC0AC\uB9DD\uC774 \uCD9C\uC0DD\uBCF4\uB2E4 <b>${n2(-gap)}</b>\uBA85 \uB9CE\uC558\uC2B5\uB2C8\uB2E4`) : gap > 0 ? tr(`${lastL}\u51FA\u751F\u6BD4\u6B7B\u4EA1\u591A <b>${n2(gap)}</b> \u4EBA`, `In ${lastL}, births exceeded deaths by <b>${n2(gap)}</b>`, `${lastL}\u306F\u51FA\u751F\u304C\u6B7B\u4EA1\u3092 <b>${n2(gap)}</b>\u4EBA\u4E0A\u56DE\u308A\u307E\u3057\u305F`, `${lastL}\uC5D0\uB294 \uCD9C\uC0DD\uC774 \uC0AC\uB9DD\uBCF4\uB2E4 <b>${n2(gap)}</b>\uBA85 \uB9CE\uC558\uC2B5\uB2C8\uB2E4`) : tr(`${lastL}\u51FA\u751F\u548C\u6B7B\u4EA1\u4E00\u6A23\u591A`, `In ${lastL}, births and deaths were equal`, `${lastL}\u306F\u51FA\u751F\u3068\u6B7B\u4EA1\u304C\u540C\u6570\u3067\u3057\u305F`, `${lastL}\uC5D0\uB294 \uCD9C\uC0DD\uACFC \uC0AC\uB9DD\uC774 \uAC19\uC558\uC2B5\uB2C8\uB2E4`);
+  const rest = negs === K ? tr(`\uFF0C\u6700\u8FD1 ${K} \u500B\u6708\u6BCF\u500B\u6708\u90FD\u662F\u6B7B\u4EA1\u6BD4\u8F03\u591A\u3002`, `; deaths have outnumbered births in every one of the last ${K} months.`, `\u3002\u76F4\u8FD1${K}\u304B\u6708\u306F\u3059\u3079\u3066\u306E\u6708\u3067\u6B7B\u4EA1\u304C\u51FA\u751F\u3092\u4E0A\u56DE\u3063\u3066\u3044\u307E\u3059\u3002`, `. \uCD5C\uADFC ${K}\uAC1C\uC6D4 \uB3D9\uC548 \uB9E4\uB2EC \uC0AC\uB9DD\uC774 \uCD9C\uC0DD\uBCF4\uB2E4 \uB9CE\uC558\uC2B5\uB2C8\uB2E4.`) : tr(`\uFF0C\u6700\u8FD1 ${K} \u500B\u6708\u6709 ${negs} \u500B\u6708\u6B7B\u4EA1\u6BD4\u51FA\u751F\u591A\u3002`, `; deaths outnumbered births in ${negs} of the last ${K} months.`, `\u3002\u76F4\u8FD1${K}\u304B\u6708\u306E\u3046\u3061${negs}\u304B\u6708\u3067\u6B7B\u4EA1\u304C\u51FA\u751F\u3092\u4E0A\u56DE\u308A\u307E\u3057\u305F\u3002`, `. \uCD5C\uADFC ${K}\uAC1C\uC6D4 \uC911 ${negs}\uAC1C\uC6D4\uC740 \uC0AC\uB9DD\uC774 \uCD9C\uC0DD\uBCF4\uB2E4 \uB9CE\uC558\uC2B5\uB2C8\uB2E4.`);
   const R3 = recent2.length;
   out.push(box(
-    tr2(`\u51FA\u751F\u8207\u6B7B\u4EA1\uFF1A\u6700\u8FD1 ${R3} \u500B\u6708`, `Births and deaths: last ${R3} months`, `\u51FA\u751F\u3068\u6B7B\u4EA1\uFF1A\u76F4\u8FD1${R3}\u304B\u6708`, `\uCD9C\uC0DD\uACFC \uC0AC\uB9DD: \uCD5C\uADFC ${R3}\uAC1C\uC6D4`),
-    `<p class="lead">${first2}${rest}</p><p class="legend"><span class="li"><span class="k b"></span>${tr2("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD")}</span><span class="li"><span class="k d"></span>${tr2("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD")}</span><span class="li"><i class="sq" style="background:var(--ni)"></i>${tr2("\u81EA\u7136\u589E\u6E1B\uFF08\u51FA\u751F\u6E1B\u6B7B\u4EA1\uFF0C\u53F3\u8EF8\uFF09", "Natural change (births \u2212 deaths, right axis)", "\u81EA\u7136\u5897\u6E1B\uFF08\u51FA\u751F\uFF0D\u6B7B\u4EA1\u3001\u53F3\u8EF8\uFF09", "\uC790\uC5F0 \uC99D\uAC10(\uCD9C\uC0DD\u2212\uC0AC\uB9DD, \uC624\uB978\uCABD \uCD95)")}</span></p>`,
+    tr(`\u51FA\u751F\u8207\u6B7B\u4EA1\uFF1A\u6700\u8FD1 ${R3} \u500B\u6708`, `Births and deaths: last ${R3} months`, `\u51FA\u751F\u3068\u6B7B\u4EA1\uFF1A\u76F4\u8FD1${R3}\u304B\u6708`, `\uCD9C\uC0DD\uACFC \uC0AC\uB9DD: \uCD5C\uADFC ${R3}\uAC1C\uC6D4`),
+    `<p class="lead">${first2}${rest}</p><p class="legend"><span class="li"><span class="k b"></span>${tr("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD")}</span><span class="li"><span class="k d"></span>${tr("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD")}</span><span class="li"><i class="sq" style="background:var(--ni)"></i>${tr("\u81EA\u7136\u589E\u6E1B\uFF08\u51FA\u751F\u6E1B\u6B7B\u4EA1\uFF0C\u53F3\u8EF8\uFF09", "Natural change (births \u2212 deaths, right axis)", "\u81EA\u7136\u5897\u6E1B\uFF08\u51FA\u751F\uFF0D\u6B7B\u4EA1\u3001\u53F3\u8EF8\uFF09", "\uC790\uC5F0 \uC99D\uAC10(\uCD9C\uC0DD\u2212\uC0AC\uB9DD, \uC624\uB978\uCABD \uCD95)")}</span></p>`,
     svg,
-    tr2(`${where}\u6700\u8FD1 ${R3} \u500B\u6708\u6BCF\u6708\u51FA\u751F\u3001\u6B7B\u4EA1\u4EBA\u6578\u6298\u7DDA\u5716\uFF0C\u4EE5\u53CA\u81EA\u7136\u589E\u6E1B\u9577\u689D\u5716`, `${where}monthly births and deaths, last ${R3} months, with natural change as bars`, `${where}\u76F4\u8FD1${R3}\u304B\u6708\u306E\u6708\u5225\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5\u3068\u81EA\u7136\u5897\u6E1B\u306E\u68D2\u30B0\u30E9\u30D5`, `${where}\uCD5C\uADFC ${R3}\uAC1C\uC6D4 \uC6D4\uBCC4 \uCD9C\uC0DD\xB7\uC0AC\uB9DD \uAEBE\uC740\uC120 \uADF8\uB798\uD504\uC640 \uC790\uC5F0 \uC99D\uAC10 \uB9C9\uB300\uADF8\uB798\uD504`),
+    tr(`${where}\u6700\u8FD1 ${R3} \u500B\u6708\u6BCF\u6708\u51FA\u751F\u3001\u6B7B\u4EA1\u4EBA\u6578\u6298\u7DDA\u5716\uFF0C\u4EE5\u53CA\u81EA\u7136\u589E\u6E1B\u9577\u689D\u5716`, `${where}monthly births and deaths, last ${R3} months, with natural change as bars`, `${where}\u76F4\u8FD1${R3}\u304B\u6708\u306E\u6708\u5225\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5\u3068\u81EA\u7136\u5897\u6E1B\u306E\u68D2\u30B0\u30E9\u30D5`, `${where}\uCD5C\uADFC ${R3}\uAC1C\uC6D4 \uC6D4\uBCC4 \uCD9C\uC0DD\xB7\uC0AC\uB9DD \uAEBE\uC740\uC120 \uADF8\uB798\uD504\uC640 \uC790\uC5F0 \uC99D\uAC10 \uB9C9\uB300\uADF8\uB798\uD504`),
     hoverTip
   ));
   if (cy) {
     const g1 = births(cy) - deaths(cy);
     const g0 = ly ? births(ly) - deaths(ly) : null;
-    const span = tr2(
+    const span = tr(
       m > 1 ? `${y} \u5E74 1\uFF5E${m} \u6708` : `${y} \u5E74 1 \u6708`,
       m > 1 ? `Jan\u2013${MON4[m - 1]} ${y}` : `Jan ${y}`,
       m > 1 ? `${y}\u5E741\uFF5E${m}\u6708` : `${y}\u5E741\u6708`,
       m > 1 ? `${y}\uB144 1~${m}\uC6D4` : `${y}\uB144 1\uC6D4`
     );
-    const gp = (v) => v < 0 ? tr2(`\u6B7B\u4EA1\u6BD4\u51FA\u751F\u591A <b>${n2(-v)}</b> \u4EBA`, `deaths exceeded births by <b>${n2(-v)}</b>`, `\u6B7B\u4EA1\u304C\u51FA\u751F\u3092 <b>${n2(-v)}</b>\u4EBA\u4E0A\u56DE\u308A`, `\uC0AC\uB9DD\uC774 \uCD9C\uC0DD\uBCF4\uB2E4 <b>${n2(-v)}</b>\uBA85 \uB9CE\uC558\uACE0`) : v > 0 ? tr2(`\u51FA\u751F\u6BD4\u6B7B\u4EA1\u591A <b>${n2(v)}</b> \u4EBA`, `births exceeded deaths by <b>${n2(v)}</b>`, `\u51FA\u751F\u304C\u6B7B\u4EA1\u3092 <b>${n2(v)}</b>\u4EBA\u4E0A\u56DE\u308A`, `\uCD9C\uC0DD\uC774 \uC0AC\uB9DD\uBCF4\uB2E4 <b>${n2(v)}</b>\uBA85 \uB9CE\uC558\uACE0`) : tr2("\u51FA\u751F\u548C\u6B7B\u4EA1\u4E00\u6A23\u591A", "births and deaths were equal", "\u51FA\u751F\u3068\u6B7B\u4EA1\u304C\u540C\u6570\u3068\u306A", "\uCD9C\uC0DD\uACFC \uC0AC\uB9DD\uC774 \uAC19\uC558\uACE0");
+    const gp = (v) => v < 0 ? tr(`\u6B7B\u4EA1\u6BD4\u51FA\u751F\u591A <b>${n2(-v)}</b> \u4EBA`, `deaths exceeded births by <b>${n2(-v)}</b>`, `\u6B7B\u4EA1\u304C\u51FA\u751F\u3092 <b>${n2(-v)}</b>\u4EBA\u4E0A\u56DE\u308A`, `\uC0AC\uB9DD\uC774 \uCD9C\uC0DD\uBCF4\uB2E4 <b>${n2(-v)}</b>\uBA85 \uB9CE\uC558\uACE0`) : v > 0 ? tr(`\u51FA\u751F\u6BD4\u6B7B\u4EA1\u591A <b>${n2(v)}</b> \u4EBA`, `births exceeded deaths by <b>${n2(v)}</b>`, `\u51FA\u751F\u304C\u6B7B\u4EA1\u3092 <b>${n2(v)}</b>\u4EBA\u4E0A\u56DE\u308A`, `\uCD9C\uC0DD\uC774 \uC0AC\uB9DD\uBCF4\uB2E4 <b>${n2(v)}</b>\uBA85 \uB9CE\uC558\uACE0`) : tr("\u51FA\u751F\u548C\u6B7B\u4EA1\u4E00\u6A23\u591A", "births and deaths were equal", "\u51FA\u751F\u3068\u6B7B\u4EA1\u304C\u540C\u6570\u3068\u306A", "\uCD9C\uC0DD\uACFC \uC0AC\uB9DD\uC774 \uAC19\uC558\uACE0");
     let lead;
     if (S.EN) lead = `${span}: ${gp(g1)}` + (g0 !== null ? ` (same period last year: ${gp(g0)}).` : ".");
     else if (S.JA) lead = `${span}\u306F${gp(g1)}` + (g0 !== null ? `\u307E\u3057\u305F\uFF08\u524D\u5E74\u540C\u671F\u306F${gp(g0)}\u307E\u3057\u305F\uFF09\u3002` : "\u307E\u3057\u305F\u3002");
@@ -2917,17 +2451,17 @@ function pageBody(name, d) {
     lead = lead.replaceAll("\uB9CE\uC558\uACE0\uC2B5\uB2C8\uB2E4", "\uB9CE\uC558\uC2B5\uB2C8\uB2E4");
     if (S.KO && g0 === null) lead = lead.endsWith("\uACE0") ? lead.slice(0, -1) + "\uC2B5\uB2C8\uB2E4." : lead;
     out.push(yoyChart(
-      tr2("\u6BCF\u6708\u81EA\u7136\u589E\u6E1B\uFF1A\u8DDF\u524D\u5169\u5E74\u6BD4", "Monthly natural change vs the past two years", "\u6708\u5225\u81EA\u7136\u5897\u6E1B\uFF1A\u904E\u53BB2\u5E74\u3068\u306E\u6BD4\u8F03", "\uC6D4\uBCC4 \uC790\uC5F0 \uC99D\uAC10: \uCD5C\uADFC 2\uB144\uACFC \uBE44\uAD50"),
+      tr("\u6BCF\u6708\u81EA\u7136\u589E\u6E1B\uFF1A\u8DDF\u524D\u5169\u5E74\u6BD4", "Monthly natural change vs the past two years", "\u6708\u5225\u81EA\u7136\u5897\u6E1B\uFF1A\u904E\u53BB2\u5E74\u3068\u306E\u6BD4\u8F03", "\uC6D4\uBCC4 \uC790\uC5F0 \uC99D\uAC10: \uCD5C\uADFC 2\uB144\uACFC \uBE44\uAD50"),
       (r) => births(r) - deaths(r),
       "g",
-      tr2("\u81EA\u7136\u589E\u6E1B", "natural change", "\u81EA\u7136\u5897\u6E1B", "\uC790\uC5F0 \uC99D\uAC10"),
+      tr("\u81EA\u7136\u589E\u6E1B", "natural change", "\u81EA\u7136\u5897\u6E1B", "\uC790\uC5F0 \uC99D\uAC10"),
       signed,
       lead,
       true
     ));
   }
-  out.push(yoyChart(tr2("\u6BCF\u6708\u51FA\u751F\uFF1A\u8DDF\u524D\u5169\u5E74\u6BD4", "Monthly births vs the past two years", "\u6708\u5225\u51FA\u751F\u6570\uFF1A\u904E\u53BB2\u5E74\u3068\u306E\u6BD4\u8F03", "\uC6D4\uBCC4 \uCD9C\uC0DD\uC544 \uC218: \uCD5C\uADFC 2\uB144\uACFC \uBE44\uAD50"), births, "b", tr2("\u51FA\u751F", "births", "\u51FA\u751F\u6570", "\uCD9C\uC0DD\uC544 \uC218")));
-  out.push(yoyChart(tr2("\u6BCF\u6708\u6B7B\u4EA1\uFF1A\u8DDF\u524D\u5169\u5E74\u6BD4", "Monthly deaths vs the past two years", "\u6708\u5225\u6B7B\u4EA1\u6570\uFF1A\u904E\u53BB2\u5E74\u3068\u306E\u6BD4\u8F03", "\uC6D4\uBCC4 \uC0AC\uB9DD\uC790 \uC218: \uCD5C\uADFC 2\uB144\uACFC \uBE44\uAD50"), deaths, "d", tr2("\u6B7B\u4EA1", "deaths", "\u6B7B\u4EA1\u6570", "\uC0AC\uB9DD\uC790 \uC218")));
+  out.push(yoyChart(tr("\u6BCF\u6708\u51FA\u751F\uFF1A\u8DDF\u524D\u5169\u5E74\u6BD4", "Monthly births vs the past two years", "\u6708\u5225\u51FA\u751F\u6570\uFF1A\u904E\u53BB2\u5E74\u3068\u306E\u6BD4\u8F03", "\uC6D4\uBCC4 \uCD9C\uC0DD\uC544 \uC218: \uCD5C\uADFC 2\uB144\uACFC \uBE44\uAD50"), births, "b", tr("\u51FA\u751F", "births", "\u51FA\u751F\u6570", "\uCD9C\uC0DD\uC544 \uC218")));
+  out.push(yoyChart(tr("\u6BCF\u6708\u6B7B\u4EA1\uFF1A\u8DDF\u524D\u5169\u5E74\u6BD4", "Monthly deaths vs the past two years", "\u6708\u5225\u6B7B\u4EA1\u6570\uFF1A\u904E\u53BB2\u5E74\u3068\u306E\u6BD4\u8F03", "\uC6D4\uBCC4 \uC0AC\uB9DD\uC790 \uC218: \uCD5C\uADFC 2\uB144\uACFC \uBE44\uAD50"), deaths, "d", tr("\u6B7B\u4EA1", "deaths", "\u6B7B\u4EA1\u6570", "\uC0AC\uB9DD\uC790 \uC218")));
   return { top, out, last, a, cy };
 }
 function countyTable(data, last, current, prefix) {
@@ -2941,20 +2475,20 @@ function countyTable(data, last, current, prefix) {
     });
     return [c, slug, births(t), deaths(t)];
   });
-  const span = m > 1 ? tr2(`${y} \u5E74 1\uFF5E${m} \u6708`, `Jan\u2013${MON4[m - 1]} ${y}`, `${y}\u5E741\uFF5E${m}\u6708`, `${y}\uB144 1~${m}\uC6D4`) : ymLabel(last);
+  const span = m > 1 ? tr(`${y} \u5E74 1\uFF5E${m} \u6708`, `Jan\u2013${MON4[m - 1]} ${y}`, `${y}\u5E741\uFF5E${m}\u6708`, `${y}\uB144 1~${m}\uC6D4`) : ymLabel(last);
   const body = rows3.slice().sort((p, q) => q[2] - p[2]).map(([c, slug, b, dd]) => `<tr${c === current ? ' class="me"' : ""}><td><a href="${prefix}${slug}/">${esc(cname(c))}</a></td><td class="n">${n2(b)}</td><td class="n">${n2(dd)}</td><td class="n${b < dd ? " neg" : ""}">${b >= dd ? "+" : "\u2212"}${n2(Math.abs(b - dd))}</td></tr>`).join("");
-  return `<p class="note">${tr2(`${span}\u7D2F\u8A08\uFF0C\u4F9D\u51FA\u751F\u4EBA\u6578\u6392\u5E8F\u3002`, `${span} total, sorted by births.`, `${span}\u306E\u7D2F\u8A08\u3001\u51FA\u751F\u6570\u306E\u591A\u3044\u9806\u3002`, `${span} \uB204\uACC4, \uCD9C\uC0DD\uC544 \uC218\uAC00 \uB9CE\uC740 \uC21C.`)}</p><table class="tw"><tr><th>${tr2("\u7E23\u5E02", "County", "\u770C\u30FB\u5E02", "\uC2DC\xB7\uD604")}</th><th class="n">${tr2("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD")}</th><th class="n">${tr2("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD")}</th><th class="n">${tr2("\u51FA\u751F\u6E1B\u6B7B\u4EA1", "Births \u2212 deaths", "\u51FA\u751F\uFF0D\u6B7B\u4EA1", "\uCD9C\uC0DD\u2212\uC0AC\uB9DD")}</th></tr>${body}</table>`;
+  return `<p class="note">${tr(`${span}\u7D2F\u8A08\uFF0C\u4F9D\u51FA\u751F\u4EBA\u6578\u6392\u5E8F\u3002`, `${span} total, sorted by births.`, `${span}\u306E\u7D2F\u8A08\u3001\u51FA\u751F\u6570\u306E\u591A\u3044\u9806\u3002`, `${span} \uB204\uACC4, \uCD9C\uC0DD\uC544 \uC218\uAC00 \uB9CE\uC740 \uC21C.`)}</p><table class="tw"><tr><th>${tr("\u7E23\u5E02", "County", "\u770C\u30FB\u5E02", "\uC2DC\xB7\uD604")}</th><th class="n">${tr("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD")}</th><th class="n">${tr("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD")}</th><th class="n">${tr("\u51FA\u751F\u6E1B\u6B7B\u4EA1", "Births \u2212 deaths", "\u51FA\u751F\uFF0D\u6B7B\u4EA1", "\uCD9C\uC0DD\u2212\uC0AC\uB9DD")}</th></tr>${body}</table>`;
 }
 function mapBox(shapes, data, last, current, prefix) {
   const paths = Object.entries(shapes.counties).filter(([c]) => has(SLUG, c)).map(([c, d]) => `<path d="${d}" data-c="${c}" data-n="${cname(c)}" data-u="${prefix}${SLUG[c]}/" tabindex="0"${c === current ? ' class="me"' : ""}/>`).join("");
-  const isl = ISLANDS.map(([c, yy]) => `<rect x="24" y="${yy}" width="170" height="90" rx="12" class="isl${c === current ? " me" : ""}" data-c="${c}" data-n="${cname(c)}" data-u="${prefix}${SLUG[c]}/" tabindex="0"/><text x="109" y="${yy + 53}" text-anchor="middle">${tr2(c.slice(0, 2), cname(c), c.slice(0, 2), C2.ko.ISLAND_SHORT[c])}</text>`).join("");
-  const seg2 = `<div class="seg" role="group" aria-label="${tr2("\u5730\u5716\u986F\u793A", "Map shows", "\u5730\u56F3\u306E\u8868\u793A", "\uC9C0\uB3C4 \uD45C\uC2DC")}"><button type="button" data-k="b" aria-pressed="true">${tr2("\u51FA\u751F\u7387", "Birth rate", "\u51FA\u751F\u7387", "\uCD9C\uC0DD\uB960")}</button><button type="button" data-k="d" aria-pressed="false">${tr2("\u6B7B\u4EA1\u7387", "Death rate", "\u6B7B\u4EA1\u7387", "\uC0AC\uB9DD\uB960")}</button><button type="button" data-k="g" aria-pressed="false">${tr2("\u81EA\u7136\u589E\u52A0\u7387", "Natural increase", "\u81EA\u7136\u5897\u52A0\u7387", "\uC790\uC5F0\uC99D\uAC00\uC728")}</button></div>`;
-  return `<section class="box mapbox"><h2>${tr2("\u5404\u7E23\u5E02\u5730\u5716\uFF08", "By county (", "\u770C\u30FB\u5E02\u5225\u306E\u5730\u56F3\uFF08", "\uC2DC\xB7\uD604\uBCC4 \uC9C0\uB3C4(")}<span class="j-mapmonth">${ymLabel(last)}</span>${tr2("\uFF09", ")", "\uFF09", ")")}</h2>${seg2}<p class="tip" id="maptip">${tr2("\u6ED1\u904E\u6216\u9EDE\u7E23\u5E02\u770B\u6578\u5B57\uFF0C\u518D\u9EDE\u4E00\u6B21\u9032\u5165\u8A72\u7E23\u5E02", "Hover or tap a county for its numbers; tap again to open it", "\u770C\u30FB\u5E02\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u6570\u5024\u3092\u8868\u793A\u3001\u3082\u3046\u4E00\u5EA6\u30BF\u30C3\u30D7\u3067\u305D\u306E\u770C\u30FB\u5E02\u306E\u30DA\u30FC\u30B8\u3078", "\uC2DC\xB7\uD604\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC218\uCE58\uAC00 \uB098\uC624\uACE0, \uD55C \uBC88 \uB354 \uD0ED\uD558\uBA74 \uD574\uB2F9 \uC2DC\xB7\uD604 \uD398\uC774\uC9C0\uB85C \uC774\uB3D9\uD569\uB2C8\uB2E4")}</p><svg class="tmap" viewBox="0 0 ${shapes.width} ${shapes.height}" role="img" aria-label="${tr2("\u5404\u7E23\u5E02\u51FA\u751F\u3001\u6B7B\u4EA1\u4EBA\u6578\u5730\u5716", "Map of births and deaths by county", "\u770C\u30FB\u5E02\u5225\u306E\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\u306E\u5730\u56F3", "\uC2DC\xB7\uD604\uBCC4 \uCD9C\uC0DD\xB7\uC0AC\uB9DD \uC9C0\uB3C4")}">${paths}${isl}</svg><div class="mleg" id="mapleg"></div><details><summary>${tr2("\u770B\u5404\u7E23\u5E02\u6578\u5B57", "Numbers by county", "\u770C\u30FB\u5E02\u5225\u306E\u6570\u5024\u3092\u898B\u308B", "\uC2DC\xB7\uD604\uBCC4 \uC218\uCE58 \uBCF4\uAE30")}</summary>${countyTable(data, last, current, prefix)}</details></section>`;
+  const isl = ISLANDS.map(([c, yy]) => `<rect x="24" y="${yy}" width="170" height="90" rx="12" class="isl${c === current ? " me" : ""}" data-c="${c}" data-n="${cname(c)}" data-u="${prefix}${SLUG[c]}/" tabindex="0"/><text x="109" y="${yy + 53}" text-anchor="middle">${tr(c.slice(0, 2), cname(c), c.slice(0, 2), C2.ko.ISLAND_SHORT[c])}</text>`).join("");
+  const seg = `<div class="seg" role="group" aria-label="${tr("\u5730\u5716\u986F\u793A", "Map shows", "\u5730\u56F3\u306E\u8868\u793A", "\uC9C0\uB3C4 \uD45C\uC2DC")}"><button type="button" data-k="b" aria-pressed="true">${tr("\u51FA\u751F\u7387", "Birth rate", "\u51FA\u751F\u7387", "\uCD9C\uC0DD\uB960")}</button><button type="button" data-k="d" aria-pressed="false">${tr("\u6B7B\u4EA1\u7387", "Death rate", "\u6B7B\u4EA1\u7387", "\uC0AC\uB9DD\uB960")}</button><button type="button" data-k="g" aria-pressed="false">${tr("\u81EA\u7136\u589E\u52A0\u7387", "Natural increase", "\u81EA\u7136\u5897\u52A0\u7387", "\uC790\uC5F0\uC99D\uAC00\uC728")}</button></div>`;
+  return `<section class="box mapbox"><h2>${tr("\u5404\u7E23\u5E02\u5730\u5716\uFF08", "By county (", "\u770C\u30FB\u5E02\u5225\u306E\u5730\u56F3\uFF08", "\uC2DC\xB7\uD604\uBCC4 \uC9C0\uB3C4(")}<span class="j-mapmonth">${ymLabel(last)}</span>${tr("\uFF09", ")", "\uFF09", ")")}</h2>${seg}<p class="tip" id="maptip">${tr("\u6ED1\u904E\u6216\u9EDE\u7E23\u5E02\u770B\u6578\u5B57\uFF0C\u518D\u9EDE\u4E00\u6B21\u9032\u5165\u8A72\u7E23\u5E02", "Hover or tap a county for its numbers; tap again to open it", "\u770C\u30FB\u5E02\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u6570\u5024\u3092\u8868\u793A\u3001\u3082\u3046\u4E00\u5EA6\u30BF\u30C3\u30D7\u3067\u305D\u306E\u770C\u30FB\u5E02\u306E\u30DA\u30FC\u30B8\u3078", "\uC2DC\xB7\uD604\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC218\uCE58\uAC00 \uB098\uC624\uACE0, \uD55C \uBC88 \uB354 \uD0ED\uD558\uBA74 \uD574\uB2F9 \uC2DC\xB7\uD604 \uD398\uC774\uC9C0\uB85C \uC774\uB3D9\uD569\uB2C8\uB2E4")}</p><svg class="tmap" viewBox="0 0 ${shapes.width} ${shapes.height}" role="img" aria-label="${tr("\u5404\u7E23\u5E02\u51FA\u751F\u3001\u6B7B\u4EA1\u4EBA\u6578\u5730\u5716", "Map of births and deaths by county", "\u770C\u30FB\u5E02\u5225\u306E\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\u306E\u5730\u56F3", "\uC2DC\xB7\uD604\uBCC4 \uCD9C\uC0DD\xB7\uC0AC\uB9DD \uC9C0\uB3C4")}">${paths}${isl}</svg><div class="mleg" id="mapleg"></div><details><summary>${tr("\u770B\u5404\u7E23\u5E02\u6578\u5B57", "Numbers by county", "\u770C\u30FB\u5E02\u5225\u306E\u6570\u5024\u3092\u898B\u308B", "\uC2DC\xB7\uD604\uBCC4 \uC218\uCE58 \uBCF4\uAE30")}</summary>${countyTable(data, last, current, prefix)}</details></section>`;
 }
 function picker(current, prefix) {
   const a = (c, url) => `<a href="${url}"${c === current ? ' class="on" aria-current="page"' : ""}>${cname(c)}</a>`;
-  const groups = `<div class="g">${a("\u5168\u53F0", prefix || "./")}</div>` + REGIONS.map(([r, cs]) => `<h4>${tr2(r, REGIONS_EN[r], r, REGIONS_KO[r])}</h4><div class="g">` + cs.map((c) => a(c, `${prefix}${SLUG[c]}/`)).join("") + "</div>").join("");
-  return `<div class="pick"><button type="button" id="pickbtn" aria-expanded="false" aria-controls="pickpanel">${cname(current)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><small>${tr2("\u63DB\u7E23\u5E02", "Change county", "\u770C\u30FB\u5E02\u3092\u5909\u66F4", "\uC2DC\xB7\uD604 \uBCC0\uACBD")}</small></button><nav class="pickpanel" id="pickpanel" aria-label="${tr2("\u9078\u7E23\u5E02", "Choose county", "\u770C\u30FB\u5E02\u3092\u9078\u629E", "\uC2DC\xB7\uD604 \uC120\uD0DD")}" hidden>${groups}</nav></div>`;
+  const groups = `<div class="g">${a("\u5168\u53F0", prefix || "./")}</div>` + REGIONS.map(([r, cs]) => `<h4>${tr(r, REGIONS_EN[r], r, REGIONS_KO[r])}</h4><div class="g">` + cs.map((c) => a(c, `${prefix}${SLUG[c]}/`)).join("") + "</div>").join("");
+  return `<div class="pick"><button type="button" id="pickbtn" aria-expanded="false" aria-controls="pickpanel">${cname(current)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><small>${tr("\u63DB\u7E23\u5E02", "Change county", "\u770C\u30FB\u5E02\u3092\u5909\u66F4", "\uC2DC\xB7\uD604 \uBCC0\uACBD")}</small></button><nav class="pickpanel" id="pickpanel" aria-label="${tr("\u9078\u7E23\u5E02", "Choose county", "\u770C\u30FB\u5E02\u3092\u9078\u629E", "\uC2DC\xB7\uD604 \uC120\uD0DD")}" hidden>${groups}</nav></div>`;
 }
 function pageData(data, pop, name) {
   const months = Object.keys(data["\u5168\u53F0"]).sort().slice(-48);
@@ -2964,11 +2498,11 @@ function pageData(data, pop, name) {
   for (const [k] of COUNTIES) p[k] = months.map((mm) => pop[k] && pop[k][mm] !== void 0 ? pop[k][mm] : null);
   return JSON.stringify({ m: months, t: pack(data[name]), c, p });
 }
-function page3(shapes, data, pop, name, slug) {
+function page2(shapes, data, pop, name, slug) {
   const { top, out: blocks, last, a, cy } = pageBody(name, data[name]);
   const y = parseInt(last.slice(0, 4), 10), m = parseInt(last.slice(5), 10);
   const path = `births/${slug ? slug + "/" : ""}`;
-  const url = `${SITE2}/${PREFIX2[S.LANG]}${path}`;
+  const url = `${SITE}/${PREFIX2[S.LANG]}${path}`;
   const L_ = ymLabel(last);
   let title, desc, foot, where;
   if (S.EN) {
@@ -3007,7 +2541,7 @@ function page3(shapes, data, pop, name, slug) {
   return { title, desc, url, wrap, json: pageData(data, pop, name) };
 }
 var SLUGS = SLUG;
-var JS2 = C2.bb.JS;
+var JS = C2.bb.JS;
 
 // src/consts_fl.json
 var SCOPES = ["ALL", "TPE", "KHH", "TSA", "RMQ"];
@@ -3030,12 +2564,12 @@ var ko2 = { AIRPORTS: { ALL: "\uC804\uCCB4 \uACF5\uD56D", TPE: "\uD0C0\uC624\uC7
 var C3 = { bb, ja, ko };
 var F = { SCOPES, TAIWAN, VIEWS, DEST_XY, AIRPORT_XY, en: en2, ja: ja2, ko: ko2 };
 var { W: W3, H: H2, L: L3, R: R2, T: T4, B: B2, MON: MON5, PREFIX: PREFIX3 } = C3.bb;
-var SITE3 = "https://taiwandata.info";
+var SITE2 = "https://taiwandata.info";
 var SCOPES2 = F.SCOPES;
-var tr3 = (zh, en3, ja3, ko3) => S.EN ? en3 : S.JA ? ja3 : S.KO ? ko3 : zh;
+var tr2 = (zh, en3, ja3, ko3) => S.EN ? en3 : S.JA ? ja3 : S.KO ? ko3 : zh;
 var n3 = (x) => fmt(x, ",");
 var f12 = (x) => fmt(x, ".1f");
-function setLang3(lang) {
+function setLang2(lang) {
   setLang(lang);
 }
 function wan(x) {
@@ -3071,12 +2605,12 @@ function worldSvg(world, id, label, classes = "", extra = "") {
   const v = F.VIEWS;
   return `<div class="wmwrap"><svg class="wm ${classes}" id="${id}" viewBox="${v.asia}" data-asia="${v.asia}" data-world="${v.world}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${label}"><rect class="sea" x="-500" y="-500" width="${world.width + 1e3}" height="${world.height + 1e3}"/><g class="land">${paths}</g><g class="ov"></g></svg>${extra}</div>`;
 }
-function load4(files) {
-  const seg2 = {};
+function load3(files) {
+  const seg = {};
   for (const r of readCSV(files["segments.csv"] || "")) {
     const o = {};
     for (const k in r) if (k !== "period") o[k] = parseInt(r[k], 10);
-    seg2[r.period] = o;
+    seg[r.period] = o;
   }
   const airports = {};
   for (const r of readCSV(files["airports.csv"] || "")) (airports[r.period] ||= {})[r.airport] = parseInt(r.pax, 10);
@@ -3090,7 +2624,7 @@ function load4(files) {
   const routes = {};
   for (const p of Object.keys(files.routes || {}).sort()) routes[p] = readCSV(files.routes[p]);
   const ytd = files["ytd.json"] ? JSON.parse(files["ytd.json"]) : {};
-  return { seg: seg2, airports, lf, routes, ytd };
+  return { seg, airports, lf, routes, ytd };
 }
 function segButtons(attr2, items, on) {
   return `<div class="seg" role="group" ${attr2}>` + items.map(([k, label]) => `<button type="button" data-k="${k}" aria-pressed="${k === on ? "true" : "false"}">${label}</button>`).join("") + "</div>";
@@ -3118,8 +2652,8 @@ function monthTicks(months) {
   const k = months.length - 1;
   return months.map((mm, i) => [i, `${parseInt(mm.slice(0, 4), 10)}/${parseInt(mm.slice(5), 10)}`, mm]).filter(([i, , mm]) => i === 0 || i === k || mm.slice(5) === "01" && 2 <= i && i <= k - 2).map(([i, t]) => [i, t]);
 }
-function paxBars(seg2, months) {
-  const tot = months.map((m) => seg2[m].pax_intl + seg2[m].pax_cross + seg2[m].pax_dom);
+function paxBars(seg, months) {
+  const tot = months.map((m) => seg[m].pax_intl + seg[m].pax_cross + seg[m].pax_dom);
   const [lo, hi, step2] = scale(Math.max(...tot));
   const slot = (W3 - L3 - R2) / months.length;
   const bw = Math.max(2, slot * 0.7);
@@ -3127,7 +2661,7 @@ function paxBars(seg2, months) {
   const Y = (v) => T4 + (H2 - T4 - B2) * (hi - v) / (hi - lo);
   let svg = frame2(lo, hi, step2, Y);
   months.forEach((m, i) => {
-    const s = seg2[m];
+    const s = seg[m];
     let y = 0;
     for (const [key, cls] of [["pax_intl", "i"], ["pax_cross", "c"], ["pax_dom", "o"]]) {
       const y1 = Y(y), y2 = Y(y + s[key]);
@@ -3137,8 +2671,8 @@ function paxBars(seg2, months) {
   });
   svg += xlabels(X, monthTicks(months));
   months.forEach((m, i) => {
-    const s = seg2[m], ym2 = ymLabel(m);
-    const t = tr3(
+    const s = seg[m], ym2 = ymLabel(m);
+    const t = tr2(
       `${ym2}\uFF1A\u5171 ${n3(tot[i])} \u4EBA\u6B21\uFF08\u570B\u969B ${n3(s.pax_intl)}\u3001\u5169\u5CB8 ${n3(s.pax_cross)}\u3001\u570B\u5167 ${n3(s.pax_dom)}\uFF09`,
       `${ym2}: ${n3(tot[i])} passengers (international ${n3(s.pax_intl)}, mainland China ${n3(s.pax_cross)}, domestic ${n3(s.pax_dom)})`,
       `${ym2}\uFF1A\u8A08 ${n3(tot[i])} \u4EBA\uFF08\u56FD\u969B\u7DDA ${n3(s.pax_intl)}\u3001\u4E2D\u56FD\u5927\u9678\u7DDA ${n3(s.pax_cross)}\u3001\u56FD\u5185\u7DDA ${n3(s.pax_dom)}\uFF09`,
@@ -3177,14 +2711,14 @@ function lfChart(lf, routes, scope) {
   svg += `<text x="${f12(X(li) + 8)}" y="${f12(Y(lastV) + 4)}" class="lab">${f12(lastV)}%</text>`;
   const labels = months.length <= 12 ? months.map((m, i) => {
     const mo = parseInt(m.slice(5), 10);
-    return [i, tr3(`${mo}\u6708`, MON5[mo - 1], `${mo}\u6708`, `${mo}\uC6D4`)];
+    return [i, tr2(`${mo}\u6708`, MON5[mo - 1], `${mo}\u6708`, `${mo}\uC6D4`)];
   }) : monthTicks(months);
   svg += xlabels(X, labels);
   const cw = months.length > 1 ? X(1) - X(0) : W3 - L3 - R2;
   months.forEach((m, i) => {
     const x = d[m], ym2 = ymLabel(m);
     const inLf = x.in_seats ? x.in_pax / x.in_seats * 100 : 0, outLf = x.out_seats ? x.out_pax / x.out_seats * 100 : 0;
-    const t = tr3(
+    const t = tr2(
       `${ym2}\uFF1A\u8F09\u5BA2\u7387 ${f12(x.lf)}%\uFF08\u5165\u5883 ${f12(inLf)}%\u3001\u51FA\u5883 ${f12(outLf)}%\uFF09\uFF0C${n3(x.flights)} \u500B\u822A\u73ED\u3001${n3(x.pax)} \u4EBA\u6B21`,
       `${ym2}: load factor ${f12(x.lf)}% (arrivals ${f12(inLf)}%, departures ${f12(outLf)}%), ${n3(x.flights)} flights, ${n3(x.pax)} passengers`,
       `${ym2}\uFF1A\u642D\u4E57\u7387 ${f12(x.lf)}%\uFF08\u5230\u7740 ${f12(inLf)}%\u3001\u51FA\u767A ${f12(outLf)}%\uFF09\u3001${n3(x.flights)} \u4FBF\u3001${n3(x.pax)} \u4EBA`,
@@ -3193,9 +2727,9 @@ function lfChart(lf, routes, scope) {
     svg += `<rect x="${f12(X(i) - cw / 2)}" y="${T4}" width="${f12(cw)}" height="${H2 - T4 - B2}" class="hit" tabindex="0" data-tip="${esc(t)}"/>`;
   });
   const py = parseInt(months[0].slice(0, 4), 10) - 1;
-  const legend = `<p class="legend"><span class="k b"></span>${tr3("\u6BCF\u6708\u8F09\u5BA2\u7387", "Monthly load factor", "\u6708\u5225\u642D\u4E57\u7387", "\uC6D4\uBCC4 \uD0D1\uC2B9\uB960")}` + (avg ? `<span class="k d"></span>${tr3(`${py} \u5E74\u5168\u5E74\u5E73\u5747 ${f12(avg)}%`, `${py} average ${f12(avg)}%`, `${py}\u5E74\u306E\u5E74\u9593\u5E73\u5747 ${f12(avg)}%`, `${py}\uB144 \uC5F0\uD3C9\uADE0 ${f12(avg)}%`)}` : "") + "</p>";
+  const legend = `<p class="legend"><span class="k b"></span>${tr2("\u6BCF\u6708\u8F09\u5BA2\u7387", "Monthly load factor", "\u6708\u5225\u642D\u4E57\u7387", "\uC6D4\uBCC4 \uD0D1\uC2B9\uB960")}` + (avg ? `<span class="k d"></span>${tr2(`${py} \u5E74\u5168\u5E74\u5E73\u5747 ${f12(avg)}%`, `${py} average ${f12(avg)}%`, `${py}\u5E74\u306E\u5E74\u9593\u5E73\u5747 ${f12(avg)}%`, `${py}\uB144 \uC5F0\uD3C9\uADE0 ${f12(avg)}%`)}` : "") + "</p>";
   const a = ap(scope);
-  return `<div data-pane="${scope}"${scope === "ALL" ? "" : " hidden"}>${legend}<svg class="chart bd" viewBox="0 0 ${W3} ${H2}" role="img" aria-label="${esc(tr3(`${a}\u570B\u969B\u53CA\u5169\u5CB8\u5B9A\u671F\u822A\u73ED\u6BCF\u6708\u8F09\u5BA2\u7387`, `Monthly load factor, ${a}`, `${a}\u306E\u56FD\u969B\u7DDA\u30FB\u4E2D\u56FD\u5927\u9678\u7DDA\u5B9A\u671F\u4FBF\u306E\u6708\u5225\u642D\u4E57\u7387`, `${a} \uAD6D\uC81C\uC120\xB7\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120 \uC815\uAE30\uD3B8 \uC6D4\uBCC4 \uD0D1\uC2B9\uB960`))}">${svg}</svg></div>`;
+  return `<div data-pane="${scope}"${scope === "ALL" ? "" : " hidden"}>${legend}<svg class="chart bd" viewBox="0 0 ${W3} ${H2}" role="img" aria-label="${esc(tr2(`${a}\u570B\u969B\u53CA\u5169\u5CB8\u5B9A\u671F\u822A\u73ED\u6BCF\u6708\u8F09\u5BA2\u7387`, `Monthly load factor, ${a}`, `${a}\u306E\u56FD\u969B\u7DDA\u30FB\u4E2D\u56FD\u5927\u9678\u7DDA\u5B9A\u671F\u4FBF\u306E\u6708\u5225\u642D\u4E57\u7387`, `${a} \uAD6D\uC81C\uC120\xB7\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120 \uC815\uAE30\uD3B8 \uC6D4\uBCC4 \uD0D1\uC2B9\uB960`))}">${svg}</svg></div>`;
 }
 function airportList(airports, last) {
   const prev = `${parseInt(last.slice(0, 4), 10) - 1}-${last.slice(5)}`;
@@ -3236,22 +2770,22 @@ function defaultdictSum(rows3, scope) {
   for (const r of rows3) if (r.scope === scope) out[r.dest] = (out[r.dest] || 0) + parseInt(r.pax, 10);
   return out;
 }
-function page4(world, { seg: seg2, airports, lf, routes, ytd: ytdThrough }) {
+function page3(world, { seg, airports, lf, routes, ytd: ytdThrough }) {
   const lfa = lf.ALL || {};
-  const cands = Object.keys(lfa).length ? Object.keys(lfa) : Object.keys(seg2).filter((p) => p.length === 7);
+  const cands = Object.keys(lfa).length ? Object.keys(lfa) : Object.keys(seg).filter((p) => p.length === 7);
   const last = cands.reduce((a, b) => b > a ? b : a);
   const y = parseInt(last.slice(0, 4), 10), m = parseInt(last.slice(5), 10);
   const ym2 = ymLabel(last);
   function stat(title2, x, sub) {
     const inLf = x.in_seats ? x.in_pax / x.in_seats * 100 : 0, outLf = x.out_seats ? x.out_pax / x.out_seats * 100 : 0;
-    return `<section class="box hero"><h2>${title2}</h2><div class="v">${f12(x.pax / x.seats * 100)}<small>% ${tr3("\u8F09\u5BA2\u7387", "load factor", "\u642D\u4E57\u7387", "\uD0D1\uC2B9\uB960")}</small></div>${sub}<dl class="split"><div><dt>${tr3("\u822A\u73ED", "Flights", "\u4FBF\u6570", "\uD3B8\uC218")}</dt><dd>${n3(x.flights)}</dd></div><div><dt>${tr3("\u5EA7\u4F4D", "Seats", "\u5EA7\u5E2D\u6570", "\uC88C\uC11D \uC218")}</dt><dd>${wan(x.seats)}</dd></div><div><dt>${tr3("\u8F09\u5BA2", "Passengers", "\u65C5\u5BA2\u6570", "\uC5EC\uAC1D \uC218")}</dt><dd>${wan(x.pax)}</dd></div></dl><p class="note">${tr3(`\u5165\u5883 ${f12(inLf)}%\u30FB\u51FA\u5883 ${f12(outLf)}%\u3002\u570B\u969B\u53CA\u5169\u5CB8\u5B9A\u671F\u822A\u73ED\u3002`, `Arrivals ${f12(inLf)}% \xB7 departures ${f12(outLf)}%. Scheduled international and mainland China flights.`, `\u5230\u7740 ${f12(inLf)}%\u30FB\u51FA\u767A ${f12(outLf)}%\u3002\u56FD\u969B\u7DDA\u30FB\u4E2D\u56FD\u5927\u9678\u7DDA\u306E\u5B9A\u671F\u4FBF\u3002`, `\uB3C4\uCC29 ${f12(inLf)}% \xB7 \uCD9C\uBC1C ${f12(outLf)}%. \uAD6D\uC81C\uC120\xB7\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120 \uC815\uAE30\uD3B8.`)}</p></section>`;
+    return `<section class="box hero"><h2>${title2}</h2><div class="v">${f12(x.pax / x.seats * 100)}<small>% ${tr2("\u8F09\u5BA2\u7387", "load factor", "\u642D\u4E57\u7387", "\uD0D1\uC2B9\uB960")}</small></div>${sub}<dl class="split"><div><dt>${tr2("\u822A\u73ED", "Flights", "\u4FBF\u6570", "\uD3B8\uC218")}</dt><dd>${n3(x.flights)}</dd></div><div><dt>${tr2("\u5EA7\u4F4D", "Seats", "\u5EA7\u5E2D\u6570", "\uC88C\uC11D \uC218")}</dt><dd>${wan(x.seats)}</dd></div><div><dt>${tr2("\u8F09\u5BA2", "Passengers", "\u65C5\u5BA2\u6570", "\uC5EC\uAC1D \uC218")}</dt><dd>${wan(x.pax)}</dd></div></dl><p class="note">${tr2(`\u5165\u5883 ${f12(inLf)}%\u30FB\u51FA\u5883 ${f12(outLf)}%\u3002\u570B\u969B\u53CA\u5169\u5CB8\u5B9A\u671F\u822A\u73ED\u3002`, `Arrivals ${f12(inLf)}% \xB7 departures ${f12(outLf)}%. Scheduled international and mainland China flights.`, `\u5230\u7740 ${f12(inLf)}%\u30FB\u51FA\u767A ${f12(outLf)}%\u3002\u56FD\u969B\u7DDA\u30FB\u4E2D\u56FD\u5927\u9678\u7DDA\u306E\u5B9A\u671F\u4FBF\u3002`, `\uB3C4\uCC29 ${f12(inLf)}% \xB7 \uCD9C\uBC1C ${f12(outLf)}%. \uAD6D\uC81C\uC120\xB7\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120 \uC815\uAE30\uD3B8.`)}</p></section>`;
   }
   const cur = lfa[last];
   const avg = yearLf(routes, y - 1, "ALL");
   const hero = cur ? stat(
-    tr3(`${ym2}\u30FB\u822A\u73ED\u8F09\u5BA2\u7387`, `Load factor, ${ym2}`, `${ym2}\u30FB\u822A\u7A7A\u4FBF\u306E\u642D\u4E57\u7387`, `${ym2} \uD56D\uACF5\uD3B8 \uD0D1\uC2B9\uB960`),
+    tr2(`${ym2}\u30FB\u822A\u73ED\u8F09\u5BA2\u7387`, `Load factor, ${ym2}`, `${ym2}\u30FB\u822A\u7A7A\u4FBF\u306E\u642D\u4E57\u7387`, `${ym2} \uD56D\uACF5\uD3B8 \uD0D1\uC2B9\uB960`),
     cur,
-    avg ? `<div class="yoy">${tr3(`${y - 1} \u5E74\u5E73\u5747`, `${y - 1} average`, `${y - 1}\u5E74\u306E\u5E73\u5747`, `${y - 1}\uB144 \uD3C9\uADE0`)} <b>${f12(avg)}%</b></div>` : ""
+    avg ? `<div class="yoy">${tr2(`${y - 1} \u5E74\u5E73\u5747`, `${y - 1} average`, `${y - 1}\u5E74\u306E\u5E73\u5747`, `${y - 1}\uB144 \uD3C9\uADE0`)} <b>${f12(avg)}%</b></div>` : ""
   ) : "";
   const ytdM = [];
   for (let i = 1; i <= m; i++) ytdM.push(`${y}-${String(i).padStart(2, "0")}`);
@@ -3259,34 +2793,34 @@ function page4(world, { seg: seg2, airports, lf, routes, ytd: ytdThrough }) {
   if (m > 1 && ytdM.every((mm) => mm in lfa)) {
     const agg = {};
     for (const k of ["flights", "seats", "pax", "in_pax", "in_seats", "out_pax", "out_seats"]) agg[k] = ytdM.reduce((s, mm) => s + lfa[mm][k], 0);
-    ytdBox = stat(tr3(`${y} \u5E74 1\uFF5E${m} \u6708\u7D2F\u8A08`, `Year to date (Jan\u2013${MON5[m - 1]} ${y})`, `${y}\u5E741\uFF5E${m}\u6708\u306E\u7D2F\u8A08`, `${y}\uB144 1~${m}\uC6D4 \uB204\uACC4`), agg, "");
+    ytdBox = stat(tr2(`${y} \u5E74 1\uFF5E${m} \u6708\u7D2F\u8A08`, `Year to date (Jan\u2013${MON5[m - 1]} ${y})`, `${y}\u5E741\uFF5E${m}\u6708\u306E\u7D2F\u8A08`, `${y}\uB144 1~${m}\uC6D4 \uB204\uACC4`), agg, "");
   }
   const blocks = [];
-  let periods = [[last, tr3(`${y} \u5E74 ${m} \u6708`, `${MON5[m - 1]} ${y}`, `${y}\u5E74${m}\u6708`, `${y}\uB144 ${m}\uC6D4`)]];
+  let periods = [[last, tr2(`${y} \u5E74 ${m} \u6708`, `${MON5[m - 1]} ${y}`, `${y}\u5E74${m}\u6708`, `${y}\uB144 ${m}\uC6D4`)]];
   const yk = `${y}-ytd`;
   if (yk in routes && (ytdThrough[yk] || 0) > 1) {
     const t = ytdThrough[yk];
-    periods.push([yk, tr3(`\u4ECA\u5E74 1\uFF5E${t} \u6708`, `Jan\u2013${MON5[t - 1]}`, `\u4ECA\u5E741\uFF5E${t}\u6708`, `\uC62C\uD574 1~${t}\uC6D4`)]);
+    periods.push([yk, tr2(`\u4ECA\u5E74 1\uFF5E${t} \u6708`, `Jan\u2013${MON5[t - 1]}`, `\u4ECA\u5E741\uFF5E${t}\u6708`, `\uC62C\uD574 1~${t}\uC6D4`)]);
   }
-  if (String(y - 1) in routes) periods.push([String(y - 1), tr3(`${y - 1} \u5168\u5E74`, `${y - 1}`, `${y - 1}\u5E74\uFF08\u901A\u5E74\uFF09`, `${y - 1}\uB144(\uC5F0\uAC04)`)]);
+  if (String(y - 1) in routes) periods.push([String(y - 1), tr2(`${y - 1} \u5168\u5E74`, `${y - 1}`, `${y - 1}\u5E74\uFF08\u901A\u5E74\uFF09`, `${y - 1}\uB144(\uC5F0\uAC04)`)]);
   periods = periods.filter((p) => p[0] in routes);
   const monthsIn = { [last]: 1, [yk]: ytdThrough[yk] ?? 1, [String(y - 1)]: 12 };
   const minv = {};
   for (const [k] of periods) minv[k] = 30 * (monthsIn[k] ?? 1);
   const json = routeData(routes, periods, minv);
-  const th = `<tr><th></th><th>${tr3("\u822A\u9EDE", "Destination", "\u5C31\u822A\u5730", "\uCDE8\uD56D\uC9C0")}</th><th class="n">${tr3("\u65C5\u5BA2", "Passengers", "\u65C5\u5BA2\u6570", "\uC5EC\uAC1D \uC218")}</th><th class="n">${tr3("\u8F09\u5BA2\u7387", "Load factor", "\u642D\u4E57\u7387", "\uD0D1\uC2B9\uB960")}</th><th class="n fl">${tr3("\u822A\u73ED", "Flights", "\u4FBF\u6570", "\uD3B8\uC218")}</th></tr>`;
-  const tha = `<tr><th></th><th>${tr3("\u822A\u7A7A\u516C\u53F8", "Airline", "\u822A\u7A7A\u4F1A\u793E", "\uD56D\uACF5\uC0AC")}</th><th class="n">${tr3("\u65C5\u5BA2", "Passengers", "\u65C5\u5BA2\u6570", "\uC5EC\uAC1D \uC218")}</th><th class="n">${tr3("\u8F09\u5BA2\u7387", "Load factor", "\u642D\u4E57\u7387", "\uD0D1\uC2B9\uB960")}</th><th class="n fl">${tr3("\u822A\u9EDE", "Routes", "\u5C31\u822A\u5730\u6570", "\uCDE8\uD56D\uC9C0 \uC218")}</th></tr>`;
-  const all = tr3("\u5168\u90E8", "All", "\u3059\u3079\u3066", "\uC804\uCCB4");
+  const th = `<tr><th></th><th>${tr2("\u822A\u9EDE", "Destination", "\u5C31\u822A\u5730", "\uCDE8\uD56D\uC9C0")}</th><th class="n">${tr2("\u65C5\u5BA2", "Passengers", "\u65C5\u5BA2\u6570", "\uC5EC\uAC1D \uC218")}</th><th class="n">${tr2("\u8F09\u5BA2\u7387", "Load factor", "\u642D\u4E57\u7387", "\uD0D1\uC2B9\uB960")}</th><th class="n fl">${tr2("\u822A\u73ED", "Flights", "\u4FBF\u6570", "\uD3B8\uC218")}</th></tr>`;
+  const tha = `<tr><th></th><th>${tr2("\u822A\u7A7A\u516C\u53F8", "Airline", "\u822A\u7A7A\u4F1A\u793E", "\uD56D\uACF5\uC0AC")}</th><th class="n">${tr2("\u65C5\u5BA2", "Passengers", "\u65C5\u5BA2\u6570", "\uC5EC\uAC1D \uC218")}</th><th class="n">${tr2("\u8F09\u5BA2\u7387", "Load factor", "\u642D\u4E57\u7387", "\uD0D1\uC2B9\uB960")}</th><th class="n fl">${tr2("\u822A\u9EDE", "Routes", "\u5C31\u822A\u5730\u6570", "\uCDE8\uD56D\uC9C0 \uC218")}</th></tr>`;
+  const all = tr2("\u5168\u90E8", "All", "\u3059\u3079\u3066", "\uC804\uCCB4");
   blocks.push(
-    `<section class="box wide" id="routes"><h2>${tr3("\u822A\u7DDA\u5730\u5716\u8207\u71B1\u9580\u822A\u9EDE", "Route map and top destinations", "\u8DEF\u7DDA\u5730\u56F3\u3068\u4EBA\u6C17\u306E\u5C31\u822A\u5730", "\uB178\uC120 \uC9C0\uB3C4\uC640 \uC778\uAE30 \uCDE8\uD56D\uC9C0")}</h2>` + segButtons('data-st="p" aria-label="' + tr3("\u671F\u9593", "Period", "\u671F\u9593", "\uAE30\uAC04") + '"', periods, periods[0][0]) + segButtons('data-st="s" aria-label="' + tr3("\u6A5F\u5834", "Airport", "\u7A7A\u6E2F", "\uACF5\uD56D") + '"', SCOPES2.map((c) => [c, c !== "ALL" ? ap(c) : all]), "ALL") + segButtons('data-wmview aria-label="' + tr3("\u5730\u5716\u7BC4\u570D", "Map view", "\u5730\u56F3\u306E\u7BC4\u56F2", "\uC9C0\uB3C4 \uBC94\uC704") + '"', [["asia", tr3("\u4E9E\u6D32", "Asia", "\u30A2\u30B8\u30A2", "\uC544\uC2DC\uC544")], ["world", tr3("\u5168\u7403", "World", "\u4E16\u754C", "\uC138\uACC4")]], "asia") + worldSvg(world, "rt-map", tr3("\u53F0\u7063\u98DB\u5F80\u5404\u57CE\u5E02\u7684\u822A\u7DDA\u5730\u5716", "Map of routes from Taiwan", "\u53F0\u6E7E\u304B\u3089\u5404\u90FD\u5E02\u3078\u306E\u8DEF\u7DDA\u5730\u56F3", "\uB300\uB9CC\uBC1C \uB178\uC120 \uC9C0\uB3C4")) + '<div class="wmleg"><span>' + tr3("\u7DDA\u8D8A\u7C97\u65C5\u5BA2\u8D8A\u591A\uFF1B\u984F\u8272\u662F\u8F09\u5BA2\u7387\uFF1A", "Thicker line = more passengers. Colour = load factor:", "\u7DDA\u304C\u592A\u3044\u307B\u3069\u65C5\u5BA2\u304C\u591A\u304F\u3001\u8272\u306F\u642D\u4E57\u7387\uFF1A", "\uC120\uC774 \uAD75\uC744\uC218\uB85D \uC5EC\uAC1D\uC774 \uB9CE\uACE0, \uC0C9\uC740 \uD0D1\uC2B9\uB960:") + "</span>" + [["#a9d3cf", tr3("70% \u4EE5\u4E0B", "under 70%", "70%\u672A\u6E80", "70% \uBBF8\uB9CC")], ["#76b7b2", "70\u201380%"], ["#4b8e89", "80\u201390%"], ["#2b5f5b", tr3("90% \u4EE5\u4E0A", "90%+", "90%\u4EE5\u4E0A", "90% \uC774\uC0C1")]].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("") + '</div><div class="wminfo" id="rt-info" aria-live="polite"></div>' + segButtons(
-      'data-st="o" aria-label="' + tr3("\u6392\u5E8F", "Sort", "\u4E26\u3079\u66FF\u3048", "\uC815\uB82C") + '"',
-      [["pax", tr3("\u65C5\u5BA2\u6700\u591A", "Most passengers", "\u65C5\u5BA2\u304C\u591A\u3044\u9806", "\uC5EC\uAC1D \uB9CE\uC740 \uC21C")], ["hi", tr3("\u6700\u6EFF", "Fullest", "\u642D\u4E57\u7387\u304C\u9AD8\u3044\u9806", "\uD0D1\uC2B9\uB960 \uB192\uC740 \uC21C")], ["lo", tr3("\u6700\u7A7A", "Emptiest", "\u642D\u4E57\u7387\u304C\u4F4E\u3044\u9806", "\uD0D1\uC2B9\uB960 \uB0AE\uC740 \uC21C")]],
+    `<section class="box wide" id="routes"><h2>${tr2("\u822A\u7DDA\u5730\u5716\u8207\u71B1\u9580\u822A\u9EDE", "Route map and top destinations", "\u8DEF\u7DDA\u5730\u56F3\u3068\u4EBA\u6C17\u306E\u5C31\u822A\u5730", "\uB178\uC120 \uC9C0\uB3C4\uC640 \uC778\uAE30 \uCDE8\uD56D\uC9C0")}</h2>` + segButtons('data-st="p" aria-label="' + tr2("\u671F\u9593", "Period", "\u671F\u9593", "\uAE30\uAC04") + '"', periods, periods[0][0]) + segButtons('data-st="s" aria-label="' + tr2("\u6A5F\u5834", "Airport", "\u7A7A\u6E2F", "\uACF5\uD56D") + '"', SCOPES2.map((c) => [c, c !== "ALL" ? ap(c) : all]), "ALL") + segButtons('data-wmview aria-label="' + tr2("\u5730\u5716\u7BC4\u570D", "Map view", "\u5730\u56F3\u306E\u7BC4\u56F2", "\uC9C0\uB3C4 \uBC94\uC704") + '"', [["asia", tr2("\u4E9E\u6D32", "Asia", "\u30A2\u30B8\u30A2", "\uC544\uC2DC\uC544")], ["world", tr2("\u5168\u7403", "World", "\u4E16\u754C", "\uC138\uACC4")]], "asia") + worldSvg(world, "rt-map", tr2("\u53F0\u7063\u98DB\u5F80\u5404\u57CE\u5E02\u7684\u822A\u7DDA\u5730\u5716", "Map of routes from Taiwan", "\u53F0\u6E7E\u304B\u3089\u5404\u90FD\u5E02\u3078\u306E\u8DEF\u7DDA\u5730\u56F3", "\uB300\uB9CC\uBC1C \uB178\uC120 \uC9C0\uB3C4")) + '<div class="wmleg"><span>' + tr2("\u7DDA\u8D8A\u7C97\u65C5\u5BA2\u8D8A\u591A\uFF1B\u984F\u8272\u662F\u8F09\u5BA2\u7387\uFF1A", "Thicker line = more passengers. Colour = load factor:", "\u7DDA\u304C\u592A\u3044\u307B\u3069\u65C5\u5BA2\u304C\u591A\u304F\u3001\u8272\u306F\u642D\u4E57\u7387\uFF1A", "\uC120\uC774 \uAD75\uC744\uC218\uB85D \uC5EC\uAC1D\uC774 \uB9CE\uACE0, \uC0C9\uC740 \uD0D1\uC2B9\uB960:") + "</span>" + [["#a9d3cf", tr2("70% \u4EE5\u4E0B", "under 70%", "70%\u672A\u6E80", "70% \uBBF8\uB9CC")], ["#76b7b2", "70\u201380%"], ["#4b8e89", "80\u201390%"], ["#2b5f5b", tr2("90% \u4EE5\u4E0A", "90%+", "90%\u4EE5\u4E0A", "90% \uC774\uC0C1")]].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("") + '</div><div class="wminfo" id="rt-info" aria-live="polite"></div>' + segButtons(
+      'data-st="o" aria-label="' + tr2("\u6392\u5E8F", "Sort", "\u4E26\u3079\u66FF\u3048", "\uC815\uB82C") + '"',
+      [["pax", tr2("\u65C5\u5BA2\u6700\u591A", "Most passengers", "\u65C5\u5BA2\u304C\u591A\u3044\u9806", "\uC5EC\uAC1D \uB9CE\uC740 \uC21C")], ["hi", tr2("\u6700\u6EFF", "Fullest", "\u642D\u4E57\u7387\u304C\u9AD8\u3044\u9806", "\uD0D1\uC2B9\uB960 \uB192\uC740 \uC21C")], ["lo", tr2("\u6700\u7A7A", "Emptiest", "\u642D\u4E57\u7387\u304C\u4F4E\u3044\u9806", "\uD0D1\uC2B9\uB960 \uB0AE\uC740 \uC21C")]],
       "pax"
-    ) + `<p class="note" id="rt-note"></p><div class="tables"><div><h3>${tr3("\u822A\u9EDE\uFF08\u9EDE\u4E00\u4E0B\u770B\u5404\u822A\u7A7A\u516C\u53F8\uFF09", "Destinations (tap for airlines)", "\u5C31\u822A\u5730\uFF08\u30BF\u30C3\u30D7\u3067\u822A\u7A7A\u4F1A\u793E\u5225\uFF09", "\uCDE8\uD56D\uC9C0(\uD0ED\uD558\uBA74 \uD56D\uACF5\uC0AC\uBCC4)")}</h3><table class="rt">${th}<tbody id="rt-routes"></tbody></table><button type="button" class="more" id="rt-more" hidden></button></div><div><h3>${tr3("\u822A\u7A7A\u516C\u53F8", "Airlines", "\u822A\u7A7A\u4F1A\u793E", "\uD56D\uACF5\uC0AC")}</h3><table class="rt">${tha}<tbody id="rt-airlines"></tbody></table></div></div><p class="note">${tr3("\u570B\u969B\u53CA\u5169\u5CB8\u5B9A\u671F\u822A\u73ED\uFF0C\u542B\u6240\u6709\u6A5F\u5834\u9032\u51FA\uFF08\u5165\u5883\uFF0B\u51FA\u5883\uFF09\u3002\u8F09\u5BA2\u7387\uFF1D\u8F09\u5BA2\u4EBA\u6578\xF7\u5EA7\u4F4D\u6578\u3002", "Scheduled international and mainland China flights, arrivals plus departures. Load factor = passengers \xF7 seats.", "\u56FD\u969B\u7DDA\u30FB\u4E2D\u56FD\u5927\u9678\u7DDA\u306E\u5B9A\u671F\u4FBF\u3001\u5168\u7A7A\u6E2F\u306E\u5230\u7740\uFF0B\u51FA\u767A\u3002\u642D\u4E57\u7387\uFF1D\u65C5\u5BA2\u6570\xF7\u5EA7\u5E2D\u6570\u3002", "\uAD6D\uC81C\uC120\xB7\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120 \uC815\uAE30\uD3B8, \uC804\uCCB4 \uACF5\uD56D\uC758 \uB3C4\uCC29+\uCD9C\uBC1C. \uD0D1\uC2B9\uB960 = \uC5EC\uAC1D \uC218 \xF7 \uC88C\uC11D \uC218.")}</p></section>`
+    ) + `<p class="note" id="rt-note"></p><div class="tables"><div><h3>${tr2("\u822A\u9EDE\uFF08\u9EDE\u4E00\u4E0B\u770B\u5404\u822A\u7A7A\u516C\u53F8\uFF09", "Destinations (tap for airlines)", "\u5C31\u822A\u5730\uFF08\u30BF\u30C3\u30D7\u3067\u822A\u7A7A\u4F1A\u793E\u5225\uFF09", "\uCDE8\uD56D\uC9C0(\uD0ED\uD558\uBA74 \uD56D\uACF5\uC0AC\uBCC4)")}</h3><table class="rt">${th}<tbody id="rt-routes"></tbody></table><button type="button" class="more" id="rt-more" hidden></button></div><div><h3>${tr2("\u822A\u7A7A\u516C\u53F8", "Airlines", "\u822A\u7A7A\u4F1A\u793E", "\uD56D\uACF5\uC0AC")}</h3><table class="rt">${tha}<tbody id="rt-airlines"></tbody></table></div></div><p class="note">${tr2("\u570B\u969B\u53CA\u5169\u5CB8\u5B9A\u671F\u822A\u73ED\uFF0C\u542B\u6240\u6709\u6A5F\u5834\u9032\u51FA\uFF08\u5165\u5883\uFF0B\u51FA\u5883\uFF09\u3002\u8F09\u5BA2\u7387\uFF1D\u8F09\u5BA2\u4EBA\u6578\xF7\u5EA7\u4F4D\u6578\u3002", "Scheduled international and mainland China flights, arrivals plus departures. Load factor = passengers \xF7 seats.", "\u56FD\u969B\u7DDA\u30FB\u4E2D\u56FD\u5927\u9678\u7DDA\u306E\u5B9A\u671F\u4FBF\u3001\u5168\u7A7A\u6E2F\u306E\u5230\u7740\uFF0B\u51FA\u767A\u3002\u642D\u4E57\u7387\uFF1D\u65C5\u5BA2\u6570\xF7\u5EA7\u5E2D\u6570\u3002", "\uAD6D\uC81C\uC120\xB7\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120 \uC815\uAE30\uD3B8, \uC804\uCCB4 \uACF5\uD56D\uC758 \uB3C4\uCC29+\uCD9C\uBC1C. \uD0D1\uC2B9\uB960 = \uC5EC\uAC1D \uC218 \xF7 \uC88C\uC11D \uC218.")}</p></section>`
   );
   const scopes = SCOPES2.filter((c) => lf[c] && Object.keys(lf[c]).length);
   blocks.push(
-    `<section class="box"><h2>${tr3("\u5B9A\u671F\u822A\u73ED\u8F09\u5BA2\u7387", "Monthly load factor", "\u5B9A\u671F\u4FBF\u306E\u642D\u4E57\u7387", "\uC815\uAE30\uD3B8 \uD0D1\uC2B9\uB960")}</h2>` + segButtons('data-swap aria-label="' + tr3("\u6A5F\u5834", "Airport", "\u7A7A\u6E2F", "\uACF5\uD56D") + '"', scopes.map((c) => [c, c !== "ALL" ? ap(c) : all]), "ALL") + `<p class="tip">${tr3("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u6708\u6578\u5B57", "Hover or tap the chart to see each month", "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u5404\u6708\u306E\u6570\u5024\u3092\u8868\u793A", "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC6D4\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4")}</p>` + scopes.map((c) => lfChart(lf, routes, c)).join("") + `<p class="note">${tr3("\u570B\u969B\u53CA\u5169\u5CB8\u5B9A\u671F\u822A\u73ED\u3002", "Scheduled international and mainland China flights.", "\u56FD\u969B\u7DDA\u30FB\u4E2D\u56FD\u5927\u9678\u7DDA\u306E\u5B9A\u671F\u4FBF\u3002", "\uAD6D\uC81C\uC120\xB7\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120 \uC815\uAE30\uD3B8.")}</p></section>`
+    `<section class="box"><h2>${tr2("\u5B9A\u671F\u822A\u73ED\u8F09\u5BA2\u7387", "Monthly load factor", "\u5B9A\u671F\u4FBF\u306E\u642D\u4E57\u7387", "\uC815\uAE30\uD3B8 \uD0D1\uC2B9\uB960")}</h2>` + segButtons('data-swap aria-label="' + tr2("\u6A5F\u5834", "Airport", "\u7A7A\u6E2F", "\uACF5\uD56D") + '"', scopes.map((c) => [c, c !== "ALL" ? ap(c) : all]), "ALL") + `<p class="tip">${tr2("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u6708\u6578\u5B57", "Hover or tap the chart to see each month", "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u5404\u6708\u306E\u6570\u5024\u3092\u8868\u793A", "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC6D4\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4")}</p>` + scopes.map((c) => lfChart(lf, routes, c)).join("") + `<p class="note">${tr2("\u570B\u969B\u53CA\u5169\u5CB8\u5B9A\u671F\u822A\u73ED\u3002", "Scheduled international and mainland China flights.", "\u56FD\u969B\u7DDA\u30FB\u4E2D\u56FD\u5927\u9678\u7DDA\u306E\u5B9A\u671F\u4FBF\u3002", "\uAD6D\uC81C\uC120\xB7\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120 \uC815\uAE30\uD3B8.")}</p></section>`
   );
   const topDest = Object.entries(defaultdictSum(routes[last] || [], "ALL")).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const lfTxt = cur ? `${f12(cur.pax / cur.seats * 100)}%` : "";
@@ -3317,11 +2851,11 @@ function page4(world, { seg: seg2, airports, lf, routes, ytd: ytdThrough }) {
     ${foot}
   </footer>
 </div>`;
-  return { title, desc, url: `${SITE3}/${PREFIX3[S.LANG]}flights/`, wrap, json, last };
+  return { title, desc, url: `${SITE2}/${PREFIX3[S.LANG]}flights/`, wrap, json, last };
 }
-function routeKeys(seg2, lf) {
+function routeKeys(seg, lf) {
   const lfa = lf.ALL || {};
-  const cands = Object.keys(lfa).length ? Object.keys(lfa) : Object.keys(seg2).filter((p) => p.length === 7);
+  const cands = Object.keys(lfa).length ? Object.keys(lfa) : Object.keys(seg).filter((p) => p.length === 7);
   if (!cands.length) return [];
   const last = cands.reduce((a, b) => b > a ? b : a);
   const y = parseInt(last.slice(0, 4), 10);
@@ -3335,7 +2869,7 @@ function routeKeys(seg2, lf) {
 
 // src/travel_page.js
 var { MON: MON6, PREFIX: PREFIX4, W: W4, H: H3 } = bb;
-var SITE4 = "https://taiwandata.info";
+var SITE3 = "https://taiwandata.info";
 var f13 = (x) => fmt(x, ".1f");
 var j = JSON.stringify;
 function sgn(now, before) {
@@ -3349,18 +2883,18 @@ function ymFull(p) {
   return S.EN ? `${MON6[m - 1]} ${y}` : S.JA ? `${y}\u5E74${m}\u6708` : S.KO ? `${y}\uB144 ${m}\uC6D4` : `${y} \u5E74 ${m} \u6708`;
 }
 var mk = (y, i) => `${y}-${String(i).padStart(2, "0")}`;
-function ytdPrev(seg2, y, m, keys) {
+function ytdPrev(seg, y, m, keys) {
   const mm = [];
   for (let i = 1; i <= m; i++) mm.push(mk(y, i));
   const o = {};
-  if (mm.every((k) => k in seg2)) {
-    for (const k of keys) o[k] = mm.reduce((s, x) => s + seg2[x][k], 0);
+  if (mm.every((k) => k in seg)) {
+    for (const k of keys) o[k] = mm.reduce((s, x) => s + seg[x][k], 0);
     return o;
   }
   const rest = [];
   for (let i = m + 1; i <= 12; i++) rest.push(mk(y, i));
-  if (String(y) in seg2 && rest.every((k) => k in seg2)) {
-    for (const k of keys) o[k] = seg2[String(y)][k] - rest.reduce((s, x) => s + seg2[x][k], 0);
+  if (String(y) in seg && rest.every((k) => k in seg)) {
+    for (const k of keys) o[k] = seg[String(y)][k] - rest.reduce((s, x) => s + seg[x][k], 0);
     return o;
   }
   return null;
@@ -3381,7 +2915,7 @@ function byYear(rows3, key = "place") {
   }
   return out;
 }
-function load5(files) {
+function load4(files) {
   const inbound = byYear(readCSV(files["inbound.csv"])), outbound = byYear(readCSV(files["outbound.csv"]));
   const totals = /* @__PURE__ */ new Map();
   for (const r of readCSV(files["totals.csv"])) totals.set(parseInt(r.year, 10), [parseInt(r.inbound || "0", 10), parseInt(r.outbound || "0", 10)]);
@@ -3413,63 +2947,63 @@ function barsHtml(cur, prev, names, limit) {
   }
   return out;
 }
-function page5(world, { inbound, outbound, totals, purpose, port }, { seg: seg2, airports }) {
+function page4(world, { inbound, outbound, totals, purpose, port }, { seg, airports }) {
   let y = -Infinity;
   for (const [yy, [i, o]] of totals) if (i && o && yy > y) y = yy;
   const [ti, to] = totals.get(y);
   const [pi, po] = totals.get(y - 1) || [0, 0];
   const pre = totals.get(2019);
   const one = (label, cls, v, before, preV) => {
-    const rec = preV && y > 2019 ? `<div class="yoy">${tr3("\u75AB\u60C5\u524D 2019 \u5E74\u7684", "", "\u30B3\u30ED\u30CA\u524D\u306E2019\u5E74\u306E", "\uCF54\uB85C\uB098 \uC774\uC804 2019\uB144 \uB300\uBE44")} <b>${fmt(v / preV * 100, ".0f")}%</b>${tr3("", " of the 2019 (pre-Covid) level", "", "")}</div>` : "";
-    return `<div><div class="k"><i style="background:var(--${cls})"></i>${label}</div><div class="v">${n3(v)}<small>${tr3("\u4EBA\u6B21", "", "\u4EBA", "\uBA85")}</small></div><div class="yoy">${tr3("\u6BD4\u524D\u4E00\u5E74", "vs previous year", "\u524D\u5E74\u6BD4", "\uC804\uB144 \uB300\uBE44")} <b>${pct2(v, before)}</b></div>${rec}</div>`;
+    const rec = preV && y > 2019 ? `<div class="yoy">${tr2("\u75AB\u60C5\u524D 2019 \u5E74\u7684", "", "\u30B3\u30ED\u30CA\u524D\u306E2019\u5E74\u306E", "\uCF54\uB85C\uB098 \uC774\uC804 2019\uB144 \uB300\uBE44")} <b>${fmt(v / preV * 100, ".0f")}%</b>${tr2("", " of the 2019 (pre-Covid) level", "", "")}</div>` : "";
+    return `<div><div class="k"><i style="background:var(--${cls})"></i>${label}</div><div class="v">${n3(v)}<small>${tr2("\u4EBA\u6B21", "", "\u4EBA", "\uBA85")}</small></div><div class="yoy">${tr2("\u6BD4\u524D\u4E00\u5E74", "vs previous year", "\u524D\u5E74\u6BD4", "\uC804\uB144 \uB300\uBE44")} <b>${pct2(v, before)}</b></div>${rec}</div>`;
   };
-  const hero = `<section class="box"><h2>${tr3(`${y} \u5E74\u5168\u5E74`, `Full year ${y}`, `${y}\u5E74\uFF08\u901A\u5E74\uFF09`, `${y}\uB144(\uC5F0\uAC04)`)}</h2><div class="duo">` + one(tr3("\u4F86\u53F0\u65C5\u5BA2", "Visitors to Taiwan", "\u8A2A\u53F0\u5BA2", "\uB300\uB9CC \uBC29\uBB38\uAC1D"), "in", ti, pi, pre && pre[0]) + one(tr3("\u570B\u4EBA\u51FA\u570B", "Outbound trips by Taiwanese", "\u53F0\u6E7E\u4EBA\u306E\u51FA\u56FD", "\uB300\uB9CC\uC778 \uCD9C\uAD6D\uC790"), "out", to, po, pre && pre[1]) + `</div><p class="note">${tr3("\u89C0\u5149\u7F72\u6BCF\u5E74\u516C\u5E03\u4E00\u6B21\u5168\u5E74\u7D71\u8A08\u3002", "Published once a year by the Tourism Administration.", "\u4EA4\u901A\u90E8\u89B3\u5149\u7F72\u304C\u5E741\u56DE\u3001\u901A\u5E74\u306E\u7D71\u8A08\u3092\u767A\u8868\u3057\u307E\u3059\u3002", "\uAD50\uD1B5\uBD80 \uAD00\uAD11\uC11C\uAC00 1\uB144\uC5D0 \uD55C \uBC88 \uC5F0\uAC04 \uD1B5\uACC4\uB97C \uBC1C\uD45C\uD569\uB2C8\uB2E4.")}</p></section>`;
+  const hero = `<section class="box"><h2>${tr2(`${y} \u5E74\u5168\u5E74`, `Full year ${y}`, `${y}\u5E74\uFF08\u901A\u5E74\uFF09`, `${y}\uB144(\uC5F0\uAC04)`)}</h2><div class="duo">` + one(tr2("\u4F86\u53F0\u65C5\u5BA2", "Visitors to Taiwan", "\u8A2A\u53F0\u5BA2", "\uB300\uB9CC \uBC29\uBB38\uAC1D"), "in", ti, pi, pre && pre[0]) + one(tr2("\u570B\u4EBA\u51FA\u570B", "Outbound trips by Taiwanese", "\u53F0\u6E7E\u4EBA\u306E\u51FA\u56FD", "\uB300\uB9CC\uC778 \uCD9C\uAD6D\uC790"), "out", to, po, pre && pre[1]) + `</div><p class="note">${tr2("\u89C0\u5149\u7F72\u6BCF\u5E74\u516C\u5E03\u4E00\u6B21\u5168\u5E74\u7D71\u8A08\u3002", "Published once a year by the Tourism Administration.", "\u4EA4\u901A\u90E8\u89B3\u5149\u7F72\u304C\u5E741\u56DE\u3001\u901A\u5E74\u306E\u7D71\u8A08\u3092\u767A\u8868\u3057\u307E\u3059\u3002", "\uAD50\uD1B5\uBD80 \uAD00\uAD11\uC11C\uAC00 1\uB144\uC5D0 \uD55C \uBC88 \uC5F0\uAC04 \uD1B5\uACC4\uB97C \uBC1C\uD45C\uD569\uB2C8\uB2E4.")}</p></section>`;
   let latest = "", airBox = "", barsBox = "", ytdBox = "";
-  const months = Object.keys(seg2).filter((p) => p.length === 7).sort();
+  const months = Object.keys(seg).filter((p) => p.length === 7).sort();
   if (months.length) {
     const last = months[months.length - 1];
     const ly = parseInt(last.slice(0, 4), 10), lm = parseInt(last.slice(5), 10);
     const items = [
-      [tr3("\u570B\u969B", "International", "\u56FD\u969B\u7DDA", "\uAD6D\uC81C\uC120"), "intl", "pax_intl"],
-      [tr3("\u5169\u5CB8", "Mainland China", "\u4E2D\u56FD\u5927\u9678\u7DDA", "\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120"), "cross", "pax_cross"],
-      [tr3("\u570B\u5167", "Domestic", "\u56FD\u5185\u7DDA", "\uAD6D\uB0B4\uC120"), "dom", "pax_dom"]
+      [tr2("\u570B\u969B", "International", "\u56FD\u969B\u7DDA", "\uAD6D\uC81C\uC120"), "intl", "pax_intl"],
+      [tr2("\u5169\u5CB8", "Mainland China", "\u4E2D\u56FD\u5927\u9678\u7DDA", "\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120"), "cross", "pax_cross"],
+      [tr2("\u570B\u5167", "Domestic", "\u56FD\u5185\u7DDA", "\uAD6D\uB0B4\uC120"), "dom", "pax_dom"]
     ];
     const keys = ["pax", ...items.map((x) => x[2])];
     const block = (x, prev, vs) => {
       const d = sgn(x.pax, prev && prev.pax);
       const split = '<dl class="split">' + items.map(([k, c, f]) => `<div><dt><i style="background:var(--${c})"></i>${k}</dt><dd>${wan(x[f])}${prev ? "<small>" + sgn(x[f], prev[f]) + "</small>" : ""}</dd></div>`).join("") + "</dl>";
-      return `<div class="big">${n3(x.pax)}<small>${tr3("\u4EBA\u6B21", "", "\u4EBA", "\uBA85")}</small></div><div class="yoy">${vs} ${d || tr3("\uFF08\u53BB\u5E74\u8CC7\u6599\u5C1A\u672A\u6536\u9304\uFF09", "(no data for last year yet)", "\uFF08\u524D\u5E74\u306E\u30C7\u30FC\u30BF\u306F\u672A\u53CE\u9332\uFF09", "(\uC804\uB144 \uB370\uC774\uD130\uB294 \uC544\uC9C1 \uC5C6\uC74C)")}</div>${split}`;
+      return `<div class="big">${n3(x.pax)}<small>${tr2("\u4EBA\u6B21", "", "\u4EBA", "\uBA85")}</small></div><div class="yoy">${vs} ${d || tr2("\uFF08\u53BB\u5E74\u8CC7\u6599\u5C1A\u672A\u6536\u9304\uFF09", "(no data for last year yet)", "\uFF08\u524D\u5E74\u306E\u30C7\u30FC\u30BF\u306F\u672A\u53CE\u9332\uFF09", "(\uC804\uB144 \uB370\uC774\uD130\uB294 \uC544\uC9C1 \uC5C6\uC74C)")}</div>${split}`;
     };
-    const prevMonth = (p) => seg2[`${parseInt(p.slice(0, 4), 10) - 1}-${p.slice(5)}`];
+    const prevMonth = (p) => seg[`${parseInt(p.slice(0, 4), 10) - 1}-${p.slice(5)}`];
     let pickM = months.filter((p) => prevMonth(p));
     if (!pickM.length) pickM = [last];
-    const panes = pickM.map((p) => `<div data-mpane="${p}"${p === last ? "" : " hidden"}>${block(seg2[p], prevMonth(p), tr3("\u6BD4\u53BB\u5E74\u540C\u6708", "vs same month last year", "\u524D\u5E74\u540C\u6708\u6BD4", "\uC804\uB144 \uB3D9\uC6D4 \uB300\uBE44"))}</div>`).join("");
+    const panes = pickM.map((p) => `<div data-mpane="${p}"${p === last ? "" : " hidden"}>${block(seg[p], prevMonth(p), tr2("\u6BD4\u53BB\u5E74\u540C\u6708", "vs same month last year", "\u524D\u5E74\u540C\u6708\u6BD4", "\uC804\uB144 \uB3D9\uC6D4 \uB300\uBE44"))}</div>`).join("");
     const opts = pickM.slice().reverse().map((p) => `<option value="${p}"${p === last ? " selected" : ""}>${ymFull(p)}</option>`).join("");
-    latest = `<section class="box"><h2><select id="mpick" aria-label="${tr3("\u6708\u4EFD", "Month", "\u6708", "\uC6D4")}">${opts}</select>${tr3("\u30FB\u5168\u53F0\u6A5F\u5834\u65C5\u5BA2", " \xB7 airport passengers in Taiwan", "\u30FB\u53F0\u6E7E\u306E\u7A7A\u6E2F\u306E\u65C5\u5BA2\u6570", " \xB7 \uB300\uB9CC \uACF5\uD56D \uC5EC\uAC1D \uC218")}</h2>${panes}<p class="note">${tr3("\u542B\u5165\u5883\u3001\u51FA\u5883\u53CA\u904E\u5883\u65C5\u5BA2\uFF1B\u6C11\u822A\u5C40\u6BCF\u6708\u516C\u5E03\u3002", "Arrivals, departures and transit; published monthly by the Civil Aeronautics Administration.", "\u5230\u7740\u30FB\u51FA\u767A\u30FB\u4E57\u308A\u7D99\u304E\u306E\u65C5\u5BA2\u3092\u542B\u3080\u3002\u6C11\u7528\u822A\u7A7A\u5C40\u304C\u6BCE\u6708\u767A\u8868\u3002", "\uB3C4\uCC29\xB7\uCD9C\uBC1C\xB7\uD658\uC2B9 \uC5EC\uAC1D \uD3EC\uD568. \uAD50\uD1B5\uBD80 \uBBFC\uC6A9\uD56D\uACF5\uAD6D\uC774 \uB9E4\uC6D4 \uBC1C\uD45C.")}</p></section>`;
+    latest = `<section class="box"><h2><select id="mpick" aria-label="${tr2("\u6708\u4EFD", "Month", "\u6708", "\uC6D4")}">${opts}</select>${tr2("\u30FB\u5168\u53F0\u6A5F\u5834\u65C5\u5BA2", " \xB7 airport passengers in Taiwan", "\u30FB\u53F0\u6E7E\u306E\u7A7A\u6E2F\u306E\u65C5\u5BA2\u6570", " \xB7 \uB300\uB9CC \uACF5\uD56D \uC5EC\uAC1D \uC218")}</h2>${panes}<p class="note">${tr2("\u542B\u5165\u5883\u3001\u51FA\u5883\u53CA\u904E\u5883\u65C5\u5BA2\uFF1B\u6C11\u822A\u5C40\u6BCF\u6708\u516C\u5E03\u3002", "Arrivals, departures and transit; published monthly by the Civil Aeronautics Administration.", "\u5230\u7740\u30FB\u51FA\u767A\u30FB\u4E57\u308A\u7D99\u304E\u306E\u65C5\u5BA2\u3092\u542B\u3080\u3002\u6C11\u7528\u822A\u7A7A\u5C40\u304C\u6BCE\u6708\u767A\u8868\u3002", "\uB3C4\uCC29\xB7\uCD9C\uBC1C\xB7\uD658\uC2B9 \uC5EC\uAC1D \uD3EC\uD568. \uAD50\uD1B5\uBD80 \uBBFC\uC6A9\uD56D\uACF5\uAD6D\uC774 \uB9E4\uC6D4 \uBC1C\uD45C.")}</p></section>`;
     const ym2 = [];
     for (let i = 1; i <= lm; i++) ym2.push(mk(ly, i));
     let ytd = null;
-    if (ym2.every((k) => k in seg2)) {
+    if (ym2.every((k) => k in seg)) {
       ytd = {};
-      for (const k of keys) ytd[k] = ym2.reduce((s, x) => s + seg2[x][k], 0);
+      for (const k of keys) ytd[k] = ym2.reduce((s, x) => s + seg[x][k], 0);
     }
     if (ytd) {
-      ytdBox = `<section class="box"><h2>${tr3(`${ly} \u5E74 1\uFF5E${lm} \u6708\u7D2F\u8A08\u30FB\u5168\u53F0\u6A5F\u5834\u65C5\u5BA2`, `Year to date (Jan\u2013${MON6[lm - 1]} ${ly}): airport passengers`, `${ly}\u5E741\uFF5E${lm}\u6708\u306E\u7D2F\u8A08\u30FB\u53F0\u6E7E\u306E\u7A7A\u6E2F\u306E\u65C5\u5BA2\u6570`, `${ly}\uB144 1~${lm}\uC6D4 \uB204\uACC4 \xB7 \uB300\uB9CC \uACF5\uD56D \uC5EC\uAC1D \uC218`)}</h2>` + block(ytd, ytdPrev(seg2, ly - 1, lm, keys), tr3("\u6BD4\u53BB\u5E74\u540C\u671F", "vs same period last year", "\u524D\u5E74\u540C\u671F\u6BD4", "\uC804\uB144 \uB3D9\uAE30 \uB300\uBE44")) + `<p class="note">${tr3("\u4ECA\u5E74\u5230\u6700\u65B0\u6708\u4EFD\u7684\u5408\u8A08\u3002", "Total from January to the latest month.", "1\u6708\u304B\u3089\u6700\u65B0\u6708\u307E\u3067\u306E\u5408\u8A08\u3002", "1\uC6D4\uBD80\uD130 \uCD5C\uC2E0 \uC6D4\uAE4C\uC9C0\uC758 \uD569\uACC4.")}</p></section>`;
+      ytdBox = `<section class="box"><h2>${tr2(`${ly} \u5E74 1\uFF5E${lm} \u6708\u7D2F\u8A08\u30FB\u5168\u53F0\u6A5F\u5834\u65C5\u5BA2`, `Year to date (Jan\u2013${MON6[lm - 1]} ${ly}): airport passengers`, `${ly}\u5E741\uFF5E${lm}\u6708\u306E\u7D2F\u8A08\u30FB\u53F0\u6E7E\u306E\u7A7A\u6E2F\u306E\u65C5\u5BA2\u6570`, `${ly}\uB144 1~${lm}\uC6D4 \uB204\uACC4 \xB7 \uB300\uB9CC \uACF5\uD56D \uC5EC\uAC1D \uC218`)}</h2>` + block(ytd, ytdPrev(seg, ly - 1, lm, keys), tr2("\u6BD4\u53BB\u5E74\u540C\u671F", "vs same period last year", "\u524D\u5E74\u540C\u671F\u6BD4", "\uC804\uB144 \uB3D9\uAE30 \uB300\uBE44")) + `<p class="note">${tr2("\u4ECA\u5E74\u5230\u6700\u65B0\u6708\u4EFD\u7684\u5408\u8A08\u3002", "Total from January to the latest month.", "1\u6708\u304B\u3089\u6700\u65B0\u6708\u307E\u3067\u306E\u5408\u8A08\u3002", "1\uC6D4\uBD80\uD130 \uCD5C\uC2E0 \uC6D4\uAE4C\uC9C0\uC758 \uD569\uACC4.")}</p></section>`;
     }
-    airBox = `<section class="box"><h2>${tr3(`\u5404\u6A5F\u5834\u65C5\u5BA2\uFF08${ly} \u5E74 ${lm} \u6708\uFF09`, `Passengers by airport (${MON6[lm - 1]} ${ly})`, `\u7A7A\u6E2F\u5225\u306E\u65C5\u5BA2\u6570\uFF08${ly}\u5E74${lm}\u6708\uFF09`, `\uACF5\uD56D\uBCC4 \uC5EC\uAC1D \uC218(${ly}\uB144 ${lm}\uC6D4)`)}</h2><p class="note" style="margin:0 0 6px">${tr3("\u53F3\u908A\u662F\u6BD4\u53BB\u5E74\u540C\u6708", "Right: change vs. the same month last year", "\u53F3\u5074\u306F\u524D\u5E74\u540C\u6708\u6BD4", "\uC624\uB978\uCABD\uC740 \uC804\uB144 \uB3D9\uC6D4 \uB300\uBE44")}</p><ul class="hbars in">${airportList(airports, last)}</ul></section>`;
+    airBox = `<section class="box"><h2>${tr2(`\u5404\u6A5F\u5834\u65C5\u5BA2\uFF08${ly} \u5E74 ${lm} \u6708\uFF09`, `Passengers by airport (${MON6[lm - 1]} ${ly})`, `\u7A7A\u6E2F\u5225\u306E\u65C5\u5BA2\u6570\uFF08${ly}\u5E74${lm}\u6708\uFF09`, `\uACF5\uD56D\uBCC4 \uC5EC\uAC1D \uC218(${ly}\uB144 ${lm}\uC6D4)`)}</h2><p class="note" style="margin:0 0 6px">${tr2("\u53F3\u908A\u662F\u6BD4\u53BB\u5E74\u540C\u6708", "Right: change vs. the same month last year", "\u53F3\u5074\u306F\u524D\u5E74\u540C\u6708\u6BD4", "\uC624\uB978\uCABD\uC740 \uC804\uB144 \uB3D9\uC6D4 \uB300\uBE44")}</p><ul class="hbars in">${airportList(airports, last)}</ul></section>`;
     const recent2 = months.slice(-24);
-    barsBox = `<section class="box"><h2>${tr3("\u6BCF\u6708\u6A5F\u5834\u65C5\u5BA2", "Airport passengers per month", "\u7A7A\u6E2F\u306E\u6708\u5225\u65C5\u5BA2\u6570", "\uACF5\uD56D \uC6D4\uBCC4 \uC5EC\uAC1D \uC218")}</h2><p class="legend"><i class="sq" style="background:var(--intl)"></i>${tr3("\u570B\u969B", "International", "\u56FD\u969B\u7DDA", "\uAD6D\uC81C\uC120")}<i class="sq" style="background:var(--cross)"></i>${tr3("\u5169\u5CB8", "Mainland China", "\u4E2D\u56FD\u5927\u9678\u7DDA", "\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120")}<i class="sq" style="background:var(--dom)"></i>${tr3("\u570B\u5167", "Domestic", "\u56FD\u5185\u7DDA", "\uAD6D\uB0B4\uC120")}</p><p class="tip">${tr3("\u6ED1\u904E\u6216\u9EDE\u9577\u689D\u770B\u7576\u6708\u6578\u5B57", "Hover or tap a bar to see that month", "\u68D2\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u305D\u306E\u6708\u306E\u6570\u5024\u3092\u8868\u793A", "\uB9C9\uB300\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uD574\uB2F9 \uC6D4\uC758 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4")}</p><svg class="chart bd" viewBox="0 0 ${W4} ${H3}" role="img" aria-label="${tr3("\u6BCF\u6708\u6A5F\u5834\u65C5\u5BA2\u4EBA\u6B21", "Airport passengers per month", "\u7A7A\u6E2F\u306E\u6708\u5225\u65C5\u5BA2\u6570", "\uACF5\uD56D \uC6D4\uBCC4 \uC5EC\uAC1D \uC218")}">${paxBars(seg2, recent2)}</svg></section>`;
+    barsBox = `<section class="box"><h2>${tr2("\u6BCF\u6708\u6A5F\u5834\u65C5\u5BA2", "Airport passengers per month", "\u7A7A\u6E2F\u306E\u6708\u5225\u65C5\u5BA2\u6570", "\uACF5\uD56D \uC6D4\uBCC4 \uC5EC\uAC1D \uC218")}</h2><p class="legend"><i class="sq" style="background:var(--intl)"></i>${tr2("\u570B\u969B", "International", "\u56FD\u969B\u7DDA", "\uAD6D\uC81C\uC120")}<i class="sq" style="background:var(--cross)"></i>${tr2("\u5169\u5CB8", "Mainland China", "\u4E2D\u56FD\u5927\u9678\u7DDA", "\uC911\uAD6D \uBCF8\uD1A0 \uB178\uC120")}<i class="sq" style="background:var(--dom)"></i>${tr2("\u570B\u5167", "Domestic", "\u56FD\u5185\u7DDA", "\uAD6D\uB0B4\uC120")}</p><p class="tip">${tr2("\u6ED1\u904E\u6216\u9EDE\u9577\u689D\u770B\u7576\u6708\u6578\u5B57", "Hover or tap a bar to see that month", "\u68D2\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u305D\u306E\u6708\u306E\u6570\u5024\u3092\u8868\u793A", "\uB9C9\uB300\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uD574\uB2F9 \uC6D4\uC758 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4")}</p><svg class="chart bd" viewBox="0 0 ${W4} ${H3}" role="img" aria-label="${tr2("\u6BCF\u6708\u6A5F\u5834\u65C5\u5BA2\u4EBA\u6B21", "Airport passengers per month", "\u7A7A\u6E2F\u306E\u6708\u5225\u65C5\u5BA2\u6570", "\uACF5\uD56D \uC6D4\uBCC4 \uC5EC\uAC1D \uC218")}">${paxBars(seg, recent2)}</svg></section>`;
   }
   const yrs = [...totals.keys()].sort((a, b) => a - b).filter((yy) => yy >= 1990 && yy <= y);
   const T5 = (yy) => totals.get(yy);
-  let tips = yrs.map((yy) => tr3(`${yy} \u5E74\uFF1A\u4F86\u53F0 ${n3(T5(yy)[0])}\u3001\u51FA\u570B ${n3(T5(yy)[1])}`, `${yy}: ${n3(T5(yy)[0])} visitors, ${n3(T5(yy)[1])} trips abroad`, `${yy}\u5E74\uFF1A\u8A2A\u53F0 ${n3(T5(yy)[0])}\u3001\u51FA\u56FD ${n3(T5(yy)[1])}`, `${yy}\uB144: \uBC29\uBB38 ${n3(T5(yy)[0])}, \uCD9C\uAD6D ${n3(T5(yy)[1])}`));
+  let tips = yrs.map((yy) => tr2(`${yy} \u5E74\uFF1A\u4F86\u53F0 ${n3(T5(yy)[0])}\u3001\u51FA\u570B ${n3(T5(yy)[1])}`, `${yy}: ${n3(T5(yy)[0])} visitors, ${n3(T5(yy)[1])} trips abroad`, `${yy}\u5E74\uFF1A\u8A2A\u53F0 ${n3(T5(yy)[0])}\u3001\u51FA\u56FD ${n3(T5(yy)[1])}`, `${yy}\uB144: \uBC29\uBB38 ${n3(T5(yy)[0])}, \uCD9C\uAD6D ${n3(T5(yy)[1])}`));
   const labels = yrs.map((yy, i) => [i, String(yy), yy]).filter(([i, , yy]) => yy % 10 === 0 && yy < yrs[yrs.length - 1] - 4 || i === yrs.length - 1).map(([i, t]) => [i, t]);
   const trend = box(
-    tr3(`\u6B77\u5E74\u4F86\u53F0\u8207\u51FA\u570B\u4EBA\u6B21\uFF08${yrs[0]}\uFF5E${y}\uFF09`, `Visitors and trips abroad, ${yrs[0]}\u2013${y}`, `\u8A2A\u53F0\u5BA2\u6570\u3068\u51FA\u56FD\u8005\u6570\u306E\u63A8\u79FB\uFF08${yrs[0]}\uFF5E${y}\u5E74\uFF09`, `\uB300\uB9CC \uBC29\uBB38\uAC1D\uACFC \uCD9C\uAD6D\uC790 \uCD94\uC774(${yrs[0]}~${y}\uB144)`),
-    `<p class="legend"><span class="k b"></span>${tr3("\u4F86\u53F0\u65C5\u5BA2", "Visitors to Taiwan", "\u8A2A\u53F0\u5BA2", "\uB300\uB9CC \uBC29\uBB38\uAC1D")}<span class="k d"></span>${tr3("\u570B\u4EBA\u51FA\u570B", "Outbound trips", "\u53F0\u6E7E\u4EBA\u306E\u51FA\u56FD", "\uB300\uB9CC\uC778 \uCD9C\uAD6D\uC790")}</p>`,
+    tr2(`\u6B77\u5E74\u4F86\u53F0\u8207\u51FA\u570B\u4EBA\u6B21\uFF08${yrs[0]}\uFF5E${y}\uFF09`, `Visitors and trips abroad, ${yrs[0]}\u2013${y}`, `\u8A2A\u53F0\u5BA2\u6570\u3068\u51FA\u56FD\u8005\u6570\u306E\u63A8\u79FB\uFF08${yrs[0]}\uFF5E${y}\u5E74\uFF09`, `\uB300\uB9CC \uBC29\uBB38\uAC1D\uACFC \uCD9C\uAD6D\uC790 \uCD94\uC774(${yrs[0]}~${y}\uB144)`),
+    `<p class="legend"><span class="k b"></span>${tr2("\u4F86\u53F0\u65C5\u5BA2", "Visitors to Taiwan", "\u8A2A\u53F0\u5BA2", "\uB300\uB9CC \uBC29\uBB38\uAC1D")}<span class="k d"></span>${tr2("\u570B\u4EBA\u51FA\u570B", "Outbound trips", "\u53F0\u6E7E\u4EBA\u306E\u51FA\u56FD", "\uB300\uB9CC\uC778 \uCD9C\uAD6D\uC790")}</p>`,
     linesChart(yrs.length, [["b", yrs.map((yy) => T5(yy)[0])], ["d", yrs.map((yy) => T5(yy)[1])]], labels, tips, true),
-    tr3("\u6B77\u5E74\u4F86\u53F0\u65C5\u5BA2\u8207\u570B\u4EBA\u51FA\u570B\u4EBA\u6B21\u6298\u7DDA\u5716", "Visitors to Taiwan and trips abroad by year", "\u8A2A\u53F0\u5BA2\u6570\u3068\u53F0\u6E7E\u4EBA\u306E\u51FA\u56FD\u8005\u6570\u306E\u63A8\u79FB\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5", "\uB300\uB9CC \uBC29\uBB38\uAC1D\uACFC \uB300\uB9CC\uC778 \uCD9C\uAD6D\uC790 \uC5F0\uB3C4\uBCC4 \uAEBE\uC740\uC120 \uADF8\uB798\uD504"),
-    tr3("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u5E74\u6578\u5B57", "Hover or tap the chart to see each year", "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u5404\u5E74\u306E\u6570\u5024\u3092\u8868\u793A", "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC5F0\uB3C4\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4")
+    tr2("\u6B77\u5E74\u4F86\u53F0\u65C5\u5BA2\u8207\u570B\u4EBA\u51FA\u570B\u4EBA\u6B21\u6298\u7DDA\u5716", "Visitors to Taiwan and trips abroad by year", "\u8A2A\u53F0\u5BA2\u6570\u3068\u53F0\u6E7E\u4EBA\u306E\u51FA\u56FD\u8005\u6570\u306E\u63A8\u79FB\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5", "\uB300\uB9CC \uBC29\uBB38\uAC1D\uACFC \uB300\uB9CC\uC778 \uCD9C\uAD6D\uC790 \uC5F0\uB3C4\uBCC4 \uAEBE\uC740\uC120 \uADF8\uB798\uD504"),
+    tr2("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u5E74\u6578\u5B57", "Hover or tap the chart to see each year", "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u5404\u5E74\u306E\u6570\u5024\u3092\u8868\u793A", "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC5F0\uB3C4\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4")
   ).replaceAll(" \u842C<", "\u842C<");
   const EN_FIX2 = { China: "Mainland China", Korea: "South Korea" };
   const names = /* @__PURE__ */ new Map();
@@ -3489,27 +3023,27 @@ function page5(world, { inbound, outbound, totals, purpose, port }, { seg: seg2,
   };
   const ib = only(inbound), ob = only(outbound);
   const years = [...ib.keys()].filter((yy) => ob.has(yy)).sort((a, b) => b - a);
-  const pick = `<div class="yearpick"><label for="ypick">${tr3("\u770B\u54EA\u4E00\u5E74\uFF1A", "Year:", "\u5E74\u3092\u9078\u629E\uFF1A", "\uC5F0\uB3C4:")}</label><select id="ypick">` + years.map((yy) => `<option value="${yy}"${yy === y ? " selected" : ""}>${yy}</option>`).join("") + `</select><span>${tr3("\u4E0B\u9762\u56DB\u5F35\u5716\u8DDF\u8457\u63DB\uFF1B\u53F3\u908A\u662F\u6BD4\u524D\u4E00\u5E74", "Applies to the four charts below. Right column: change vs. the previous year.", "\u4E0B\u306E4\u3064\u306E\u30B0\u30E9\u30D5\u304C\u5207\u308A\u66FF\u308F\u308A\u307E\u3059\u3002\u53F3\u5074\u306F\u524D\u5E74\u6BD4", "\uC544\uB798 4\uAC1C \uADF8\uB798\uD504\uAC00 \uBC14\uB01D\uB2C8\uB2E4. \uC624\uB978\uCABD\uC740 \uC804\uB144 \uB300\uBE44")}</span></div>`;
-  const hbox = (title2, key, d, cls, limit, note = "") => `<section class="box"><h2>${title2}${tr3("\uFF08", " (", "\uFF08", " (")}<span class="j-year">${y}</span>${tr3("\uFF09", ")", "\uFF09", ")")}</h2><ul class="hbars ${cls}" data-set="${key}" data-n="${limit}">${barsHtml(d.get(y) || /* @__PURE__ */ new Map(), d.get(y - 1), names, limit)}</ul>` + (note ? `<p class="note">${note}</p>` : "") + "</section>";
+  const pick = `<div class="yearpick"><label for="ypick">${tr2("\u770B\u54EA\u4E00\u5E74\uFF1A", "Year:", "\u5E74\u3092\u9078\u629E\uFF1A", "\uC5F0\uB3C4:")}</label><select id="ypick">` + years.map((yy) => `<option value="${yy}"${yy === y ? " selected" : ""}>${yy}</option>`).join("") + `</select><span>${tr2("\u4E0B\u9762\u56DB\u5F35\u5716\u8DDF\u8457\u63DB\uFF1B\u53F3\u908A\u662F\u6BD4\u524D\u4E00\u5E74", "Applies to the four charts below. Right column: change vs. the previous year.", "\u4E0B\u306E4\u3064\u306E\u30B0\u30E9\u30D5\u304C\u5207\u308A\u66FF\u308F\u308A\u307E\u3059\u3002\u53F3\u5074\u306F\u524D\u5E74\u6BD4", "\uC544\uB798 4\uAC1C \uADF8\uB798\uD504\uAC00 \uBC14\uB01D\uB2C8\uB2E4. \uC624\uB978\uCABD\uC740 \uC804\uB144 \uB300\uBE44")}</span></div>`;
+  const hbox = (title2, key, d, cls, limit, note = "") => `<section class="box"><h2>${title2}${tr2("\uFF08", " (", "\uFF08", " (")}<span class="j-year">${y}</span>${tr2("\uFF09", ")", "\uFF09", ")")}</h2><ul class="hbars ${cls}" data-set="${key}" data-n="${limit}">${barsHtml(d.get(y) || /* @__PURE__ */ new Map(), d.get(y - 1), names, limit)}</ul>` + (note ? `<p class="note">${note}</p>` : "") + "</section>";
   const blocks = [
-    hbox(tr3("\u4F86\u53F0\u65C5\u5BA2\u4F86\u6E90", "Visitor origins", "\u8A2A\u53F0\u5BA2\u306E\u5C45\u4F4F\u56FD\u30FB\u5730\u57DF", "\uBC29\uBB38\uAC1D \uAC70\uC8FC \uAD6D\uAC00\xB7\uC9C0\uC5ED"), "in", ib, "in", 15, tr3("\u4F9D\u65C5\u5BA2\u5C45\u4F4F\u5730\u3002", "By country of residence.", "\u65C5\u5BA2\u306E\u5C45\u4F4F\u5730\u5225\u3002", "\uBC29\uBB38\uAC1D \uAC70\uC8FC\uC9C0\uBCC4.")),
-    hbox(tr3("\u51FA\u570B\u76EE\u7684\u5730", "Destinations abroad", "\u53F0\u6E7E\u304B\u3089\u306E\u6E21\u822A\u5148", "\uB300\uB9CC\uC778 \uCD9C\uAD6D \uBAA9\uC801\uC9C0"), "out", ob, "out", 15, tr3("\u4F9D\u51FA\u570B\u5F8C\u7B2C\u4E00\u7AD9\u62B5\u9054\u7684\u5730\u65B9\u3002", "By first destination after leaving Taiwan.", "\u51FA\u56FD\u5F8C\u306B\u6700\u521D\u306B\u5230\u7740\u3057\u305F\u56FD\u30FB\u5730\u57DF\u5225\u3002", "\uCD9C\uAD6D \uD6C4 \uCC98\uC74C \uB3C4\uCC29\uD55C \uAD6D\uAC00\xB7\uC9C0\uC5ED\uBCC4.")),
-    hbox(tr3("\u4F86\u53F0\u76EE\u7684", "Purpose of visit", "\u8A2A\u53F0\u76EE\u7684", "\uBC29\uBB38 \uBAA9\uC801"), "purpose", purpose, "in", 8),
-    hbox(tr3("\u5165\u5883\u5730\u9EDE", "Ports of entry", "\u5165\u56FD\u5730\u70B9", "\uC785\uAD6D \uC9C0\uC810"), "port", port, "in", 6)
+    hbox(tr2("\u4F86\u53F0\u65C5\u5BA2\u4F86\u6E90", "Visitor origins", "\u8A2A\u53F0\u5BA2\u306E\u5C45\u4F4F\u56FD\u30FB\u5730\u57DF", "\uBC29\uBB38\uAC1D \uAC70\uC8FC \uAD6D\uAC00\xB7\uC9C0\uC5ED"), "in", ib, "in", 15, tr2("\u4F9D\u65C5\u5BA2\u5C45\u4F4F\u5730\u3002", "By country of residence.", "\u65C5\u5BA2\u306E\u5C45\u4F4F\u5730\u5225\u3002", "\uBC29\uBB38\uAC1D \uAC70\uC8FC\uC9C0\uBCC4.")),
+    hbox(tr2("\u51FA\u570B\u76EE\u7684\u5730", "Destinations abroad", "\u53F0\u6E7E\u304B\u3089\u306E\u6E21\u822A\u5148", "\uB300\uB9CC\uC778 \uCD9C\uAD6D \uBAA9\uC801\uC9C0"), "out", ob, "out", 15, tr2("\u4F9D\u51FA\u570B\u5F8C\u7B2C\u4E00\u7AD9\u62B5\u9054\u7684\u5730\u65B9\u3002", "By first destination after leaving Taiwan.", "\u51FA\u56FD\u5F8C\u306B\u6700\u521D\u306B\u5230\u7740\u3057\u305F\u56FD\u30FB\u5730\u57DF\u5225\u3002", "\uCD9C\uAD6D \uD6C4 \uCC98\uC74C \uB3C4\uCC29\uD55C \uAD6D\uAC00\xB7\uC9C0\uC5ED\uBCC4.")),
+    hbox(tr2("\u4F86\u53F0\u76EE\u7684", "Purpose of visit", "\u8A2A\u53F0\u76EE\u7684", "\uBC29\uBB38 \uBAA9\uC801"), "purpose", purpose, "in", 8),
+    hbox(tr2("\u5165\u5883\u5730\u9EDE", "Ports of entry", "\u5165\u56FD\u5730\u70B9", "\uC785\uAD6D \uC9C0\uC810"), "port", port, "in", 6)
   ];
   const top = [...ib.get(y) || /* @__PURE__ */ new Map()].sort((a, b) => b[1] - a[1]).slice(0, 5);
   const ys = [];
   for (let yy = y - 10; yy <= y; yy++) if (ib.has(yy)) ys.push(yy);
   const series = top.map(([p], i) => [`c${i}`, ys.map((yy) => ib.get(yy).get(p) ?? null)]);
-  tips = ys.map((yy) => tr3(`${yy} \u5E74\uFF1A`, `${yy}: `, `${yy}\u5E74\uFF1A`, `${yy}\uB144: `) + top.map(([p]) => `${names.get(p)} ${n3(ib.get(yy).get(p) ?? 0)}`).join(tr3("\u3001", ", ", "\u3001", ", ")));
+  tips = ys.map((yy) => tr2(`${yy} \u5E74\uFF1A`, `${yy}: `, `${yy}\u5E74\uFF1A`, `${yy}\uB144: `) + top.map(([p]) => `${names.get(p)} ${n3(ib.get(yy).get(p) ?? 0)}`).join(tr2("\u3001", ", ", "\u3001", ", ")));
   const style = TOP5.map((c, i) => `.bd .line.c${i} { stroke:${c}; }`).join("");
   const legend = '<p class="legend">' + top.map(([p], i) => `<span class="sw" style="border-color:${TOP5[i]}"></span>${names.get(p)}`).join("") + "</p>";
   blocks.push(box(
-    tr3(`\u524D\u4E94\u5927\u4F86\u6E90\u5730\uFF1A\u8FD1 ${ys.length} \u5E74`, `Top five source markets, last ${ys.length} years`, `\u8A2A\u53F0\u5BA2\u306E\u4E0A\u4F4D5\u304B\u56FD\u30FB\u5730\u57DF\uFF1A\u76F4\u8FD1${ys.length}\u5E74`, `\uB300\uB9CC \uBC29\uBB38\uAC1D \uC0C1\uC704 5\uAC1C \uAD6D\uAC00\xB7\uC9C0\uC5ED: \uCD5C\uADFC ${ys.length}\uB144`),
+    tr2(`\u524D\u4E94\u5927\u4F86\u6E90\u5730\uFF1A\u8FD1 ${ys.length} \u5E74`, `Top five source markets, last ${ys.length} years`, `\u8A2A\u53F0\u5BA2\u306E\u4E0A\u4F4D5\u304B\u56FD\u30FB\u5730\u57DF\uFF1A\u76F4\u8FD1${ys.length}\u5E74`, `\uB300\uB9CC \uBC29\uBB38\uAC1D \uC0C1\uC704 5\uAC1C \uAD6D\uAC00\xB7\uC9C0\uC5ED: \uCD5C\uADFC ${ys.length}\uB144`),
     legend,
     linesChart(ys.length, series, ys.map((yy, i) => [i, String(yy)]).filter(([i]) => i % 2 === 0 || i === ys.length - 1), tips, true),
-    tr3("\u524D\u4E94\u5927\u4F86\u53F0\u65C5\u5BA2\u4F86\u6E90\u5730\u6B77\u5E74\u4EBA\u6B21", "Visitors from the top five markets by year", "\u8A2A\u53F0\u5BA2\u306E\u4E0A\u4F4D5\u304B\u56FD\u30FB\u5730\u57DF\u306E\u63A8\u79FB", "\uB300\uB9CC \uBC29\uBB38\uAC1D \uC0C1\uC704 5\uAC1C \uAD6D\uAC00\xB7\uC9C0\uC5ED \uCD94\uC774"),
-    tr3("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u5E74\u6578\u5B57", "Hover or tap the chart to see each year", "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u5404\u5E74\u306E\u6570\u5024\u3092\u8868\u793A", "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC5F0\uB3C4\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4")
+    tr2("\u524D\u4E94\u5927\u4F86\u53F0\u65C5\u5BA2\u4F86\u6E90\u5730\u6B77\u5E74\u4EBA\u6B21", "Visitors from the top five markets by year", "\u8A2A\u53F0\u5BA2\u306E\u4E0A\u4F4D5\u304B\u56FD\u30FB\u5730\u57DF\u306E\u63A8\u79FB", "\uB300\uB9CC \uBC29\uBB38\uAC1D \uC0C1\uC704 5\uAC1C \uAD6D\uAC00\xB7\uC9C0\uC5ED \uCD94\uC774"),
+    tr2("\u6ED1\u904E\u6216\u9EDE\u5716\u770B\u6BCF\u5E74\u6578\u5B57", "Hover or tap the chart to see each year", "\u30B0\u30E9\u30D5\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u5408\u308F\u305B\u308B\u304B\u30BF\u30C3\u30D7\u3059\u308B\u3068\u3001\u5404\u5E74\u306E\u6570\u5024\u3092\u8868\u793A", "\uADF8\uB798\uD504\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uAC70\uB098 \uD0ED\uD558\uBA74 \uC5F0\uB3C4\uBCC4 \uC218\uCE58\uB97C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4")
   ));
   const yearsAll = [...ib.keys()].filter((yy) => ob.has(yy)).sort((a, b) => a - b);
   const iso = /* @__PURE__ */ new Map(), dot = /* @__PURE__ */ new Map();
@@ -3519,15 +3053,15 @@ function page5(world, { inbound, outbound, totals, purpose, port }, { seg: seg2,
     if (zh in SMALL_XY) dot.set(p, SMALL_XY[zh]);
   }
   const bins = [
-    tr3("100 \u842C\u4EE5\u4E0A", "1M+", "100\u4E07\u4EE5\u4E0A", "100\uB9CC \uC774\uC0C1"),
-    tr3("30\uFF5E100 \u842C", "300k\u20131M", "30\uFF5E100\u4E07", "30\uB9CC~100\uB9CC"),
-    tr3("10\uFF5E30 \u842C", "100k\u2013300k", "10\uFF5E30\u4E07", "10\uB9CC~30\uB9CC"),
-    tr3("3\uFF5E10 \u842C", "30k\u2013100k", "3\uFF5E10\u4E07", "3\uB9CC~10\uB9CC"),
-    tr3("1\uFF5E3 \u842C", "10k\u201330k", "1\uFF5E3\u4E07", "1\uB9CC~3\uB9CC"),
-    tr3("1 \u842C\u4EE5\u4E0B", "under 10k", "1\u4E07\u672A\u6E80", "1\uB9CC \uBBF8\uB9CC")
+    tr2("100 \u842C\u4EE5\u4E0A", "1M+", "100\u4E07\u4EE5\u4E0A", "100\uB9CC \uC774\uC0C1"),
+    tr2("30\uFF5E100 \u842C", "300k\u20131M", "30\uFF5E100\u4E07", "30\uB9CC~100\uB9CC"),
+    tr2("10\uFF5E30 \u842C", "100k\u2013300k", "10\uFF5E30\u4E07", "10\uB9CC~30\uB9CC"),
+    tr2("3\uFF5E10 \u842C", "30k\u2013100k", "3\uFF5E10\u4E07", "3\uB9CC~10\uB9CC"),
+    tr2("1\uFF5E3 \u842C", "10k\u201330k", "1\uFF5E3\u4E07", "1\uB9CC~3\uB9CC"),
+    tr2("1 \u842C\u4EE5\u4E0B", "under 10k", "1\u4E07\u672A\u6E80", "1\uB9CC \uBBF8\uB9CC")
   ];
   const palIn = ["#1f3f66", "#2f5b8f", "#4e79a7", "#7fa3c8", "#aec7e0", "#d6e3f0"];
-  const tmap = `<section class="box" id="tmap"><h2>${tr3("\u4E16\u754C\u5730\u5716\uFF1A\u4F86\u53F0\u65C5\u5BA2\u4F86\u6E90\u8207\u51FA\u570B\u76EE\u7684\u5730", "World map: visitor origins and destinations abroad", "\u4E16\u754C\u5730\u56F3\uFF1A\u8A2A\u53F0\u5BA2\u306E\u5C45\u4F4F\u56FD\u3068\u53F0\u6E7E\u304B\u3089\u306E\u6E21\u822A\u5148", "\uC138\uACC4 \uC9C0\uB3C4: \uB300\uB9CC \uBC29\uBB38\uAC1D \uAC70\uC8FC\uAD6D\uACFC \uB300\uB9CC\uC778 \uCD9C\uAD6D \uBAA9\uC801\uC9C0")}</h2>` + segButtons('data-tmdir aria-label="' + tr3("\u65B9\u5411", "Direction", "\u65B9\u5411", "\uBC29\uD5A5") + '"', [["in", tr3("\u4F86\u53F0\u65C5\u5BA2\u4F86\u6E90", "Visitor origins", "\u8A2A\u53F0\u5BA2\u306E\u5C45\u4F4F\u56FD", "\uBC29\uBB38\uAC1D \uAC70\uC8FC\uAD6D")], ["out", tr3("\u51FA\u570B\u76EE\u7684\u5730", "Destinations abroad", "\u53F0\u6E7E\u304B\u3089\u306E\u6E21\u822A\u5148", "\uCD9C\uAD6D \uBAA9\uC801\uC9C0")]], "in") + segButtons('data-wmview aria-label="' + tr3("\u5730\u5716\u7BC4\u570D", "Map view", "\u5730\u56F3\u306E\u7BC4\u56F2", "\uC9C0\uB3C4 \uBC94\uC704") + '"', [["asia", tr3("\u4E9E\u6D32", "Asia", "\u30A2\u30B8\u30A2", "\uC544\uC2DC\uC544")], ["world", tr3("\u5168\u7403", "World", "\u4E16\u754C", "\uC138\uACC4")]], "asia") + worldSvg(world, "tm-map", tr3("\u5404\u570B\u65C5\u5BA2\u4EBA\u6578\u4E16\u754C\u5730\u5716", "World map of travellers by country", "\u56FD\u5225\u65C5\u5BA2\u6570\u306E\u4E16\u754C\u5730\u56F3", "\uAD6D\uAC00\uBCC4 \uC5EC\uD589\uAC1D \uC218 \uC138\uACC4 \uC9C0\uB3C4"), "", '<div class="tm-year" id="tm-year"></div>') + `<div class="play"><button type="button" id="tm-play">${tr3("\u25B6 \u64AD\u653E", "\u25B6 Play", "\u25B6 \u518D\u751F", "\u25B6 \uC7AC\uC0DD")}</button><input type="range" id="tm-slider" min="${yearsAll[0]}" max="${yearsAll[yearsAll.length - 1]}" step="1" value="${y}" aria-label="${tr3("\u5E74\u4EFD", "Year", "\u5E74", "\uC5F0\uB3C4")}"></div><div class="wmleg"><span>` + tr3("\u4EBA\u6B21\uFF1A", "Travellers:", "\u4EBA\u6570\uFF1A", "\uC778\uC6D0:") + "</span>" + bins.map((t, i) => `<span><i class="tm-sw" data-i="${i}" style="background:${palIn[i]}"></i>${t}</span>`).join("") + `</div><div class="wminfo" id="tm-info" aria-live="polite"></div><p class="note">${tr3("\u89C0\u5149\u7F72\u6BCF\u5E74\u7D71\u8A08\uFF1A\u4F86\u53F0\u4F9D\u5C45\u4F4F\u5730\uFF0C\u51FA\u570B\u4F9D\u7B2C\u4E00\u7AD9\u62B5\u9054\u5730\u3002\u7070\u8272\u662F\u6C92\u6709\u55AE\u7368\u7D71\u8A08\u7684\u570B\u5BB6\uFF1B\u9999\u6E2F\u3001\u6FB3\u9580\u7B49\u5C0F\u5730\u65B9\u756B\u6210\u5713\u9EDE\u3002", "Tourism Administration yearly figures: visitors by country of residence, trips abroad by first destination. Grey countries are not counted separately; small places such as Hong Kong and Macau are shown as dots.", "\u4EA4\u901A\u90E8\u89B3\u5149\u7F72\u306E\u5E74\u9593\u7D71\u8A08\uFF1A\u8A2A\u53F0\u5BA2\u306F\u5C45\u4F4F\u5730\u5225\u3001\u51FA\u56FD\u8005\u306F\u6700\u521D\u306E\u5230\u7740\u5730\u5225\u3002\u7070\u8272\u306F\u500B\u5225\u306B\u96C6\u8A08\u3055\u308C\u3066\u3044\u306A\u3044\u56FD\u3067\u3059\u3002\u9999\u6E2F\u30FB\u30DE\u30AB\u30AA\u306A\u3069\u5C0F\u3055\u306A\u5730\u57DF\u306F\u5186\u3067\u8868\u793A\u3057\u3066\u3044\u307E\u3059\u3002", "\uAD50\uD1B5\uBD80 \uAD00\uAD11\uC11C \uC5F0\uAC04 \uD1B5\uACC4: \uBC29\uBB38\uAC1D\uC740 \uAC70\uC8FC\uC9C0\uBCC4, \uCD9C\uAD6D\uC790\uB294 \uCCAB \uB3C4\uCC29\uC9C0\uBCC4. \uD68C\uC0C9\uC740 \uB530\uB85C \uC9D1\uACC4\uB418\uC9C0 \uC54A\uC740 \uB098\uB77C\uC785\uB2C8\uB2E4. \uD64D\uCF69\xB7\uB9C8\uCE74\uC624\uCC98\uB7FC \uC791\uC740 \uC9C0\uC5ED\uC740 \uC6D0\uC73C\uB85C \uD45C\uC2DC\uD588\uC2B5\uB2C8\uB2E4.")}</p></section>`;
+  const tmap = `<section class="box" id="tmap"><h2>${tr2("\u4E16\u754C\u5730\u5716\uFF1A\u4F86\u53F0\u65C5\u5BA2\u4F86\u6E90\u8207\u51FA\u570B\u76EE\u7684\u5730", "World map: visitor origins and destinations abroad", "\u4E16\u754C\u5730\u56F3\uFF1A\u8A2A\u53F0\u5BA2\u306E\u5C45\u4F4F\u56FD\u3068\u53F0\u6E7E\u304B\u3089\u306E\u6E21\u822A\u5148", "\uC138\uACC4 \uC9C0\uB3C4: \uB300\uB9CC \uBC29\uBB38\uAC1D \uAC70\uC8FC\uAD6D\uACFC \uB300\uB9CC\uC778 \uCD9C\uAD6D \uBAA9\uC801\uC9C0")}</h2>` + segButtons('data-tmdir aria-label="' + tr2("\u65B9\u5411", "Direction", "\u65B9\u5411", "\uBC29\uD5A5") + '"', [["in", tr2("\u4F86\u53F0\u65C5\u5BA2\u4F86\u6E90", "Visitor origins", "\u8A2A\u53F0\u5BA2\u306E\u5C45\u4F4F\u56FD", "\uBC29\uBB38\uAC1D \uAC70\uC8FC\uAD6D")], ["out", tr2("\u51FA\u570B\u76EE\u7684\u5730", "Destinations abroad", "\u53F0\u6E7E\u304B\u3089\u306E\u6E21\u822A\u5148", "\uCD9C\uAD6D \uBAA9\uC801\uC9C0")]], "in") + segButtons('data-wmview aria-label="' + tr2("\u5730\u5716\u7BC4\u570D", "Map view", "\u5730\u56F3\u306E\u7BC4\u56F2", "\uC9C0\uB3C4 \uBC94\uC704") + '"', [["asia", tr2("\u4E9E\u6D32", "Asia", "\u30A2\u30B8\u30A2", "\uC544\uC2DC\uC544")], ["world", tr2("\u5168\u7403", "World", "\u4E16\u754C", "\uC138\uACC4")]], "asia") + worldSvg(world, "tm-map", tr2("\u5404\u570B\u65C5\u5BA2\u4EBA\u6578\u4E16\u754C\u5730\u5716", "World map of travellers by country", "\u56FD\u5225\u65C5\u5BA2\u6570\u306E\u4E16\u754C\u5730\u56F3", "\uAD6D\uAC00\uBCC4 \uC5EC\uD589\uAC1D \uC218 \uC138\uACC4 \uC9C0\uB3C4"), "", '<div class="tm-year" id="tm-year"></div>') + `<div class="play"><button type="button" id="tm-play">${tr2("\u25B6 \u64AD\u653E", "\u25B6 Play", "\u25B6 \u518D\u751F", "\u25B6 \uC7AC\uC0DD")}</button><input type="range" id="tm-slider" min="${yearsAll[0]}" max="${yearsAll[yearsAll.length - 1]}" step="1" value="${y}" aria-label="${tr2("\u5E74\u4EFD", "Year", "\u5E74", "\uC5F0\uB3C4")}"></div><div class="wmleg"><span>` + tr2("\u4EBA\u6B21\uFF1A", "Travellers:", "\u4EBA\u6570\uFF1A", "\uC778\uC6D0:") + "</span>" + bins.map((t, i) => `<span><i class="tm-sw" data-i="${i}" style="background:${palIn[i]}"></i>${t}</span>`).join("") + `</div><div class="wminfo" id="tm-info" aria-live="polite"></div><p class="note">${tr2("\u89C0\u5149\u7F72\u6BCF\u5E74\u7D71\u8A08\uFF1A\u4F86\u53F0\u4F9D\u5C45\u4F4F\u5730\uFF0C\u51FA\u570B\u4F9D\u7B2C\u4E00\u7AD9\u62B5\u9054\u5730\u3002\u7070\u8272\u662F\u6C92\u6709\u55AE\u7368\u7D71\u8A08\u7684\u570B\u5BB6\uFF1B\u9999\u6E2F\u3001\u6FB3\u9580\u7B49\u5C0F\u5730\u65B9\u756B\u6210\u5713\u9EDE\u3002", "Tourism Administration yearly figures: visitors by country of residence, trips abroad by first destination. Grey countries are not counted separately; small places such as Hong Kong and Macau are shown as dots.", "\u4EA4\u901A\u90E8\u89B3\u5149\u7F72\u306E\u5E74\u9593\u7D71\u8A08\uFF1A\u8A2A\u53F0\u5BA2\u306F\u5C45\u4F4F\u5730\u5225\u3001\u51FA\u56FD\u8005\u306F\u6700\u521D\u306E\u5230\u7740\u5730\u5225\u3002\u7070\u8272\u306F\u500B\u5225\u306B\u96C6\u8A08\u3055\u308C\u3066\u3044\u306A\u3044\u56FD\u3067\u3059\u3002\u9999\u6E2F\u30FB\u30DE\u30AB\u30AA\u306A\u3069\u5C0F\u3055\u306A\u5730\u57DF\u306F\u5186\u3067\u8868\u793A\u3057\u3066\u3044\u307E\u3059\u3002", "\uAD50\uD1B5\uBD80 \uAD00\uAD11\uC11C \uC5F0\uAC04 \uD1B5\uACC4: \uBC29\uBB38\uAC1D\uC740 \uAC70\uC8FC\uC9C0\uBCC4, \uCD9C\uAD6D\uC790\uB294 \uCCAB \uB3C4\uCC29\uC9C0\uBCC4. \uD68C\uC0C9\uC740 \uB530\uB85C \uC9D1\uACC4\uB418\uC9C0 \uC54A\uC740 \uB098\uB77C\uC785\uB2C8\uB2E4. \uD64D\uCF69\xB7\uB9C8\uCE74\uC624\uCC98\uB7FC \uC791\uC740 \uC9C0\uC5ED\uC740 \uC6D0\uC73C\uB85C \uD45C\uC2DC\uD588\uC2B5\uB2C8\uB2E4.")}</p></section>`;
   const tot = new Map(yearsAll.filter((yy) => totals.has(yy)).map((yy) => [yy, totals.get(yy)]));
   const json = `{"names":${pj(names)},"in":${pj(ib)},"out":${pj(ob)},"purpose":${pj(purpose)},"port":${pj(port)},"iso":${pj(iso)},"dot":{${[...dot].map(([k, v]) => j(k) + ":" + v).join(",")}},"years":${j(yearsAll)},"tot":${pj(tot)}}`;
   const top3 = S.EN || S.KO ? top.slice(0, 3).map(([p]) => names.get(p)).join(", ") : top.slice(0, 3).map(([p]) => names.get(p)).join("\u3001");
@@ -3561,7 +3095,7 @@ function page5(world, { inbound, outbound, totals, purpose, port }, { seg: seg2,
     ${foot}
   </footer>
 </div>`;
-  return { title, desc, url: `${SITE4}/${PREFIX4[S.LANG]}tourism/`, style, wrap, json };
+  return { title, desc, url: `${SITE3}/${PREFIX4[S.LANG]}tourism/`, style, wrap, json };
 }
 
 // src/prerender.js
@@ -3569,7 +3103,11 @@ var LANGS = [["zh", ""], ["en", "en/"], ["ja", "jp/"], ["ko", "kr/"]];
 var STATE4 = "state/render.json";
 var BATCH = 12;
 var pageKey = (path) => "pages/" + path + "index.html";
-async function shell(path) {
+var shellKey = (path) => "shell/" + path + (path === "" || path.endsWith("/") ? "index.html" : "");
+var SHELL_VER = "shell/_version";
+async function shell(path, env) {
+  const o = env && await env.SITE.get(shellKey(path));
+  if (o) return new Response(o.body, { headers: { "content-type": "text/html; charset=utf-8" } });
   const r = await fetch(ORIGIN + "/" + path, { cf: { cacheTtl: 0 } });
   if (!r.ok || !(r.headers.get("content-type") || "").includes("text/html")) throw new Error("\u62FF\u4E0D\u5230\u975C\u614B\u9801 " + path);
   return r;
@@ -3614,14 +3152,11 @@ function reader(env, read2) {
   };
 }
 var RES_SRC = ["data/latest.json", "data/history.csv", "data/reservoir_info.json", "data/alert.json"];
-var POWER_SRC = ["data/power/latest.json", "data/power/reserve.csv", "data/power/daily.csv", "data/power/forecast.csv"];
 var FL_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", "data/flights/loadfactor.csv", "data/flights/routes/ytd.json", "data/flights/source.json"];
 var TV_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", ...["inbound", "outbound", "totals", "purpose", "ports"].map((f) => `data/travel/${f}.csv`)];
 async function jobs(R3) {
   const out = [];
-  for (const [lang, pre] of LANGS) out.push({ key: "home:" + lang, paths: [pre], src: [...RES_SRC.slice(0, 2), ...POWER_SRC.slice(0, 2)], run: (env) => home(env, R3, lang, pre) });
-  for (const [lang] of LANGS) out.push({ key: "powres:" + lang, paths: [], src: ["data/power/reserve.csv"], run: (env) => powerReserve(env, R3, lang) });
-  for (const [lang, pre] of LANGS) out.push({ key: "power:" + lang, paths: [pre + "power/"], src: [...POWER_SRC, PWR(lang)], run: (env) => power(env, R3, lang, pre) });
+  for (const [lang, pre] of LANGS) out.push({ key: "home:" + lang, paths: [pre], src: RES_SRC.slice(0, 2), run: (env) => home(env, R3, lang, pre) });
   const lat = await R3.text("data/latest.json");
   const ids = lat ? [...new Set(JSON.parse(lat).reservoirs.filter((r) => r.name).map((r) => String(r.id)))].sort() : [];
   for (let i = 0; i < ids.length; i += BATCH) for (const [lang, pre] of LANGS) {
@@ -3632,6 +3167,7 @@ async function jobs(R3) {
   for (const [lang, pre] of LANGS) out.push({ key: "tourism:" + lang, paths: [pre + "tourism/"], src: TV_SRC, run: (env) => tourism(env, R3, lang, pre) });
   for (const slug of ["", ...Object.values(SLUGS)]) for (const [lang, pre] of LANGS)
     out.push({ key: `births:${lang}:${slug}`, paths: [`${pre}births/${slug ? slug + "/" : ""}`], src: ["data/births/monthly.csv"], run: (env) => births2(env, R3, lang, pre, slug) });
+  for (const j2 of out) j2.src = [...j2.src, SHELL_VER];
   return out;
 }
 async function renderNext(env, read2) {
@@ -3658,14 +3194,12 @@ async function renderNext(env, read2) {
   return "\u9801\u9762\u90FD\u662F\u6700\u65B0\u7684";
 }
 async function home(env, R3, lang, pre) {
-  const [lat, hist, pl, rv] = await Promise.all(["data/latest.json", "data/history.csv", "data/power/latest.json", "data/power/reserve.csv"].map(R3.text));
-  const hourly = pl ? await R3.text("data/power/hourly/" + JSON.parse(pl).time.slice(0, 7) + ".csv") : null;
+  const [lat, hist] = await Promise.all(["data/latest.json", "data/history.csv"].map(R3.text));
   const r = lat && hist ? reservoirData(lat, hist) : null;
-  const p = pl && rv ? powerData(pl, rv, hourly) : null;
-  if (!r || !p) throw new Error("\u9996\u9801\u8CC7\u6599\u4E0D\u9F4A");
-  const o = rows2(lang, r, p);
+  if (!r) throw new Error("\u9996\u9801\u8CC7\u6599\u4E0D\u9F4A");
+  const o = rows2(lang, r, null);
   const rw = new HTMLRewriter();
-  for (const [k, href] of [["reservoir", "reservoir/"], ["power", "power/"]]) {
+  for (const [k, href] of [["reservoir", "reservoir/"]]) {
     const x = o[k], row = `a.row[href="${href}"] `;
     rw.on(row + ".fig .num", { element(e) {
       e.setInnerContent(x.num, H4);
@@ -3684,32 +3218,11 @@ async function home(env, R3, lang, pre) {
   if (o.updated) rw.on(".hero .meta span:nth-child(2)", { element(e) {
     e.setInnerContent(o.updated, H4);
   } });
-  await save(env, pre, rw.transform(await shell(pre)));
-}
-var PWR = (lang) => `work/render/power-reserve.${lang}.html`;
-async function powerReserve(env, R3, lang) {
-  setLang2(lang);
-  const rv = await R3.text("data/power/reserve.csv");
-  const [, reserve] = load({ "latest.json": "{}", "reserve.csv": rv, "daily.csv": "date\n", "forecast.csv": "date\n", hourly: [] });
-  await env.SITE.put(PWR(lang), reserveBlock(reserve), { customMetadata: { v: await R3.ver("data/power/reserve.csv") } });
-}
-async function power(env, R3, lang, pre) {
-  const latest = await R3.text("data/power/latest.json");
-  const month = JSON.parse(latest).time.slice(0, 7);
-  const [reserve, daily, forecast, hourly] = await Promise.all(["reserve.csv", "daily.csv", "forecast.csv", "hourly/" + month + ".csv"].map((f) => R3.text("data/power/" + f)));
-  setLang2(lang);
-  const files = { "latest.json": latest, "reserve.csv": reserve, "daily.csv": daily, "forecast.csv": forecast || "date\n", hourly: hourly ? [hourly] : [] };
-  const cached = await env.SITE.get(PWR(lang));
-  const fresh = cached && cached.customMetadata && cached.customMetadata.v === await R3.ver("data/power/reserve.csv");
-  const { html, desc } = page(() => "", () => "", ...load(files), null, null, fresh ? { reserve: await cached.text() } : void 0);
-  const a = html.indexOf('<div class="wrap">'), b = html.indexOf("\n" + consts_default.power.JS);
-  if (a < 0 || b < 0) throw new Error("\u96FB\u529B\u9801\u756B\u4E0D\u51FA\u4F86");
-  const path = pre + "power/";
-  await save(env, path, swap(new HTMLRewriter(), { wrap: html.slice(a, b), desc }).transform(await shell(path)));
+  await save(env, pre, rw.transform(await shell(pre, env)));
 }
 async function reservoirs(env, R3, lang, pre, ids) {
   const [lat, hist, info, al] = await Promise.all(RES_SRC.map(R3.text));
-  const d = load2(lat, hist, info);
+  const d = load(lat, hist, info);
   let alert = null;
   try {
     alert = al ? JSON.parse(al) : null;
@@ -3728,12 +3241,12 @@ async function reservoirs(env, R3, lang, pre, ids) {
     const r = d.latest.reservoirs.find((x) => String(x.id) === id && x.name);
     if (!r) continue;
     const h = histRows(lines[0], mine.get(id), id);
-    const o = page2(r, d.info[id], h, alert, ctx.byRegion[r.region], ctx.updated, lang);
+    const o = page(r, d.info[id], h, alert, ctx.byRegion[r.region], ctx.updated, lang);
     const path = `${pre}reservoir/${id}/`;
     const rw = new HTMLRewriter().on("div.wrap", { element(e) {
       e.setInnerContent(o.body, H4);
     } });
-    await save(env, path, swap(rw, { title: o.title, desc: o.desc, wrap: null }, null).transform(await shell(path)));
+    await save(env, path, swap(rw, { title: o.title, desc: o.desc, wrap: null }, null).transform(await shell(path, env)));
   }
 }
 function histRows(head, ls, id) {
@@ -3752,19 +3265,19 @@ function histRows(head, ls, id) {
 async function births2(env, R3, lang, pre, slug) {
   const csv = await R3.text("data/births/monthly.csv");
   const name = slug ? Object.keys(SLUGS).find((c) => SLUGS[c] === slug) : "\u5168\u53F0";
-  const { data, pop } = load3(csv);
+  const { data, pop } = load2(csv);
   if (!data[name]) return;
   const shapes = JSON.parse(await R3.text("reservoir/taiwan-map.json"));
   setLang(lang);
-  const o = page3(shapes, data, pop, name, slug);
+  const o = page2(shapes, data, pop, name, slug);
   const path = `${pre}births/${slug ? slug + "/" : ""}`;
-  await save(env, path, swap(new HTMLRewriter(), o, "bd-data").transform(await shell(path)));
+  await save(env, path, swap(new HTMLRewriter(), o, "bd-data").transform(await shell(path, env)));
 }
 async function flightFiles(R3, withRoutes) {
   const [segments, airports, loadfactor, ytd] = await Promise.all(["segments.csv", "airports.csv", "loadfactor.csv", "routes/ytd.json"].map((f) => R3.text("data/flights/" + f)));
   const files = { "segments.csv": segments, "airports.csv": airports, "loadfactor.csv": loadfactor, "ytd.json": ytd, routes: {} };
   if (withRoutes) {
-    const d0 = load4(files);
+    const d0 = load3(files);
     const keys = routeKeys(d0.seg, d0.lf);
     const texts = await Promise.all(keys.map((k) => R3.text("data/flights/routes/" + k + ".csv")));
     keys.forEach((k, i) => {
@@ -3775,26 +3288,23 @@ async function flightFiles(R3, withRoutes) {
 }
 async function flights(env, R3, lang, pre) {
   const files = await flightFiles(R3, true);
-  setLang3(lang);
-  const o = page4(parseWorld(await R3.text("data/world-map.json")), load4(files));
+  setLang2(lang);
+  const o = page3(parseWorld(await R3.text("data/world-map.json")), load3(files));
   const path = pre + "flights/";
-  await save(env, path, swap(new HTMLRewriter(), o, "rt-data").transform(await shell(path)));
+  await save(env, path, swap(new HTMLRewriter(), o, "rt-data").transform(await shell(path, env)));
 }
 async function tourism(env, R3, lang, pre) {
   const ff = await flightFiles(R3, false);
   const tf = {};
   for (const f of ["inbound", "outbound", "totals", "purpose", "ports"]) tf[f + ".csv"] = await R3.text(`data/travel/${f}.csv`);
-  setLang3(lang);
-  const o = page5(parseWorld(await R3.text("data/world-map.json")), load5(tf), load4(ff));
+  setLang2(lang);
+  const o = page4(parseWorld(await R3.text("data/world-map.json")), load4(tf), load3(ff));
   const path = pre + "tourism/";
-  await save(env, path, swap(new HTMLRewriter(), o, "tv-data").transform(await shell(path)));
+  await save(env, path, swap(new HTMLRewriter(), o, "tv-data").transform(await shell(path, env)));
 }
 
-// build/client_power.txt
-var client_power_default = '(()=>{var ke={W:420,H:280,L:50,R:14,T:12,B:26,MON:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],PREFIX:{zh:"",en:"en/",ja:"jp/",ko:"kr/"},COUNTIES:[["\\u81FA\\u5317\\u5E02","taipei"],["\\u65B0\\u5317\\u5E02","new-taipei"],["\\u6843\\u5712\\u5E02","taoyuan"],["\\u81FA\\u4E2D\\u5E02","taichung"],["\\u81FA\\u5357\\u5E02","tainan"],["\\u9AD8\\u96C4\\u5E02","kaohsiung"],["\\u57FA\\u9686\\u5E02","keelung"],["\\u65B0\\u7AF9\\u5E02","hsinchu-city"],["\\u65B0\\u7AF9\\u7E23","hsinchu-county"],["\\u82D7\\u6817\\u7E23","miaoli"],["\\u5F70\\u5316\\u7E23","changhua"],["\\u5357\\u6295\\u7E23","nantou"],["\\u96F2\\u6797\\u7E23","yunlin"],["\\u5609\\u7FA9\\u5E02","chiayi-city"],["\\u5609\\u7FA9\\u7E23","chiayi-county"],["\\u5C4F\\u6771\\u7E23","pingtung"],["\\u5B9C\\u862D\\u7E23","yilan"],["\\u82B1\\u84EE\\u7E23","hualien"],["\\u81FA\\u6771\\u7E23","taitung"],["\\u6F8E\\u6E56\\u7E23","penghu"],["\\u91D1\\u9580\\u7E23","kinmen"],["\\u9023\\u6C5F\\u7E23","lienchiang"]],JS:`<script>\n(function () {\n  // \\u5716\\u8868\\uFF1A\\u6ED1\\u904E\\uFF0F\\u9EDE\\u9577\\u689D\\u6216\\u9EDE\\uFF0C\\u5728\\u5716\\u4E0A\\u65B9\\u986F\\u793A\\u90A3\\u4E00\\u671F\\u7684\\u6578\\u5B57\\uFF08\\u6BCF\\u500B .hit \\u5E36 data-tip\\uFF09\n  document.querySelectorAll("svg.bd").forEach(function (svg) {\n    var tip = svg.previousElementSibling, def = tip.textContent;\n    svg.querySelectorAll(".hit").forEach(function (h) {\n      function on() { tip.textContent = h.getAttribute("data-tip"); }\n      h.addEventListener("mouseenter", on); h.addEventListener("focus", on); h.addEventListener("click", on);\n      h.addEventListener("mouseleave", function () { tip.textContent = def; });\n    });\n  });\n\n  // \\u63DB\\u7E23\\u5E02\\u7684\\u683C\\u5B50\n  var pb = document.getElementById("pickbtn"), pp = document.getElementById("pickpanel");\n  function setPick(open) { pp.hidden = !open; pb.setAttribute("aria-expanded", open); }\n  pb.addEventListener("click", function (ev) { ev.stopPropagation(); setPick(pp.hidden); });\n  document.addEventListener("click", function (ev) { if (!pp.hidden && !pp.contains(ev.target)) setPick(false); });\n  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") setPick(false); });\n\n  var LG = document.documentElement.lang, EN = LG === "en", JA = LG === "ja", KO = LG === "ko";\n  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];\n  var D = JSON.parse(document.getElementById("bd-data").textContent);\n  var cur = D.m.length - 1, key = "b";\n  function f(x) { return x.toLocaleString("en-US"); }\n  function lab(ym) { return EN ? MON[ym.slice(5) - 1] + " " + (+ym.slice(0, 4)) : JA ? (+ym.slice(0, 4)) + "\\u5E74" + (+ym.slice(5)) + "\\u6708" : KO ? (+ym.slice(0, 4)) + "\\uB144 " + (+ym.slice(5)) + "\\uC6D4" : (+ym.slice(0, 4)) + " \\u5E74 " + (+ym.slice(5)) + " \\u6708"; }\n  function B(a) { return a[0] + a[1]; }\n  function Dd(a) { return a[2] + a[3]; }\n  function sgn(v) { return v === 0 ? "0" : (v < 0 ? "\\u2212" : "+") + f(Math.abs(v)); }\n  function pct(v, p) { if (!p) return ""; var d = (v - p) / p * 100; return (d > 0 ? "\\u25B2 " : d < 0 ? "\\u25BC " : "\\u25B6 ") + Math.abs(d).toFixed(1) + "%"; }\n\n  // \\u55AE\\u6708\\uFF1A\\u9078\\u904E\\u53BB 36 \\u500B\\u6708\n  var box = document.getElementById("mbox");\n  function setMonth(i) {\n    cur = i;\n    var a = D.t[i], p = i >= 12 ? D.t[i - 12] : null;\n    if (a) {\n      [["birth", 0, B], ["death", 2, Dd]].forEach(function (x) {\n        var el = box.querySelector(".j-" + x[0]);\n        el.querySelector(".j-v").textContent = f(x[2](a));\n        el.querySelector(".j-m").textContent = f(a[x[1]]);\n        el.querySelector(".j-f").textContent = f(a[x[1] + 1]);\n        var y = p ? pct(x[2](a), x[2](p)) : "";\n        el.querySelector(".j-yoy").textContent = y;\n        el.querySelector(".yoy").hidden = !y;\n      });\n      var ni = box.querySelector(".j-ni");\n      ni.querySelector(".j-v").textContent = sgn(B(a) - Dd(a));\n      ni.querySelector(".j-yoy").textContent = p ? sgn(B(p) - Dd(p)) : "";\n      ni.querySelector(".yoy").hidden = !p;\n    }\n    document.querySelector(".j-mapmonth").textContent = lab(D.m[i]);\n    paint();\n  }\n  document.getElementById("mpick").addEventListener("change", function () { setMonth(D.m.indexOf(this.value)); });\n\n  // \\u5404\\u7E23\\u5E02\\u5730\\u5716\\uFF1A\\u5404\\u7E23\\u5E02\\u4EBA\\u53E3\\u5DEE\\u5F88\\u591A\\uFF0C\\u6240\\u4EE5\\u770B\\u300C\\u6BCF\\u5343\\u4EBA\\u300D\\u6BD4\\u7387\\uFF08\\u8FD1 12 \\u500B\\u6708\\u5408\\u8A08 \\xF7 \\u4EBA\\u53E3 \\xD7 1000\\uFF0C\\u5C31\\u662F\\u4E00\\u5E74\\u7684\\u7C97\\u51FA\\u751F\\u7387\\uFF0F\\u7C97\\u6B7B\\u4EA1\\u7387\\uFF09\n  // \\u984F\\u8272\\uFF1A\\u6700\\u4F4E\\u5230\\u6700\\u9AD8\\u5E73\\u5747\\u5207 5 \\u7D1A\\uFF0C\\u6578\\u5B57\\u53D6\\u5230 0.5\\uFF0C\\u5716\\u4F8B\\u4E00\\u770B\\u5C31\\u61C2\n  // \\u984F\\u8272\\u90FD\\u5F9E\\u7DB2\\u7AD9\\u7684 10 Tableau \\u8ABF\\u51FA\\u4F86\\uFF08Shane 2026-11-03 \\u9078 A\\uFF09\\uFF1A\\u51FA\\u751F \\u9EC3 f1ce63 \\u2192 \\u6A58 f28e2b \\u2192 \\u7D05 e15759 \\u2192 \\u52A0\\u6DF1\\uFF1B\n  // \\u6B7B\\u4EA1 \\u6DFA\\u9752 \\u2192 \\u9752\\u7DA0 76b7b2 \\u2192 \\u6DF1\\u9752 499894 \\u2192 \\u85CD 4e79a7 \\u2192 \\u52A0\\u6DF1\\u3002\\u6DFA\\u5230\\u6DF1\\uFF1Bp\\uFF1A\\u81EA\\u7136\\u589E\\u52A0\\u7387 0 \\u4EE5\\u4E0A\n  var RAMP = { b: ["#f1ce63", "#f28e2b", "#e15759", "#b4343a", "#901221"], d: ["#b8d9d6", "#76b7b2", "#499894", "#4e79a7", "#335b85"], p: "#e15759" };\n  function ink(h) {  // \\u96E2\\u5CF6\\u65B9\\u584A\\u4E0A\\u7684\\u5B57\\uFF1A\\u5E95\\u8272\\u4EAE\\u7528\\u6DF1\\u5B57\\uFF0C\\u5E95\\u8272\\u6697\\u7528\\u767D\\u5B57\n    var n = parseInt(h.slice(1), 16), y = 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255);\n    return y > 150 ? "#1d2125" : "#ffffff";\n  }\n  var shapes = document.querySelectorAll(".tmap [data-c]"), tip = document.getElementById("maptip"), leg = document.getElementById("mapleg");\n  var tipDef = tip.textContent, picked = null;\n  function sum12(c, g) {  // \\u5230\\u6240\\u9078\\u6708\\u4EFD\\u70BA\\u6B62 12 \\u500B\\u6708\\u7684\\u5408\\u8A08\\uFF1B\\u4E0D\\u8DB3 12 \\u500B\\u6708\\u5C31\\u6309\\u6BD4\\u4F8B\\u653E\\u5927\n    var t = 0, k = 0;\n    for (var i = Math.max(0, cur - 11); i <= cur; i++) { var a = D.c[c] && D.c[c][i]; if (a) { t += g(a); k++; } }\n    return k ? t * 12 / k : null;\n  }\n  function rates(c) {\n    var p = D.p[c] && D.p[c][cur], b = sum12(c, B), d = sum12(c, Dd);\n    if (!p || b === null) return null;\n    return { b: b / p * 1000, d: d / p * 1000, g: (b - d) / p * 1000 };\n  }\n  function val(c) { var r = rates(c); return r ? r[key] : null; }\n  function r1(x) { return x.toFixed(1); }\n  function paint() {\n    var vals = [];\n    shapes.forEach(function (s) { var v = val(s.getAttribute("data-c")); if (v !== null) vals.push(v); });\n    var lo = Math.floor(Math.min.apply(null, vals) * 2) / 2, hi = Math.ceil(Math.max.apply(null, vals) * 2) / 2;\n    var ramp, edges, colorOf;\n    if (key === "g") {  // \\u81EA\\u7136\\u589E\\u52A0\\u7387\\uFF1A\\u8CA0\\u7684\\uFF08\\u6B7B\\u4EA1\\u6BD4\\u51FA\\u751F\\u591A\\uFF09\\u7528\\u6B7B\\u4EA1\\u7684\\u984F\\u8272\\u5206 4 \\u7D1A\\uFF0C\\u6B63\\u7684\\u7528\\u51FA\\u751F\\u7684\\u984F\\u8272\n      var neg = Math.min(lo, -0.5), st = Math.ceil(-neg / 4 * 2) / 2;\n      var O = RAMP.d.slice(0, 4);  // \\u6DFA\\u5230\\u6DF1\\uFF1A\\u8D8A\\u8CA0\\u8D8A\\u6DF1\n      colorOf = function (v) { return v >= 0 ? RAMP.p : O[Math.min(3, Math.floor(-v / st))]; };\n    } else {\n      var step = Math.max(0.5, Math.ceil((hi - lo) / 5 * 2) / 2);\n      ramp = RAMP[key];\n      edges = [0, 1, 2, 3, 4, 5].map(function (k) { return lo + k * step; });\n      colorOf = function (v) { return ramp[Math.min(4, Math.floor((v - lo) / step))]; };\n    }\n    shapes.forEach(function (s) {\n      var v = val(s.getAttribute("data-c")), c = v === null ? "" : colorOf(v);\n      s.style.fill = c;\n      if (s.tagName.toLowerCase() === "rect" && s.nextElementSibling) s.nextElementSibling.style.fill = c ? ink(c) : "";\n    });\n    function sg(v) { return (v < 0 ? "\\u2212" : "") + r1(Math.abs(v)); }\n    var html = "";\n    if (key === "g") {\n      for (var k = 3; k >= 0; k--) html += \'<span><i style="background:\' + colorOf(-(k + 0.5) * st) + \'"></i>\' + sg(-(k + 1) * st) + "\\uFF5E" + sg(-k * st) + "</span>";\n      html += \'<span><i style="background:\' + RAMP.p + \'"></i>\' + (EN ? "0 or more" : JA ? "0\\u4EE5\\u4E0A" : KO ? "0 \\uC774\\uC0C1" : "0 \\u4EE5\\u4E0A") + "</span>";\n    } else {\n      html = ramp.map(function (c, k) { return \'<span><i style="background:\' + c + \'"></i>\' + r1(edges[k]) + "\\uFF5E" + r1(edges[k + 1]) + "</span>"; }).join("");\n    }\n    leg.innerHTML = html + \'<span class="u">\' + (EN ? "per 1,000 people, last 12 months" : JA ? "\\u4EBA\\u53E3\\u5343\\u4EBA\\u3042\\u305F\\u308A\\u30FB\\u76F4\\u8FD112\\u304B\\u6708" : KO ? "\\uC778\\uAD6C 1,000\\uBA85\\uB2F9\\xB7\\uCD5C\\uADFC 12\\uAC1C\\uC6D4" : "\\u6BCF\\u5343\\u4EBA\\u30FB\\u8FD1 12 \\u500B\\u6708") + "</span>";\n    if (picked) show(picked);\n  }\n  function show(s) {\n    var c = s.getAttribute("data-c"), nm = s.getAttribute("data-n") || c, a = D.c[c] && D.c[c][cur];\n    if (!a) { tip.textContent = nm + (EN ? ": no data" : JA ? "\\uFF1A\\u30C7\\u30FC\\u30BF\\u306A\\u3057" : KO ? ": \\uB370\\uC774\\uD130 \\uC5C6\\uC74C" : "\\uFF1A\\u6C92\\u6709\\u8CC7\\u6599"); return; }\n    var r = rates(c), u = s.getAttribute("data-u");\n    if (!r) { tip.textContent = nm + (EN ? ": no data" : JA ? "\\uFF1A\\u30C7\\u30FC\\u30BF\\u306A\\u3057" : KO ? ": \\uB370\\uC774\\uD130 \\uC5C6\\uC74C" : "\\uFF1A\\u6C92\\u6709\\u8CC7\\u6599"); return; }\n    var g = (r.g < 0 ? "\\u2212" : "+") + r1(Math.abs(r.g));\n    tip.innerHTML = EN\n      ? "<b>" + nm + "</b> per 1,000 people, last 12 months: " + r1(r.b) + " births, " + r1(r.d) + " deaths (" + g + ")  <a href=\'" + u + "\'>Open " + nm + " \\u203A</a>"\n      : JA ? "<b>" + nm + "</b> \\u4EBA\\u53E3\\u5343\\u4EBA\\u3042\\u305F\\u308A\\uFF08\\u76F4\\u8FD112\\u304B\\u6708\\uFF09\\uFF1A\\u51FA\\u751F " + r1(r.b) + "\\u3001\\u6B7B\\u4EA1 " + r1(r.d) + "\\uFF08" + g + "\\uFF09\\u3000<a href=\'" + u + "\'>" + nm + "\\u306E\\u30DA\\u30FC\\u30B8\\u3078 \\u203A</a>"\n      : KO ? "<b>" + nm + "</b> \\uC778\\uAD6C 1,000\\uBA85\\uB2F9(\\uCD5C\\uADFC 12\\uAC1C\\uC6D4): \\uCD9C\\uC0DD " + r1(r.b) + ", \\uC0AC\\uB9DD " + r1(r.d) + " (" + g + ")  <a href=\'" + u + "\'>" + nm + " \\uD398\\uC774\\uC9C0 \\u203A</a>"\n      : "<b>" + nm + "</b> \\u6BCF\\u5343\\u4EBA\\uFF08\\u8FD1 12 \\u500B\\u6708\\uFF09\\uFF1A\\u51FA\\u751F " + r1(r.b) + "\\u3001\\u6B7B\\u4EA1 " + r1(r.d) + "\\uFF08" + g + "\\uFF09\\u3000<a href=\'" + u + "\'>\\u770B" + nm + " \\u203A</a>";\n  }\n  shapes.forEach(function (s) {\n    s.addEventListener("mouseenter", function () { show(s); });\n    s.addEventListener("mouseleave", function () { if (picked) show(picked); else tip.textContent = tipDef; });\n    s.addEventListener("click", function () {\n      if (picked === s) { location.href = s.getAttribute("data-u"); return; }\n      if (picked) picked.classList.remove("on");\n      picked = s; s.classList.add("on"); show(s);\n    });\n    s.addEventListener("keydown", function (ev) { if (ev.key === "Enter") location.href = s.getAttribute("data-u"); });\n    s.addEventListener("focus", function () { show(s); });\n  });\n  document.querySelectorAll(".seg button").forEach(function (b) {\n    b.addEventListener("click", function () {\n      key = b.getAttribute("data-k");\n      document.querySelectorAll(".seg button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); });\n      paint();\n    });\n  });\n  paint();\n})();\n<\\/script>`,ISLANDS:[["\\u9023\\u6C5F\\u7E23",24],["\\u91D1\\u9580\\u7E23",134],["\\u6F8E\\u6E56\\u7E23",244]],REGIONS:[["\\u5317\\u90E8",["\\u81FA\\u5317\\u5E02","\\u65B0\\u5317\\u5E02","\\u57FA\\u9686\\u5E02","\\u6843\\u5712\\u5E02","\\u65B0\\u7AF9\\u5E02","\\u65B0\\u7AF9\\u7E23","\\u5B9C\\u862D\\u7E23"]],["\\u4E2D\\u90E8",["\\u82D7\\u6817\\u7E23","\\u81FA\\u4E2D\\u5E02","\\u5F70\\u5316\\u7E23","\\u5357\\u6295\\u7E23","\\u96F2\\u6797\\u7E23"]],["\\u5357\\u90E8",["\\u5609\\u7FA9\\u5E02","\\u5609\\u7FA9\\u7E23","\\u81FA\\u5357\\u5E02","\\u9AD8\\u96C4\\u5E02","\\u5C4F\\u6771\\u7E23"]],["\\u6771\\u90E8\\u30FB\\u96E2\\u5CF6",["\\u82B1\\u84EE\\u7E23","\\u81FA\\u6771\\u7E23","\\u6F8E\\u6E56\\u7E23","\\u91D1\\u9580\\u7E23","\\u9023\\u6C5F\\u7E23"]]],REGIONS_EN:{\\u5317\\u90E8:"North",\\u4E2D\\u90E8:"Central",\\u5357\\u90E8:"South","\\u6771\\u90E8\\u30FB\\u96E2\\u5CF6":"East and islands"},REGIONS_KO:{\\u5317\\u90E8:"\\uBD81\\uBD80",\\u4E2D\\u90E8:"\\uC911\\uBD80",\\u5357\\u90E8:"\\uB0A8\\uBD80","\\u6771\\u90E8\\u30FB\\u96E2\\u5CF6":"\\uB3D9\\uBD80\\xB7\\uC12C \\uC9C0\\uC5ED"}};var F={bb:ke,power:{FUELS:[["lng","\\u71C3\\u6C23","Gas (LNG)","LNG\\u706B\\u529B","#f28e2b"],["coal","\\u71C3\\u7164","Coal","\\u77F3\\u70AD\\u706B\\u529B","#9c755f"],["nuclear","\\u6838\\u80FD","Nuclear","\\u539F\\u5B50\\u529B","#b07aa1"],["cogen","\\u6C7D\\u96FB\\u5171\\u751F","Cogeneration","\\u30B3\\u30FC\\u30B8\\u30A7\\u30CD","#bab0ac"],["oil","\\u71C3\\u6CB9","Oil","\\u77F3\\u6CB9\\u706B\\u529B","#e15759"],["solar","\\u592A\\u967D\\u80FD","Solar","\\u592A\\u967D\\u5149","#edc948"],["wind","\\u98A8\\u529B","Wind","\\u98A8\\u529B","#76b7b2"],["hydro","\\u6C34\\u529B","Hydro","\\u6C34\\u529B","#4e79a7"],["other","\\u5176\\u4ED6\\u518D\\u751F\\u80FD\\u6E90","Other renewables","\\u305D\\u306E\\u4ED6\\u518D\\u30A8\\u30CD","#59a14f"],["storage","\\u5132\\u80FD","Storage","\\u84C4\\u96FB\\uFF08\\u63DA\\u6C34\\u30FB\\u96FB\\u6C60\\uFF09","#ff9da7"]],RENEW:["hydro","other","solar","wind"],FUELS_KO:{lng:"\\uAC00\\uC2A4(LNG)",coal:"\\uC11D\\uD0C4",nuclear:"\\uC6D0\\uC790\\uB825",cogen:"\\uC5F4\\uBCD1\\uD569",oil:"\\uC11D\\uC720",solar:"\\uD0DC\\uC591\\uAD11",wind:"\\uD48D\\uB825",hydro:"\\uC218\\uB825",other:"\\uAE30\\uD0C0 \\uC7AC\\uC0DD\\uC5D0\\uB108\\uC9C0",storage:"\\uC5D0\\uB108\\uC9C0\\uC800\\uC7A5(\\uC591\\uC218\\xB7\\uBC30\\uD130\\uB9AC)"},LIGHTS:[["G","\\u7DA0\\u71C8","\\u4F9B\\u96FB\\u5145\\u88D5","Green","Ample supply","#2e9e5b","\\u7DD1","\\u4F9B\\u7D66\\u306B\\u4F59\\u88D5"],["Y","\\u9EC3\\u71C8","\\u4F9B\\u96FB\\u5403\\u7DCA","Yellow","Tight supply","#e2b600","\\u9EC4","\\u9700\\u7D66\\u3072\\u3063\\u8FEB"],["O","\\u6A58\\u71C8","\\u4F9B\\u96FB\\u8B66\\u6212","Orange","Supply warning","#f08a24","\\u6A59","\\u9700\\u7D66\\u8B66\\u6212"],["R","\\u7D05\\u71C8","\\u9650\\u96FB\\u8B66\\u6212","Red","Rationing warning","#d93c3c","\\u8D64","\\u96FB\\u529B\\u5236\\u9650\\u8B66\\u6212"],["B","\\u9ED1\\u71C8","\\u9650\\u96FB\\u6E96\\u5099","Black","Rationing ready","#222222","\\u9ED2","\\u96FB\\u529B\\u5236\\u9650\\u6E96\\u5099"]],LIGHTS_KO:{G:["\\uCD08\\uB85D","\\uACF5\\uAE09 \\uC5EC\\uC720"],Y:["\\uB178\\uB791","\\uACF5\\uAE09 \\uBE60\\uB4EF"],O:["\\uC8FC\\uD669","\\uACF5\\uAE09 \\uACBD\\uACC4"],R:["\\uBE68\\uAC15","\\uC81C\\uD55C\\uC1A1\\uC804 \\uACBD\\uACC4"],B:["\\uAC80\\uC815","\\uC81C\\uD55C\\uC1A1\\uC804 \\uC900\\uBE44"]},PLANTS_EN:{\\u5927\\u6F6D:"Datan",\\u53F0\\u4E2D:"Taichung",\\u8208\\u9054:"Hsinta",\\u6797\\u53E3:"Linkou",\\u5927\\u6797:"Talin",\\u901A\\u9704:"Tunghsiao",\\u5357\\u90E8:"Nanbu",\\u548C\\u5E73:"Ho-Ping",\\u9EA5\\u5BEE:"Mailiao",\\u5354\\u548C:"Hsieh-ho",\\u6D77\\u6E56:"Haihu",\\u65B0\\u6843:"Hsin-Tao",\\u570B\\u5149:"Kuo Kuang",\\u661F\\u5F70:"Star Energy Changhua",\\u661F\\u5143:"Star Energy Yuan",\\u5609\\u60E0:"Chiahui",\\u8C50\\u5FB7:"Fengde",\\u6C7D\\u96FB\\u5171\\u751F:"Cogeneration plants",\\u6838\\u4E8C:"Kuosheng (gas turbines)",\\u6838\\u4E09:"Maanshan (gas turbines)",\\u6F8E\\u6E56\\u5C16\\u5C71:"Penghu Jianshan",\\u91D1\\u9580\\u5854\\u5C71:"Kinmen Tashan",\\u99AC\\u7956\\u73E0\\u5C71:"Matsu Zhushan",\\u96E2\\u5CF6\\u5176\\u5B83:"Other islands",\\u660E\\u6F6D:"Mingtan",\\u5927\\u89C0\\u4E8C:"Takuan II",\\u5927\\u89C0\\u4E00:"Takuan I",\\u5FB7\\u57FA:"Techi",\\u9752\\u5C71:"Chingshan",\\u8C37\\u95DC:"Kukuan",\\u5929\\u8F2A:"Tienlun",\\u99AC\\u978D:"Ma-an",\\u5353\\u862D:"Zhuolan",\\u842C\\u5927:"Wanta",\\u9245\\u5DE5:"Chukung",\\u7FE1\\u7FE0:"Feitsui",\\u77F3\\u9580:"Shihmen",\\u66FE\\u6587:"Zengwen",\\u96FB\\u6C60:"Batteries",\\u5176\\u5B83\\u8CFC\\u96FB\\u592A\\u967D\\u80FD:"Other solar (purchased)",\\u5176\\u5B83\\u8CFC\\u96FB\\u98A8\\u529B:"Other wind (purchased)",\\u5F70\\u6FF1\\u5149:"Changbin Solar",\\u5357\\u9E7D\\u5149:"Nanyan Solar"},PLANTS_KO:{\\u6C7D\\u96FB\\u5171\\u751F:"\\uC5F4\\uBCD1\\uD569 \\uBC1C\\uC804\\uC18C",\\u5176\\u5B83\\u8CFC\\u96FB\\u592A\\u967D\\u80FD:"\\uAE30\\uD0C0 \\uD0DC\\uC591\\uAD11(\\uAD6C\\uB9E4)",\\u5176\\u5B83\\u8CFC\\u96FB\\u98A8\\u529B:"\\uAE30\\uD0C0 \\uD48D\\uB825(\\uAD6C\\uB9E4)",\\u96FB\\u6C60:"\\uBC30\\uD130\\uB9AC",\\u96E2\\u5CF6\\u5176\\u5B83:"\\uAE30\\uD0C0 \\uC12C \\uC9C0\\uC5ED",\\u6838\\u4E8C:"\\uAD88\\uC131(\\uAC00\\uC2A4\\uD130\\uBE48)",\\u6838\\u4E09:"\\uB9C8\\uC548\\uC0B0(\\uAC00\\uC2A4\\uD130\\uBE48)"},JA_TXT:{" (":"\\uFF08",")":"\\uFF09"," (solar ":"\\uFF08\\u592A\\u967D\\u5149 "," \\xB7 coal ":"\\u30FB\\u77F3\\u70AD "," \\xB7 gas ":"\\u30FBLNG "," \\xB7 renewables ":"\\u30FB\\u518D\\u30A8\\u30CD ",", renewables ":"\\u3001\\u518D\\u30A8\\u30CD ",": ":"\\uFF1A",": operating reserve ":"\\uFF1A\\u4E88\\u5099\\u7387 ",": peak demand ":"\\uFF1A\\u6700\\u5927\\u96FB\\u529B "," (same day last year ":"\\uFF08\\u524D\\u5E74\\u540C\\u65E5 ","1 year":"1\\u5E74","90 days":"90\\u65E5",All:"\\u3059\\u3079\\u3066",h:"\\u6642","Daily operating reserve at peak":"\\u65E5\\u5225\\u306E\\u30D4\\u30FC\\u30AF\\u6642\\u4E88\\u5099\\u7387","Daily peak demand":"\\u65E5\\u5225\\u6700\\u5927\\u96FB\\u529B","Electricity used each month":"\\u6708\\u5225\\u306E\\u96FB\\u529B\\u4F7F\\u7528\\u91CF","Generation mix by hour today":"\\u4ECA\\u65E5\\u306E\\u6642\\u9593\\u5225\\u96FB\\u6E90\\u69CB\\u6210","Homes and businesses":"\\u6C11\\u751F\\u7528\\uFF08\\u5BB6\\u5EAD\\u30FB\\u696D\\u52D9\\uFF09",Industry:"\\u7523\\u696D\\u7528","Hover or tap a bar for each month (TWh)":"\\u68D2\\u306B\\u30AB\\u30FC\\u30BD\\u30EB\\u3092\\u5408\\u308F\\u305B\\u308B\\u304B\\u30BF\\u30C3\\u30D7\\u3059\\u308B\\u3068\\u6708\\u5225\\u306E\\u6570\\u5024\\u3092\\u8868\\u793A\\uFF08\\u5358\\u4F4D\\uFF1A\\u5104kWh\\uFF09","Hover or tap a bar for that hour (GW)":"\\u68D2\\u306B\\u30AB\\u30FC\\u30BD\\u30EB\\u3092\\u5408\\u308F\\u305B\\u308B\\u304B\\u30BF\\u30C3\\u30D7\\u3059\\u308B\\u3068\\u6642\\u9593\\u5225\\u306E\\u6570\\u5024\\u3092\\u8868\\u793A\\uFF08\\u5358\\u4F4D\\uFF1A\\u4E07kW\\uFF09","Hover or tap the chart to see each day (GW)":"\\u30B0\\u30E9\\u30D5\\u306B\\u30AB\\u30FC\\u30BD\\u30EB\\u3092\\u5408\\u308F\\u305B\\u308B\\u304B\\u30BF\\u30C3\\u30D7\\u3059\\u308B\\u3068\\u65E5\\u5225\\u306E\\u6570\\u5024\\u3092\\u8868\\u793A\\uFF08\\u5358\\u4F4D\\uFF1A\\u4E07kW\\uFF09","Hover or tap the chart to see each day":"\\u30B0\\u30E9\\u30D5\\u306B\\u30AB\\u30FC\\u30BD\\u30EB\\u3092\\u5408\\u308F\\u305B\\u308B\\u304B\\u30BF\\u30C3\\u30D7\\u3059\\u308B\\u3068\\u65E5\\u5225\\u306E\\u6570\\u5024\\u3092\\u8868\\u793A","Lights follow Taipower\\u2019s rules: reserve margin 10% or more is green, 6\\u201310% yellow, under 6% orange; reserve of 0.9 GW or less is red, 0.5 GW or less black. Figures in GW.":"\\u30E9\\u30F3\\u30D7\\u306F\\u53F0\\u6E7E\\u96FB\\u529B\\u306E\\u57FA\\u6E96\\u306B\\u3088\\u308B\\uFF1A\\u4E88\\u5099\\u738710%\\u4EE5\\u4E0A\\u306F\\u7DD1\\u30016\\uFF5E10%\\u306F\\u9EC4\\u30016%\\u672A\\u6E80\\u306F\\u6A59\\u3001\\u4E88\\u5099\\u529B90\\u4E07kW\\u4EE5\\u4E0B\\u306F\\u8D64\\u300150\\u4E07kW\\u4EE5\\u4E0B\\u306F\\u9ED2\\u3002\\u5358\\u4F4D\\uFF1A\\u4E07kW\\u3002",Load:"\\u7A3C\\u50CD\\u7387","Monthly industrial and residential use":"\\u6708\\u5225\\u306E\\u7523\\u696D\\u7528\\u30FB\\u6C11\\u751F\\u7528\\u96FB\\u529B","Next 7 days (Taipower forecast)":"\\u4ECA\\u5F8C1\\u9031\\u9593\\uFF08\\u53F0\\u6E7E\\u96FB\\u529B\\u306E\\u898B\\u901A\\u3057\\uFF09","Operating reserve each day":"\\u65E5\\u5225\\u306E\\u4E88\\u5099\\u7387","Output (GW)":"\\u51FA\\u529B\\uFF08\\u4E07kW\\uFF09","Past year":"\\u76F4\\u8FD11\\u5E74","Peak demand each day":"\\u65E5\\u5225\\u306E\\u6700\\u5927\\u96FB\\u529B","Peak demand":"\\u6700\\u5927\\u96FB\\u529B",Period:"\\u671F\\u9593",Plant:"\\u767A\\u96FB\\u6240","Power demand right now":"\\u3044\\u307E\\u306E\\u96FB\\u529B\\u9700\\u8981","Power plants right now":"\\u767A\\u96FB\\u6240\\u5225\\u306E\\u3044\\u307E\\u306E\\u51FA\\u529B","Power supply light":"\\u96FB\\u529B\\u9700\\u7D66\\u30E9\\u30F3\\u30D7","Reserve ":"\\u4E88\\u5099\\u529B ",Reserve:"\\u4E88\\u5099\\u7387","Reserve margin at each day\\u2019s peak (Taipower actuals). Dashed lines mark the yellow (10%) and orange (6%) thresholds.":"\\u6BCE\\u65E5\\u306E\\u30D4\\u30FC\\u30AF\\u6642\\u306E\\u4E88\\u5099\\u7387\\uFF08\\u53F0\\u6E7E\\u96FB\\u529B\\u306E\\u5B9F\\u7E3E\\uFF09\\u3002\\u7834\\u7DDA\\u306F\\u9EC4\\uFF0810%\\uFF09\\u3068\\u6A59\\uFF086%\\uFF09\\u306E\\u5883\\u76EE\\u3002","Same day a year earlier":"\\u524D\\u5E74\\u540C\\u65E5","Sum of Taipower daily industrial and residential use; complete months only.":"\\u53F0\\u6E7E\\u96FB\\u529B\\u306E\\u65E5\\u5225\\u306E\\u7523\\u696D\\u7528\\u30FB\\u6C11\\u751F\\u7528\\u96FB\\u529B\\u91CF\\u306E\\u5408\\u8A08\\u3002\\u30C7\\u30FC\\u30BF\\u304C\\u305D\\u308D\\u3063\\u305F\\u6708\\u306E\\u307F\\u3002","Sum of net output of all generating units. Taipower updates every 10 minutes; this page refreshes hourly. Private plants are included with their fuel type.":"\\u5168\\u767A\\u96FB\\u6A5F\\u306E\\u9001\\u96FB\\u7AEF\\u51FA\\u529B\\u306E\\u5408\\u8A08\\u3002\\u53F0\\u6E7E\\u96FB\\u529B\\u306F10\\u5206\\u3054\\u3068\\u306B\\u66F4\\u65B0\\u3001\\u3053\\u306E\\u30DA\\u30FC\\u30B8\\u306F1\\u6642\\u9593\\u3054\\u3068\\u306B\\u66F4\\u65B0\\u3002\\u6C11\\u9593\\u767A\\u96FB\\u6240\\uFF08IPP\\uFF09\\u306F\\u540C\\u3058\\u71C3\\u6599\\u306B\\u542B\\u3080\\u3002","Today\\u2019s generation, hour by hour":"\\u4ECA\\u65E5\\u306E\\u6642\\u9593\\u5225\\u767A\\u96FB\\u91CF",Type:"\\u7A2E\\u985E","Units at the same plant are combined. Load = output \\xF7 installed capacity.":"\\u540C\\u3058\\u767A\\u96FB\\u6240\\u306E\\u767A\\u96FB\\u6A5F\\u306F\\u5408\\u7B97\\u3002\\u7A3C\\u50CD\\u7387\\uFF1D\\u51FA\\u529B\\xF7\\u8A2D\\u5099\\u5BB9\\u91CF\\u3002","We record the generation mix every hour; the chart appears once today has 3 hours of records.":"\\u5F53\\u30B5\\u30A4\\u30C8\\u306F1\\u6642\\u9593\\u3054\\u3068\\u306B\\u96FB\\u6E90\\u69CB\\u6210\\u3092\\u8A18\\u9332\\u3057\\u3066\\u3044\\u307E\\u3059\\u3002\\u4ECA\\u65E5\\u306E\\u8A18\\u9332\\u304C3\\u6642\\u9593\\u5206\\u305F\\u307E\\u308B\\u3068\\u30B0\\u30E9\\u30D5\\u3092\\u8868\\u793A\\u3057\\u307E\\u3059\\u3002","operating reserve":"\\u4E88\\u5099\\u7387"},KO_TXT:{" (":" (",")":")"," (solar ":" (\\uD0DC\\uC591\\uAD11 "," \\xB7 coal ":" \\xB7 \\uC11D\\uD0C4 "," \\xB7 gas ":" \\xB7 \\uAC00\\uC2A4 "," \\xB7 renewables ":" \\xB7 \\uC7AC\\uC0DD\\uC5D0\\uB108\\uC9C0 ",", renewables ":", \\uC7AC\\uC0DD\\uC5D0\\uB108\\uC9C0 ",": ":": ",": operating reserve ":": \\uC6B4\\uC601\\uC608\\uBE44\\uC728 ",": peak demand ":": \\uCD5C\\uB300\\uC804\\uB825 "," (same day last year ":" (\\uC791\\uB144 \\uAC19\\uC740 \\uB0A0 ","1 year":"1\\uB144","90 days":"90\\uC77C",All:"\\uC804\\uCCB4",h:"\\uC2DC","Daily operating reserve at peak":"\\uC77C\\uBCC4 \\uD53C\\uD06C \\uC2DC\\uAC04 \\uC6B4\\uC601\\uC608\\uBE44\\uC728","Daily peak demand":"\\uC77C\\uBCC4 \\uCD5C\\uB300\\uC804\\uB825","Electricity used each month":"\\uC6D4\\uBCC4 \\uC804\\uB825 \\uC0AC\\uC6A9\\uB7C9","Generation mix by hour today":"\\uC624\\uB298 \\uC2DC\\uAC04\\uB300\\uBCC4 \\uC804\\uC6D0 \\uAD6C\\uC131","Homes and businesses":"\\uAC00\\uC815\\xB7\\uC0C1\\uC5C5\\uC6A9",Industry:"\\uC0B0\\uC5C5\\uC6A9","Hover or tap a bar for each month (TWh)":"\\uB9C9\\uB300\\uC5D0 \\uB9C8\\uC6B0\\uC2A4\\uB97C \\uC62C\\uB9AC\\uAC70\\uB098 \\uD0ED\\uD558\\uBA74 \\uC6D4\\uBCC4 \\uC218\\uCE58\\uB97C \\uBCFC \\uC218 \\uC788\\uC2B5\\uB2C8\\uB2E4(\\uB2E8\\uC704: \\uC5B5 kWh)","Hover or tap a bar for that hour (GW)":"\\uB9C9\\uB300\\uC5D0 \\uB9C8\\uC6B0\\uC2A4\\uB97C \\uC62C\\uB9AC\\uAC70\\uB098 \\uD0ED\\uD558\\uBA74 \\uC2DC\\uAC04\\uB300\\uBCC4 \\uC218\\uCE58\\uB97C \\uBCFC \\uC218 \\uC788\\uC2B5\\uB2C8\\uB2E4(\\uB2E8\\uC704: \\uB9CC kW)","Hover or tap the chart to see each day (GW)":"\\uADF8\\uB798\\uD504\\uC5D0 \\uB9C8\\uC6B0\\uC2A4\\uB97C \\uC62C\\uB9AC\\uAC70\\uB098 \\uD0ED\\uD558\\uBA74 \\uC77C\\uBCC4 \\uC218\\uCE58\\uB97C \\uBCFC \\uC218 \\uC788\\uC2B5\\uB2C8\\uB2E4(\\uB2E8\\uC704: \\uB9CC kW)","Hover or tap the chart to see each day":"\\uADF8\\uB798\\uD504\\uC5D0 \\uB9C8\\uC6B0\\uC2A4\\uB97C \\uC62C\\uB9AC\\uAC70\\uB098 \\uD0ED\\uD558\\uBA74 \\uC77C\\uBCC4 \\uC218\\uCE58\\uB97C \\uBCFC \\uC218 \\uC788\\uC2B5\\uB2C8\\uB2E4","Lights follow Taipower\\u2019s rules: reserve margin 10% or more is green, 6\\u201310% yellow, under 6% orange; reserve of 0.9 GW or less is red, 0.5 GW or less black. Figures in GW.":"\\uC2E0\\uD638\\uB294 \\uB300\\uB9CC\\uC804\\uB825\\uACF5\\uC0AC \\uAE30\\uC900: \\uC6B4\\uC601\\uC608\\uBE44\\uC728 10% \\uC774\\uC0C1 \\uCD08\\uB85D, 6~10% \\uB178\\uB791, 6% \\uBBF8\\uB9CC \\uC8FC\\uD669, \\uC6B4\\uC601\\uC608\\uBE44\\uB825 90\\uB9CC kW \\uC774\\uD558 \\uBE68\\uAC15, 50\\uB9CC kW \\uC774\\uD558 \\uAC80\\uC815. \\uB2E8\\uC704: \\uB9CC kW.",Load:"\\uAC00\\uB3D9\\uB960","Monthly industrial and residential use":"\\uC6D4\\uBCC4 \\uC0B0\\uC5C5\\uC6A9\\xB7\\uAC00\\uC815\\uC6A9 \\uC804\\uB825","Next 7 days (Taipower forecast)":"\\uD5A5\\uD6C4 1\\uC8FC\\uC77C(\\uB300\\uB9CC\\uC804\\uB825\\uACF5\\uC0AC \\uC804\\uB9DD)","Operating reserve each day":"\\uC77C\\uBCC4 \\uC6B4\\uC601\\uC608\\uBE44\\uC728","Output (GW)":"\\uCD9C\\uB825(\\uB9CC kW)","Past year":"\\uCD5C\\uADFC 1\\uB144","Peak demand each day":"\\uC77C\\uBCC4 \\uCD5C\\uB300\\uC804\\uB825","Peak demand":"\\uCD5C\\uB300\\uC804\\uB825",Period:"\\uAE30\\uAC04",Plant:"\\uBC1C\\uC804\\uC18C","Power demand right now":"\\uD604\\uC7AC \\uC804\\uB825 \\uC218\\uC694","Power plants right now":"\\uBC1C\\uC804\\uC18C\\uBCC4 \\uD604\\uC7AC \\uCD9C\\uB825","Power supply light":"\\uC804\\uB825 \\uC218\\uAE09 \\uC2E0\\uD638","Reserve ":"\\uC6B4\\uC601\\uC608\\uBE44\\uB825 ",Reserve:"\\uC6B4\\uC601\\uC608\\uBE44\\uC728","Reserve margin at each day\\u2019s peak (Taipower actuals). Dashed lines mark the yellow (10%) and orange (6%) thresholds.":"\\uB9E4\\uC77C \\uD53C\\uD06C \\uC2DC\\uAC04\\uC758 \\uC6B4\\uC601\\uC608\\uBE44\\uC728(\\uB300\\uB9CC\\uC804\\uB825\\uACF5\\uC0AC \\uC2E4\\uC801). \\uC810\\uC120\\uC740 \\uB178\\uB791(10%)\\uACFC \\uC8FC\\uD669(6%)\\uC758 \\uACBD\\uACC4\\uC785\\uB2C8\\uB2E4.","Same day a year earlier":"\\uC791\\uB144 \\uAC19\\uC740 \\uB0A0","Sum of Taipower daily industrial and residential use; complete months only.":"\\uB300\\uB9CC\\uC804\\uB825\\uACF5\\uC0AC\\uC758 \\uC77C\\uBCC4 \\uC0B0\\uC5C5\\uC6A9\\xB7\\uAC00\\uC815\\uC6A9 \\uC804\\uB825\\uB7C9 \\uD569\\uACC4. \\uB370\\uC774\\uD130\\uAC00 \\uBAA8\\uB450 \\uC788\\uB294 \\uB2EC\\uB9CC \\uD45C\\uC2DC\\uD569\\uB2C8\\uB2E4.","Sum of net output of all generating units. Taipower updates every 10 minutes; this page refreshes hourly. Private plants are included with their fuel type.":"\\uBAA8\\uB4E0 \\uBC1C\\uC804\\uAE30\\uC758 \\uC1A1\\uC804\\uB2E8 \\uCD9C\\uB825 \\uD569\\uACC4. \\uB300\\uB9CC\\uC804\\uB825\\uACF5\\uC0AC\\uB294 10\\uBD84\\uB9C8\\uB2E4, \\uC774 \\uD398\\uC774\\uC9C0\\uB294 1\\uC2DC\\uAC04\\uB9C8\\uB2E4 \\uC5C5\\uB370\\uC774\\uD2B8\\uD569\\uB2C8\\uB2E4. \\uBBFC\\uAC04 \\uBC1C\\uC804\\uC18C\\uB294 \\uAC19\\uC740 \\uC5F0\\uB8CC\\uC5D0 \\uD3EC\\uD568\\uD569\\uB2C8\\uB2E4.","Today\\u2019s generation, hour by hour":"\\uC624\\uB298 \\uC2DC\\uAC04\\uB300\\uBCC4 \\uBC1C\\uC804\\uB7C9",Type:"\\uC885\\uB958","Units at the same plant are combined. Load = output \\xF7 installed capacity.":"\\uAC19\\uC740 \\uBC1C\\uC804\\uC18C\\uC758 \\uBC1C\\uC804\\uAE30\\uB294 \\uD569\\uC0B0\\uD588\\uC2B5\\uB2C8\\uB2E4. \\uAC00\\uB3D9\\uB960 = \\uCD9C\\uB825 \\xF7 \\uC124\\uBE44\\uC6A9\\uB7C9.","We record the generation mix every hour; the chart appears once today has 3 hours of records.":"\\uC774 \\uC0AC\\uC774\\uD2B8\\uB294 1\\uC2DC\\uAC04\\uB9C8\\uB2E4 \\uC804\\uC6D0 \\uAD6C\\uC131\\uC744 \\uAE30\\uB85D\\uD569\\uB2C8\\uB2E4. \\uC624\\uB298 \\uAE30\\uB85D\\uC774 3\\uC2DC\\uAC04 \\uBD84 \\uC313\\uC774\\uBA74 \\uADF8\\uB798\\uD504\\uAC00 \\uB098\\uD0C0\\uB0A9\\uB2C8\\uB2E4.","operating reserve":"\\uC6B4\\uC601\\uC608\\uBE44\\uC728"},CSS:`\n[hidden] { display:none !important; }\n.wrap { max-width:1840px; padding-inline:max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }\n.top, .grid { display:grid; gap:12px; align-items:start; }\n.top > .box, .grid > .box { margin-top:12px; min-width:0; }\n@media (min-width:860px) { .top, .grid { grid-template-columns:1fr 1fr; column-gap:16px; row-gap:0; } }\n@media (min-width:1360px) { .grid { grid-template-columns:1fr 1fr 1fr; } .grid > .wide { grid-column:span 2; } }\n.hero .v { font-size:clamp(34px,9vw,56px); font-weight:700; line-height:1.1; white-space:nowrap; }\n.hero .v small { font-size:16px; color:var(--muted); font-weight:500; margin-left:4px; }\n.hero .sub { font-size:14px; color:var(--muted); }\n.hero .sub b { font-weight:500; color:var(--fg); }\n.chart.bd { max-height:none; }\n:root { --rsv:#4e79a7; --y0:#4e79a7; --y1:#f28e2b; --ind:#4e79a7; --home:#f28e2b; }  /* \\u5E74\\u4EFD\\uFF1A\\u4ECA\\u5E74\\u85CD\\u3001\\u53BB\\u5E74\\u6A58\\uFF08\\u8DDF\\u51FA\\u751F\\u9801\\u4E00\\u6A23\\uFF09 */\n@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rsv:#7aa6d6; --y0:#7aa6d6; --y1:#f5a05a; --ind:#7aa6d6; --home:#f5a05a; } }\n:root[data-theme="dark"] { --rsv:#7aa6d6; --y0:#7aa6d6; --y1:#f5a05a; --ind:#7aa6d6; --home:#f5a05a; }\n.bd .line.r { stroke:var(--rsv); stroke-width:2; }\n.bd .line.b { stroke:var(--y0); }\n.bd .line.y1 { stroke:var(--y1); stroke-width:2; }\n.bd .dot.b { fill:var(--y0); }\n.bd .th { stroke-width:1.5; stroke-dasharray:4 4; }\n.bd .thl { font-size:11px; font-weight:500; }\n.bd .hit { fill:transparent; }\n.bd .hit:hover, .bd .hit:focus { fill:var(--fg); fill-opacity:.06; outline:none; }\n.bd .lab { font-size:12px; font-weight:700; fill:var(--fg); }\n.legend { flex-wrap:wrap; }\n.legend .sq { width:12px; height:12px; border-radius:3px; display:inline-block; margin-left:8px; }\n.legend .sq:first-child { margin-left:0; }\n.legend .k.b { border-color:var(--y0); }\n.legend .k.y1 { border-color:var(--y1); }\n.legend .k.r { border-color:var(--rsv); }\n.tip { font-size:13px; color:var(--muted); margin:2px 0 0; min-height:1.6em; }\n.note { font-size:13px; color:var(--muted); margin:8px 0 0; }\n.seg { display:inline-flex; flex-wrap:wrap; border:1px solid var(--line); border-radius:999px; padding:2px; gap:2px; margin:2px 6px 6px 0; }\n.seg button { font:inherit; font-size:14px; border:0; background:none; color:var(--muted); padding:4px 11px; white-space:nowrap; border-radius:999px; cursor:pointer; }\n.seg button[aria-pressed="true"] { background:var(--fg); color:var(--bg); }\n.mix { display:flex; height:22px; border-radius:6px; overflow:hidden; margin:14px 0 10px; }\n.mix span { display:block; height:100%; }\n.hbars { list-style:none; margin:4px 0 0; padding:0; display:grid; gap:6px; }\n.hbars li { display:grid; grid-template-columns:7.5em 1fr auto; align-items:center; gap:8px; font-size:14px; }\nhtml[lang="en"] .hbars li, html[lang="ja"] .hbars li, html[lang="ko"] .hbars li { grid-template-columns:10em 1fr auto; }\n.hbars .nm { display:flex; align-items:center; gap:6px; overflow:hidden; white-space:nowrap; }\n.hbars .nm i { width:10px; height:10px; border-radius:3px; flex:none; }\n.hbars .track { height:14px; background:var(--chip); border-radius:4px; overflow:hidden; }\n.hbars .fill { display:block; height:100%; border-radius:4px; }\n.hbars .val { text-align:right; white-space:nowrap; min-width:7.5em; }\n.hbars .val small { color:var(--muted); margin-left:6px; display:inline-block; min-width:3.6em; text-align:right; }\n.lamp { width:14px; height:14px; border-radius:50%; display:inline-block; flex:none; box-shadow:0 0 0 1px rgba(0,0,0,.08) inset; }\n.lightnow { display:flex; align-items:center; gap:10px; margin-top:6px; }\n.lightnow .lamp { width:28px; height:28px; }\n.lightnow b { font-size:20px; }\n.fc { margin-top:14px; }\n.fc td { white-space:nowrap; }\n.fc th { white-space:normal; vertical-align:bottom; }\n.fc td .lamp { vertical-align:-2px; margin-right:6px; }\n.pl td:nth-child(2) i { width:10px; height:10px; border-radius:3px; display:inline-block; margin-right:6px; vertical-align:0; }\n.pl td.nt { color:var(--muted); font-size:13px; white-space:normal; }\n.pl td, .pl th { white-space:nowrap; }\n.pl td.r { color:var(--muted); width:2.2em; }\n.plwrap { overflow-x:auto; }\n@media (max-width:520px) { .pl .nt, .fc .rs { display:none; } }\ndetails.more summary { margin-top:8px; font-size:14px; font-weight:500; color:var(--fg); }\n`,JS:`<script>\n(function () {\n  document.querySelectorAll("svg.bd").forEach(function (svg) {\n    var tip = svg.closest(".box").querySelector(".tip"), def = tip.textContent;\n    svg.querySelectorAll(".hit").forEach(function (h) {\n      function on() { tip.textContent = h.getAttribute("data-tip"); }\n      h.addEventListener("mouseenter", on); h.addEventListener("focus", on); h.addEventListener("click", on);\n      h.addEventListener("mouseleave", function () { tip.textContent = def; });\n    });\n  });\n  document.querySelectorAll("[data-swap]").forEach(function (grp) {\n    var box = grp.closest(".box");\n    grp.querySelectorAll("button").forEach(function (b) {\n      b.addEventListener("click", function () {\n        grp.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); });\n        box.querySelectorAll("[data-pane]").forEach(function (p) { p.hidden = p.getAttribute("data-pane") !== b.getAttribute("data-k"); });\n      });\n    });\n  });\n})();\n<\\/script>`,WEEK:"\\u4E00\\u4E8C\\u4E09\\u56DB\\u4E94\\u516D\\u65E5",WEEK_JA:"\\u6708\\u706B\\u6C34\\u6728\\u91D1\\u571F\\u65E5",WEEK_KO:"\\uC6D4\\uD654\\uC218\\uBAA9\\uAE08\\uD1A0\\uC77C",WEEK_EN:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]},ja:{FOOT:"\\u672C\\u30B5\\u30A4\\u30C8\\u306F\\u500B\\u4EBA\\u304C\\u904B\\u55B6\\u3059\\u308B\\u975E\\u516C\\u5F0F\\u30B5\\u30A4\\u30C8\\u3067\\u3001\\u653F\\u5E9C\\u3068\\u306F\\u95A2\\u4FC2\\u3042\\u308A\\u307E\\u305B\\u3093\\u3002\\u6570\\u5024\\u306F\\u3059\\u3079\\u3066\\u653F\\u5E9C\\u306E\\u30AA\\u30FC\\u30D7\\u30F3\\u30C7\\u30FC\\u30BF\\u306B\\u3088\\u308B\\u3082\\u306E\\u3067\\u3059\\u3002",COUNTIES:{\\u57FA\\u9686\\u5E02:"\\u57FA\\u9686\\u5E02",\\u81FA\\u5317\\u5E02:"\\u53F0\\u5317\\u5E02",\\u65B0\\u5317\\u5E02:"\\u65B0\\u5317\\u5E02",\\u6843\\u5712\\u5E02:"\\u6843\\u5712\\u5E02",\\u65B0\\u7AF9\\u5E02:"\\u65B0\\u7AF9\\u5E02",\\u65B0\\u7AF9\\u7E23:"\\u65B0\\u7AF9\\u770C",\\u82D7\\u6817\\u7E23:"\\u82D7\\u6817\\u770C",\\u81FA\\u4E2D\\u5E02:"\\u53F0\\u4E2D\\u5E02",\\u5F70\\u5316\\u7E23:"\\u5F70\\u5316\\u770C",\\u5357\\u6295\\u7E23:"\\u5357\\u6295\\u770C",\\u96F2\\u6797\\u7E23:"\\u96F2\\u6797\\u770C",\\u5609\\u7FA9\\u5E02:"\\u5609\\u7FA9\\u5E02",\\u5609\\u7FA9\\u7E23:"\\u5609\\u7FA9\\u770C",\\u81FA\\u5357\\u5E02:"\\u53F0\\u5357\\u5E02",\\u9AD8\\u96C4\\u5E02:"\\u9AD8\\u96C4\\u5E02",\\u5C4F\\u6771\\u7E23:"\\u5C4F\\u6771\\u770C",\\u5B9C\\u862D\\u7E23:"\\u5B9C\\u862D\\u770C",\\u82B1\\u84EE\\u7E23:"\\u82B1\\u84EE\\u770C",\\u81FA\\u6771\\u7E23:"\\u53F0\\u6771\\u770C",\\u6F8E\\u6E56\\u7E23:"\\u6F8E\\u6E56\\u770C",\\u91D1\\u9580\\u7E23:"\\u91D1\\u9580\\u770C",\\u9023\\u6C5F\\u7E23:"\\u9023\\u6C5F\\u770C"}},ko:{FOOT:"\\uC774 \\uC0AC\\uC774\\uD2B8\\uB294 \\uAC1C\\uC778\\uC774 \\uC6B4\\uC601\\uD558\\uB294 \\uBE44\\uACF5\\uC2DD \\uC0AC\\uC774\\uD2B8\\uB85C, \\uC815\\uBD80\\uC640 \\uAD00\\uACC4\\uAC00 \\uC5C6\\uC2B5\\uB2C8\\uB2E4. \\uBAA8\\uB4E0 \\uC218\\uCE58\\uB294 \\uC815\\uBD80 \\uACF5\\uACF5\\uB370\\uC774\\uD130\\uC5D0\\uC11C \\uAC00\\uC838\\uC654\\uC2B5\\uB2C8\\uB2E4.",COUNTIES:{\\u57FA\\u9686\\u5E02:"\\uC9C0\\uB8FD\\uC2DC",\\u81FA\\u5317\\u5E02:"\\uD0C0\\uC774\\uBCA0\\uC774\\uC2DC",\\u65B0\\u5317\\u5E02:"\\uC2E0\\uBCA0\\uC774\\uC2DC",\\u6843\\u5712\\u5E02:"\\uD0C0\\uC624\\uC704\\uC548\\uC2DC",\\u65B0\\u7AF9\\u5E02:"\\uC2E0\\uC8FC\\uC2DC",\\u65B0\\u7AF9\\u7E23:"\\uC2E0\\uC8FC\\uD604",\\u82D7\\u6817\\u7E23:"\\uBA00\\uC624\\uB9AC\\uD604",\\u81FA\\u4E2D\\u5E02:"\\uD0C0\\uC774\\uC911\\uC2DC",\\u5F70\\u5316\\u7E23:"\\uC7A5\\uD654\\uD604",\\u5357\\u6295\\u7E23:"\\uB09C\\uD130\\uC6B0\\uD604",\\u96F2\\u6797\\u7E23:"\\uC708\\uB9B0\\uD604",\\u5609\\u7FA9\\u5E02:"\\uC790\\uC774\\uC2DC",\\u5609\\u7FA9\\u7E23:"\\uC790\\uC774\\uD604",\\u81FA\\u5357\\u5E02:"\\uD0C0\\uC774\\uB09C\\uC2DC",\\u9AD8\\u96C4\\u5E02:"\\uAC00\\uC624\\uC29D\\uC2DC",\\u5C4F\\u6771\\u7E23:"\\uD551\\uB465\\uD604",\\u5B9C\\u862D\\u7E23:"\\uC774\\uB780\\uD604",\\u82B1\\u84EE\\u7E23:"\\uD654\\uB844\\uD604",\\u81FA\\u6771\\u7E23:"\\uD0C0\\uC774\\uB465\\uD604",\\u6F8E\\u6E56\\u7E23:"\\uD391\\uD6C4\\uD604",\\u91D1\\u9580\\u7E23:"\\uC9C4\\uBA3C\\uD604",\\u9023\\u6C5F\\u7E23:"\\uB844\\uC7A5\\uD604(\\uB9C8\\uCB48)"},ISLAND_SHORT:{\\u9023\\u6C5F\\u7E23:"\\uB9C8\\uCB48",\\u91D1\\u9580\\u7E23:"\\uC9C4\\uBA3C",\\u6F8E\\u6E56\\u7E23:"\\uD391\\uD6C4"}},en:{COUNTIES:{\\u57FA\\u9686\\u5E02:"Keelung",\\u81FA\\u5317\\u5E02:"Taipei",\\u65B0\\u5317\\u5E02:"New Taipei",\\u6843\\u5712\\u5E02:"Taoyuan",\\u65B0\\u7AF9\\u5E02:"Hsinchu City",\\u65B0\\u7AF9\\u7E23:"Hsinchu County",\\u82D7\\u6817\\u7E23:"Miaoli",\\u81FA\\u4E2D\\u5E02:"Taichung",\\u5F70\\u5316\\u7E23:"Changhua",\\u5357\\u6295\\u7E23:"Nantou",\\u96F2\\u6797\\u7E23:"Yunlin",\\u5609\\u7FA9\\u5E02:"Chiayi City",\\u5609\\u7FA9\\u7E23:"Chiayi County",\\u81FA\\u5357\\u5E02:"Tainan",\\u9AD8\\u96C4\\u5E02:"Kaohsiung",\\u5C4F\\u6771\\u7E23:"Pingtung",\\u5B9C\\u862D\\u7E23:"Yilan",\\u82B1\\u84EE\\u7E23:"Hualien",\\u81FA\\u6771\\u7E23:"Taitung",\\u6F8E\\u6E56\\u7E23:"Penghu",\\u91D1\\u9580\\u7E23:"Kinmen",\\u9023\\u6C5F\\u7E23:"Lienchiang (Matsu)"}}};var me=e=>e.replace(/\\B(?=(\\d{3})+(?!\\d))/g,",");function ge(e,t){let a=Math.abs(e),n=a.toFixed(t),o=a*10**t,i=o-Math.floor(o);if(i<.4999||i>.5001)return n;let h=Math.abs(e).toFixed(Math.min(100,t+30)),s=h.slice(h.indexOf(".")+1+t);if(/^50*$/.test(s)){let l=h.slice(0,h.indexOf(".")+(t?1+t:0));n=Number(l.replace(".","").slice(-1))%2===0?l:Math.abs(e).toFixed(t)}return n}function Ie(e,t=6){if(t===6&&e>=1e-4&&e<1e6){let s=String(e);if(!s.includes("e")&&s.replace(".","").replace(/^0+/,"").length<=6)return s;let l=Math.floor(Math.log10(e));10**l>e?l--:10**(l+1)<=e&&l++;let y=ge(e,5-l);if(y.indexOf(".")<0?y.length<=6:y.indexOf(".")<=6)return y.includes(".")&&(y=y.replace(/0+$/,"").replace(/\\.$/,"")),y}if(e===0)return Object.is(e,-0)?"-0":"0";if(!Number.isFinite(e))return e>0?"inf":e<0?"-inf":"nan";let a=e<0;e=Math.abs(e);let[n,o]=e.toExponential(t-1).split("e"),i=Number(o),h;return i>=-4&&i<t?(h=ge(e,t-1-i),h.includes(".")&&(h=h.replace(/0+$/,"").replace(/\\.$/,""))):h=(n.includes(".")?n.replace(/0+$/,"").replace(/\\.$/,""):n)+"e"+(i<0?"-":"+")+String(Math.abs(i)).padStart(2,"0"),(a?"-":"")+h}var Ee=new Map;function r(e,t){let a=Ee.get(t);if(!a){if(a=t.match(/^(0?)(\\d*)(,?)(?:\\.(\\d+))?([fgd%]?)$/),!a)throw new Error("fmt spec "+t);Ee.set(t,a)}let[,n,o,i,h,s]=a,l,y=e<0||Object.is(e,-0);if(s==="f"||s==="%"){let $=s==="%"?e*100:e;if(l=ge($,h===void 0?6:Number(h)),y=$>0||$===0&&!Object.is($,-0)?!1:$<0&&Number(l.replace(/[^1-9]/g,""))!==0?!0:Object.is($,-0)||$<0,i){let[x,v]=l.split(".");l=me(x)+(v!==void 0?"."+v:"")}s==="%"&&(l+="%")}else if(s==="g"){if(l=Ie(Math.abs(e),h===void 0?6:Math.max(1,Number(h))),i){let[$,x]=l.split(".");l=($.includes("e")?$:me($))+(x!==void 0?"."+x:"")}}else{if(!Number.isInteger(e))throw new Error("fmt int "+e+" "+t);l=String(Math.abs(e)),i&&(l=me(l))}return y&&(l="-"+l),o&&l.length<Number(o)&&(l=n?y?"-"+l.slice(1).padStart(Number(o)-1,"0"):l.padStart(Number(o),"0"):l.padStart(Number(o))),l}var He=/[&<>"\']/,O=e=>He.test(e=String(e))?e.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#x27;"):e;function Q(e){if(!e)return[];let t=e.replace(/^\uFEFF/,"").split(/\\r?\\n/).filter(n=>n.length);if(!t.length)return[];let a=Se(t[0]);return t.slice(1).map(n=>{let o=Se(n),i={};return a.forEach((h,s)=>i[h]=o[s]===void 0?"":o[s]),i})}function Se(e){if(!e.includes(\'"\'))return e.split(",");let t=[],a="",n=!1;for(let o=0;o<e.length;o++){let i=e[o];n?i===\'"\'?e[o+1]===\'"\'?(a+=\'"\',o++):n=!1:a+=i:i===\'"\'?n=!0:i===","?(t.push(a),a=""):a+=i}return t.push(a),t}var _=class e{constructor(t,a,n){let o=new Date(Date.UTC(t,a-1,n));this.t=o,this.year=o.getUTCFullYear(),this.month=o.getUTCMonth()+1,this.day=o.getUTCDate()}static iso(t){let[a,n,o]=t.slice(0,10).split("-").map(Number),i=new e(a,n,o);if(i.month!==n||i.day!==o)throw new Error("bad date "+t);return i}weekday(){return(this.t.getUTCDay()+6)%7}add(t){return e.fromT(this.t.getTime()+t*864e5)}static fromT(t){let a=new Date(t);return new e(a.getUTCFullYear(),a.getUTCMonth()+1,a.getUTCDate())}key(){return this.t.getTime()}isoformat(){return`${String(this.year).padStart(4,"0")}-${String(this.month).padStart(2,"0")}-${String(this.day).padStart(2,"0")}`}replaceYear(t){let a=new e(t,this.month,this.day);return a.month===this.month?a:null}};function ee(e){let t=0,a=0;for(let n of e){let o=t+n;a+=Math.abs(t)>=Math.abs(n)?t-o+n:n-o+t,t=o}return a&&Number.isFinite(a)?t+a:t}var Re={bb:ke},{W:N,H:L,L:S,R:W,T:A,B:J,MON:te,PREFIX:Me}=Re.bb,m={LANG:"zh",EN:!1,JA:!1,KO:!1};function Ne(e){Object.assign(m,{LANG:e,EN:e==="en",JA:e==="ja",KO:e==="ko"})}var qe=e=>r(e,",");function Te(e){let t=parseInt(e.slice(0,4),10),a=parseInt(e.slice(5),10);return m.EN?`${te[a-1]} ${t}`:m.JA?`${t}\\u5E74${a}\\u6708`:m.KO?`${t}\\uB144 ${a}\\uC6D4`:`${t} \\u5E74 ${a} \\u6708`}function ne(e,t,a=4,n=!1){n&&(e=0);let i=(t-e||t||1)/a,h=10**(String(Math.trunc(i)).length-1),s=[1,2,2.5,5,10].map(l=>l*h).find(l=>l>=i);return Math.max(Math.abs(e),Math.abs(t))>=1e4&&(s=[1,2,5,10,20,50,100,200,500,1e3,2e3,5e3,1e4].map(l=>l*1e3).find(l=>l>=s)),e=Math.floor(e/s)*s,t=-Math.floor(-t/s)*s,t===e&&(t=e+s),[e,t,s]}function Oe(e,t=!1){if(e=Math.trunc(e),e<0)return"\\u2212"+Oe(-e,t);if(t){if(m.EN)return e===0?"0":e>=1e6?`${r(e/1e6,"g")}M`:`${r(e/1e3,"g")}k`;let a=m.JA?"\\u4E07":m.KO?"\\uB9CC":" \\u842C";return e===0?"0":e>=1e6?`${r(e/1e4,"g")}${a}`:`${r(e/1e4,".1f")}${a}`}return qe(e)}function Be(e,t,a,n){let o="",i=e,h=Math.max(Math.abs(e),Math.abs(t))>=1e4;for(;i<=t+1e-9;)o+=`<line x1="${S}" x2="${N-W}" y1="${r(n(i),".1f")}" y2="${r(n(i),".1f")}" class="${e<0&&Math.abs(i)<1e-9?"z":"g"}"/><text x="${S-5}" y="${r(n(i)+4,".1f")}" text-anchor="end">${Oe(i,h)}</text>`,i+=a;return o}function ae(e,t){let a=t.length?Math.max(...t.map(o=>o[0])):0,n="";for(let[o,i,...h]of t){if(h.length){n+=`<text class="xl" x="${r(e(o),".1f")}" y="${L-8}" text-anchor="middle">${i}</text><text class="xs" x="${r(e(o),".1f")}" y="${L-8}" text-anchor="middle">${h[0]}</text>`;continue}n+=`<text x="${r(e(o),".1f")}" y="${L-8}" text-anchor="${o===0&&e(o)-S<12?"start":o===a&&N-W-e(o)<12?"end":"middle"}">${i}</text>`}return n}function Ae(e,t,a,n,o=!1,i=null,h=!1){let s=t.flatMap(([,u])=>u.filter(g=>g!=null)).concat(h?[0]:[]),[l,y,$]=ne(Math.min(...s),Math.max(...s),4,o),x=Math.max(1,e-1),v=u=>S+(N-S-W-(i?m.EN?44:34:0))*u/x,b=u=>A+(L-A-J)*(y-u)/(y-l),d=Be(l,y,$,b),w=[];for(let[u,g]of t){let k=[],E="M";g.forEach((j,P)=>{if(j==null){E="M";return}k.push(`${E}${r(v(P),".1f")},${r(b(j),".1f")}`),E="L"}),d+=`<path d="${k.join(" ")}" class="line ${u}"/>`;let C=null;g.forEach((j,P)=>{j!=null&&(C=P)}),C!==null&&["b","d","y0"].includes(u)&&(d+=`<circle cx="${r(v(C),".1f")}" cy="${r(b(g[C]),".1f")}" r="4" class="dot ${u}"/>`),i&&C!==null&&u in i&&w.push([b(g[C]),v(C),i[u]])}w.sort((u,g)=>u[0]-g[0]||u[1]-g[1]||(u[2]<g[2]?-1:u[2]>g[2]?1:0));for(let u=1;u<w.length;u++)w[u][0]=Math.max(w[u][0],w[u-1][0]+15);d+=w.map(([u,g,k])=>`<text x="${r(g+8,".1f")}" y="${r(u+4,".1f")}" class="lab">${k}</text>`).join(""),d+=ae(v,a);let c=e>1?v(1)-v(0):N-S-W;return d+=n.map((u,g)=>`<rect x="${r(v(g)-c/2,".1f")}" y="${A}" width="${r(c,".1f")}" height="${L-A-J}" class="hit" tabindex="0" data-tip="${O(u)}"/>`).join(""),d}var We=F.power,{FUELS:Y,FUELS_KO:Le,LIGHTS:R,LIGHTS_KO:Pe,PLANTS_EN:de,PLANTS_KO:Fe,JA_TXT:_e,KO_TXT:Ue,CSS:ze,JS:Ye,WEEK:Xe,WEEK_JA:Ve,WEEK_KO:Ze,WEEK_EN:Qe}=We,Ge=new Set(We.RENEW),et="https://taiwandata.info";function Ke(e){Ne(e)}function p(e,t,a=null,n=null){return m.JA?a!==null?a:_e[t]:m.KO?n!==null?n:Ue[t]:m.EN?t:e}function pe(e){if(m.KO)return Le[e]!==void 0?Le[e]:e;for(let[t,a,n,o]of Y)if(t===e)return m.EN?n:m.JA?o:a;return e}var T=(e,t=1)=>m.EN?r(e/1e3,`,.${t}f`):r(e/10,`,.${t}f`),oe=()=>p("\\u842C\\u74E9","GW","\\u4E07kW","\\uB9CC kW");function he(e,t){return t!=null&&t<=50?R[4]:t!=null&&t<=90?R[3]:e>=10?R[0]:e>=6?R[1]:R[2]}var $e=e=>`<i class="lamp" style="background:${e[5]}"></i>`;function je(e){return m.KO?Pe[e[0]].join(" \\xB7 "):m.EN?`${e[3]} \\xB7 ${e[4]}`:m.JA?`${e[6]}\\u30FB${e[7]}`:`${e[1]}\\u30FB${e[2]}`}function H(e,t=!0){let a=e.weekday(),n=m.EN?Qe[a]:m.JA?Ve[a]:m.KO?Ze[a]:Xe[a];return m.KO?t?`${e.month}/${e.day}(${n})`:`${e.year}\\uB144 ${e.month}\\uC6D4 ${e.day}\\uC77C`:m.JA?t?`${e.month}/${e.day}\\uFF08${n}\\uFF09`:`${e.year}\\u5E74${e.month}\\u6708${e.day}\\u65E5`:m.EN?t?`${n} ${te[e.month-1]} ${e.day}`:`${te[e.month-1]} ${e.day}, ${e.year}`:t?`${e.month}/${e.day}\\uFF08${n}\\uFF09`:`${e.year} \\u5E74 ${e.month} \\u6708 ${e.day} \\u65E5`}function re(e){if(e==null)return null;let t=String(e).trim();return t===""||!/^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$|^[+-]?(inf|nan)$/i.test(t)?null:Number(t)}function De(e){let t=JSON.parse(e["latest.json"]),a=Q(e["reserve.csv"]).filter(s=>re(s.rate)!==null).map(s=>[_.iso(s.date),re(s.reserve),re(s.rate)]),n=s=>{let l={};for(let y in s)y!=="date"&&(l[y]=re(s[y]));return l},o=Q(e["daily.csv"]).map(s=>[_.iso(s.date),n(s)]).filter(([,s])=>s.peak),i=Q(e["forecast.csv"]).map(s=>[_.iso(s.date),n(s)]),h=[];for(let s of e.hourly||[])h=h.concat(Q(s));return[t,a,o,i,h]}function Ce(e){e=e.replace(/\\(\u8A3B\\d+\\)/g,"").trim();let t=e.replace(/(\u65B0)?(CC|GT)?#.*$/,"");return t=t.replace(/Gas.*$/,"").trim(),t||e}function tt(e){let t=new Map;for(let a of e){if(a.fuel==="storage_load")continue;let n=Ce(a.name)+"\\0"+a.fuel;t.has(n)||t.set(n,{name:Ce(a.name),fuel:a.fuel,mw:0,cap:0,n:0,notes:new Set});let o=t.get(n);o.mw+=a.mw||0,o.cap+=a.cap||0,o.n+=1,a.note&&o.notes.add(a.note)}return[...t.values()].sort((a,n)=>n.mw-a.mw)}function nt(e,t,a){return`<div class="seg" role="group" ${e}>`+t.map(([n,o])=>`<button type="button" data-k="${n}" aria-pressed="${n===a?"true":"false"}">${o}</button>`).join("")+"</div>"}function at(e){let t=e.map(b=>b[2]),[a,n,o]=ne(0,Math.max(...t,12),4,!0),i=e.length,h=b=>S+(N-S-W)*b/Math.max(1,i-1),s=b=>A+(L-A-J)*(n-b)/(n-a),l="",y=a;for(;y<=n+1e-9;)l+=`<line x1="${S}" x2="${N-W}" y1="${r(s(y),".1f")}" y2="${r(s(y),".1f")}" class="g"/><text x="${S-5}" y="${r(s(y)+4,".1f")}" text-anchor="end">${r(y,"g")}%</text>`,y+=o;for(let[b,d]of[[10,R[1]],[6,R[2]]])l+=`<line x1="${S}" x2="${N-W}" y1="${r(s(b),".1f")}" y2="${r(s(b),".1f")}" class="th" stroke="${d[5]}"/><text x="${N-W-2}" y="${r(s(b)-3,".1f")}" text-anchor="end" class="thl" fill="${d[5]}">${b}%</text>`;l+=\'<path d="\'+e.map(([,,b],d)=>`${d===0?"M":"L"}${r(h(d),".1f")},${r(s(b),".1f")}`).join(" ")+\'" class="line r"/>\',e.forEach(([b,d,w],c)=>{let u=he(w,d);u[0]!=="G"&&(l+=`<circle cx="${r(h(c),".1f")}" cy="${r(s(w),".1f")}" r="3.5" fill="${u[5]}"/>`)});let $=i-1,x=[[0,`${e[0][0].year}/${e[0][0].month}`]];i>1&&x.push([$,`${e[i-1][0].month}/${e[i-1][0].day}`]),i>200&&e.forEach(([b],d)=>{b.month===1&&b.day===1&&30<d&&d<$-30&&x.push([d,String(b.year)])}),x.sort((b,d)=>b[0]-d[0]||(b[1]<d[1]?-1:b[1]>d[1]?1:0)),l+=ae(h,x);let v=i>1?h(1)-h(0):N-S-W;return l+=e.map(([b,d,w],c)=>`<rect x="${r(h(c)-v/2,".1f")}" y="${A}" width="${r(Math.max(v,.5),".1f")}" height="${L-A-J}" class="hit" data-tip="${O(H(b,!1))}${p("\\uFF1A\\u5099\\u8F49\\u5BB9\\u91CF\\u7387 ",": operating reserve ")}${r(w,".2f")}%${p("\\uFF08"," (")}${d!==null?T(d*10):"\\u2013"} ${oe()}${p("\\uFF09",")")}\\u30FB${O(je(he(w,d)))}"/>`).join(""),l}function rt(e){let t=e[e.length-1][0],a=new Map(e.map(([$,x])=>[$.key(),x.peak])),n=[];for(let $=364;$>=0;$--)n.push(t.add(-$));if(n=n.filter($=>a.has($.key())),n.length<30)return"";let o=n.map($=>a.get($.key())),i=$=>{let x=$.replaceYear($.year-1);return x&&a.has(x.key())?a.get(x.key()):null},h=n.map(i),s=h.some($=>$)?[["y1",h],["b",o]]:[["b",o]],l=[[0,`${n[0].year}/${n[0].month}`],[n.length-1,`${n[n.length-1].month}/${n[n.length-1].day}`]],y=n.map(($,x)=>{let v=o[x],b=h[x];return`${H($,!1)}${p("\\uFF1A\\u5C16\\u5CF0\\u7528\\u96FB ",": peak demand ")}${T(v*10)} ${oe()}`+(b?`${p("\\uFF08\\u53BB\\u5E74\\u540C\\u4E00\\u5929 "," (same day last year ")}${T(b*10)}${p("\\uFF09",")")}`:"")});return m.EN&&(s=s.map(([$,x])=>[$,x.map(v=>v?v/100:null)])),Ae(n.length,s,l,y)}function ot(e){let t=new Map,a=c=>c&&c>2e3?c/100:c||0;for(let[c,u]of e){let g=`${c.year}-${String(c.month).padStart(2,"0")}`;t.has(g)||t.set(g,[0,0,0]);let k=t.get(g);k[0]+=a(u.industry),k[1]+=a(u.home),k[2]+=1}let n=[...t.keys()].sort().filter(c=>t.get(c)[2]>=28);if(n.length<3)return["",null];let o=n.map(c=>(t.get(c)[0]+t.get(c)[1])/100),[i,h,s]=ne(0,Math.max(...o),4,!0),l=n.length,y=(N-S-W)/l,$=Math.max(2,y-3),x=c=>S+y*(c+.5),v=c=>A+(L-A-J)*(h-c)/(h-i),b="",d=i;for(;d<=h+1e-9;){let c=m.EN?r(d/10,"g"):r(d,"g");b+=`<line x1="${S}" x2="${N-W}" y1="${r(v(d),".1f")}" y2="${r(v(d),".1f")}" class="g"/><text x="${S-5}" y="${r(v(d)+4,".1f")}" text-anchor="end">${c}</text>`,d+=s}n.forEach((c,u)=>{let g=t.get(c)[0]/100,k=t.get(c)[1]/100,E=x(u)-$/2;b+=`<rect x="${r(E,".1f")}" y="${r(v(g),".1f")}" width="${r($,".1f")}" height="${r(v(0)-v(g),".1f")}" fill="var(--ind)"/><rect x="${r(E,".1f")}" y="${r(v(g+k),".1f")}" width="${r($,".1f")}" height="${r(Math.max(0,v(g)-v(g+k)-1),".1f")}" rx="2" fill="var(--home)"/>`});let w=[];return n.forEach((c,u)=>{(u===0||u===l-1||c.slice(5)==="01"&&2<=u&&u<=l-3)&&w.push([u,`${parseInt(c.slice(0,4),10)}/${parseInt(c.slice(5),10)}`])}),b+=ae(x,w),b+=n.map((c,u)=>{let[g,k]=t.get(c),E=Te(c),C=m.EN?`${E}: ${r((g+k)/1e3,".1f")} TWh (industry ${r(g/1e3,".1f")}, homes and businesses ${r(k/1e3,".1f")})`:m.JA?`${E}\\uFF1A${r((g+k)/100,",.1f")} \\u5104kWh\\uFF08\\u7523\\u696D\\u7528 ${r(g/100,",.1f")}\\u3001\\u6C11\\u751F\\u7528 ${r(k/100,",.1f")}\\uFF09`:m.KO?`${E}: ${r((g+k)/100,",.1f")}\\uC5B5 kWh(\\uC0B0\\uC5C5\\uC6A9 ${r(g/100,",.1f")}, \\uAC00\\uC815\\xB7\\uC0C1\\uC5C5\\uC6A9 ${r(k/100,",.1f")})`:`${E}\\uFF1A${r((g+k)/100,",.1f")} \\u5104\\u5EA6\\uFF08\\u5DE5\\u696D ${r(g/100,",.1f")}\\u3001\\u6C11\\u751F ${r(k/100,",.1f")}\\uFF09`;return`<rect x="${r(x(u)-y/2,".1f")}" y="${A}" width="${r(y,".1f")}" height="${L-A-J}" class="hit" tabindex="0" data-tip="`+C+\'"/>\'}).join(""),[b,n[n.length-1]]}function st(e,t){let a=e.filter(c=>(c.time||"").slice(0,10)===t);if(a.length<3)return"";let n=Y.map(c=>c[0]),o=a.map(c=>{let u={};for(let g of n)u[g]=Math.max(0,re(c[g])||0);return u}),i=o.map(c=>ee(n.map(u=>c[u]))),[h,s,l]=ne(0,Math.max(...i)/(m.EN?1e3:10),4,!0),y=(N-S-W)/24,$=Math.max(2,y-2),x=c=>S+y*(c+.5),v=c=>A+(L-A-J)*(s-c)/(s-h),b=m.EN?c=>c/1e3:c=>c/10,d="",w=h;for(;w<=s+1e-9;)d+=`<line x1="${S}" x2="${N-W}" y1="${r(v(w),".1f")}" y2="${r(v(w),".1f")}" class="g"/><text x="${S-5}" y="${r(v(w)+4,".1f")}" text-anchor="end">${r(w,",g")}</text>`,w+=l;return a.forEach((c,u)=>{let g=o[u],k=i[u],E=parseInt(c.time.slice(11,13),10),C=0;for(let[q,,,,se]of Y){if(g[q]<=0)continue;let I=v(b(C)),X=v(b(C+g[q]));d+=`<rect x="${r(x(E)-$/2,".1f")}" y="${r(X,".1f")}" width="${r($,".1f")}" height="${r(Math.max(0,I-X),".1f")}" fill="${se}"/>`,C+=g[q]}let j=ee([...Ge].map(q=>g[q])),P=`${c.time.slice(11,16)}${p("\\uFF1A\\u767C\\u96FB ",": ")}${T(k)} ${oe()}${p("\\uFF0C\\u518D\\u751F\\u80FD\\u6E90 ",", renewables ")}${r(j/k*100,".1f")}%`+p("\\uFF08\\u592A\\u967D\\u80FD "," (solar ")+`${r(g.solar/k*100,".1f")}%`+p("\\uFF09",")");d+=`<rect x="${r(x(E)-y/2,".1f")}" y="${A}" width="${r(y,".1f")}" height="${L-A-J}" class="hit" tabindex="0" data-tip="${O(P)}"/>`}),d+=ae(x,[[0,"0"],[6,"6"],[12,"12"],[18,"18"],[23,"23"+p(" \\u6642","h")]]),d}function it(e){let t=[];if(e.length){let a=[],n="",o=e[e.length-1][0];for(let[i,h,s]of[["90",p("90 \\u5929","90 days"),90],["365",p("1 \\u5E74","1 year"),365],["all",p("\\u5168\\u90E8","All"),99999]]){let l=o.add(-s).key(),y=e.filter($=>$[0].key()>l);a.push([i,h]),n+=`<svg class="chart bd" viewBox="0 0 ${N} ${L}" role="img" data-pane="${i}"${i==="90"?"":" hidden"} aria-label="${O(p("\\u6BCF\\u65E5\\u5C16\\u5CF0\\u5099\\u8F49\\u5BB9\\u91CF\\u7387","Daily operating reserve at peak"))}">${at(y)}</svg>`}t.push(`<section class="box"><h2>${p("\\u6BCF\\u5929\\u7684\\u5099\\u8F49\\u5BB9\\u91CF\\u7387","Operating reserve each day")}</h2>`+nt(\'data-swap aria-label="\'+p("\\u671F\\u9593","Period")+\'"\',a,"90")+`<p class="tip">${p("\\u6ED1\\u904E\\u6216\\u9EDE\\u5716\\u770B\\u6BCF\\u5929\\u6578\\u5B57","Hover or tap the chart to see each day")}</p>${n}<p class="note">${p("\\u6BCF\\u5929\\u7528\\u96FB\\u5C16\\u5CF0\\u6642\\u6BB5\\u7684\\u5099\\u8F49\\u5BB9\\u91CF\\u7387\\uFF08\\u53F0\\u96FB\\u516C\\u5E03\\u7684\\u5BE6\\u7E3E\\uFF09\\u3002\\u865B\\u7DDA\\u662F\\u9EC3\\u71C8\\uFF0810%\\uFF09\\u548C\\u6A58\\u71C8\\uFF086%\\uFF09\\u7684\\u754C\\u7DDA\\u3002","Reserve margin at each day\\u2019s peak (Taipower actuals). Dashed lines mark the yellow (10%) and orange (6%) thresholds.")}</p></section>`)}return t.join("")}function Je(e,t,a,n,o,i,h,s,l,y){let $=a.units,x=a.time,v=_.iso(x.slice(0,10)),b=new Map,d=f=>b.has(f)?b.get(f):0;for(let f of $)b.set(f.fuel,d(f.fuel)+(f.mw||0));let w=ee([...b].filter(([f])=>f!=="storage_load").map(([,f])=>f)),c=w+d("storage_load"),u=ee([...Ge].map(f=>d(f))),g=Y.filter(f=>d(f[0])>.5).sort((f,M)=>d(M[0])-d(f[0])),k=x.slice(11,16),E=m.EN?`${te[v.month-1]} ${v.day}, ${k}`:m.JA?`${v.month}\\u6708${v.day}\\u65E5 ${k}`:m.KO?`${v.month}\\uC6D4 ${v.day}\\uC77C ${k}`:`${v.month} \\u6708 ${v.day} \\u65E5 ${k}`,C=g.map(([f,,,,M])=>`<span style="width:${r(d(f)/w*100,".2f")}%;background:${M}" title="${O(pe(f))}"></span>`).join(""),j=g.map(([f,,,,M])=>`<li><span class="nm"><i style="background:${M}"></i>${O(pe(f))}</span><span class="track"><span class="fill" style="width:${r(d(f)/d(g[0][0])*100,".1f")}%;background:${M}"></span></span><span class="val">${T(d(f),m.EN?2:1)}<small>${r(d(f)/w*100,".1f")}%</small></span></li>`).join(""),P=-d("storage_load"),q=`<section class="box hero"><h2>${p("\\u73FE\\u5728\\u7528\\u96FB","Power demand right now")}</h2><div class="v">${T(c)}<small>${oe()}</small></div><div class="sub">${E}${p("\\u30FB\\u518D\\u751F\\u80FD\\u6E90 "," \\xB7 renewables ")}<b>${r(u/w*100,".1f")}%</b>${p("\\u30FB\\u71C3\\u6C23 "," \\xB7 gas ")}<b>${r(d("lng")/w*100,".1f")}%</b>${p("\\u30FB\\u71C3\\u7164 "," \\xB7 coal ")}<b>${r(d("coal")/w*100,".1f")}%</b></div><div class="mix" aria-hidden="true">${C}</div><ul class="hbars">${j}</ul>`+(P>.5?`<p class="note">${p(`\\u53E6\\u6709 ${T(P)} \\u842C\\u74E9\\u7528\\u4F86\\u66FF\\u5132\\u80FD\\u5145\\u96FB\\uFF08\\u62BD\\u84C4\\u3001\\u96FB\\u6C60\\uFF09\\uFF0C\\u5DF2\\u5F9E\\u7528\\u96FB\\u6263\\u9664\\u3002`,`Another ${T(P,2)} GW is charging storage (pumped hydro, batteries) and is not counted as demand.`,`\\u3053\\u306E\\u307B\\u304B ${T(P)} \\u4E07kW \\u3092\\u84C4\\u96FB\\uFF08\\u63DA\\u6C34\\u30FB\\u96FB\\u6C60\\uFF09\\u306E\\u5145\\u96FB\\u306B\\u4F7F\\u3063\\u3066\\u304A\\u308A\\u3001\\u9700\\u8981\\u304B\\u3089\\u306F\\u9664\\u3044\\u3066\\u3044\\u307E\\u3059\\u3002`,`\\uC774 \\uBC16\\uC5D0 ${T(P)}\\uB9CC kW\\uB294 \\uC5D0\\uB108\\uC9C0\\uC800\\uC7A5(\\uC591\\uC218\\xB7\\uBC30\\uD130\\uB9AC) \\uCDA9\\uC804\\uC5D0 \\uC4F0\\uC774\\uBA70 \\uC218\\uC694\\uC5D0\\uC11C \\uC81C\\uC678\\uD588\\uC2B5\\uB2C8\\uB2E4.`)}</p>`:"")+`<p class="note">${p("\\u5404\\u985E\\u6A5F\\u7D44\\u6DE8\\u767C\\u96FB\\u91CF\\u52A0\\u7E3D\\uFF0C\\u53F0\\u96FB\\u6BCF 10 \\u5206\\u9418\\u66F4\\u65B0\\uFF0C\\u672C\\u7AD9\\u6BCF\\u5C0F\\u6642\\u6293\\u4E00\\u6B21\\u3002\\u6C11\\u71DF\\u96FB\\u5EE0\\u4F75\\u5165\\u540C\\u71C3\\u6599\\u3002","Sum of net output of all generating units. Taipower updates every 10 minutes; this page refreshes hourly. Private plants are included with their fuel type.")}</p></section>`,se="";if(n.length){let[f,M,B]=n[n.length-1],D=he(B,M),ce=i.filter(([G,K])=>G.key()>f.key()&&K.rate!==null&&K.rate!==void 0).map(([G,K])=>`<tr><td>${H(G)}</td><td>${$e(he(K.rate,K.reserve===void 0?null:K.reserve))}${r(K.rate,".2f")}%</td><td class="n">${T((K.peak||0)*10,m.EN?1:0)}</td><td class="n rs">${T((K.reserve||0)*10,m.EN?2:0)}</td></tr>`).join("");se=`<section class="box hero"><h2>${p("\\u4F9B\\u96FB\\u71C8\\u865F","Power supply light")}</h2><div class="sub">${p(`${H(f)}\\u5C16\\u5CF0\\u6642\\u6BB5`,`Peak hours, ${H(f)}`,`${H(f)}\\u306E\\u30D4\\u30FC\\u30AF\\u6642`,`${H(f)} \\uD53C\\uD06C \\uC2DC\\uAC04`)}</div><div class="lightnow">${$e(D)}<b>${O(je(D))}</b></div><div class="v" style="margin-top:6px">${r(B,".2f")}<small>% ${p("\\u5099\\u8F49\\u5BB9\\u91CF\\u7387","operating reserve")}</small></div><div class="sub">${p("\\u5099\\u8F49\\u5BB9\\u91CF ","Reserve ")}<b>${T(M*10)}</b> ${oe()}</div>`+(ce?`<div class="plwrap"><table class="fc"><thead><tr><th>${p("\\u672A\\u4F86\\u4E00\\u9031\\uFF08\\u53F0\\u96FB\\u9810\\u4F30\\uFF09","Next 7 days (Taipower forecast)")}</th><th>${p("\\u5099\\u8F49\\u5BB9\\u91CF\\u7387","Reserve")}</th><th class="n">${p("\\u5C16\\u5CF0\\u7528\\u96FB","Peak demand")}</th><th class="n rs">${p("\\u5099\\u8F49\\u5BB9\\u91CF","Reserve","\\u4E88\\u5099\\u529B","\\uC6B4\\uC601\\uC608\\uBE44\\uB825")}</th></tr></thead><tbody>${ce}</tbody></table></div>`:"")+\'<p class="note">\'+R.map(G=>`${$e(G)} ${m.EN?G[3]:m.JA?G[6]:m.KO?Pe[G[0]][0]:G[1]}`).join("\\u3000")+`</p><p class="note">${p("\\u71C8\\u865F\\u4F9D\\u53F0\\u96FB\\u6A19\\u6E96\\uFF1A\\u5099\\u8F49\\u5BB9\\u91CF\\u7387 10% \\u4EE5\\u4E0A\\u7DA0\\u71C8\\u30016\\uFF5E10% \\u9EC3\\u71C8\\u30016% \\u4EE5\\u4E0B\\u6A58\\u71C8\\uFF1B\\u5099\\u8F49\\u5BB9\\u91CF 90 \\u842C\\u74E9\\u4EE5\\u4E0B\\u7D05\\u71C8\\u300150 \\u842C\\u74E9\\u4EE5\\u4E0B\\u9ED1\\u71C8\\u3002\\u55AE\\u4F4D\\uFF1A\\u842C\\u74E9\\u3002","Lights follow Taipower\\u2019s rules: reserve margin 10% or more is green, 6\\u201310% yellow, under 6% orange; reserve of 0.9 GW or less is red, 0.5 GW or less black. Figures in GW.")}</p></section>`}let I=[],X=y&&y.reserve!==void 0?y.reserve:it(n);X&&I.push(X);let ye=st(h,x.slice(0,10)),ue=Y.filter(([f])=>d(f)>.5).map(([f,,,,M])=>`<span class="sq" style="background:${M}"></span>${O(pe(f))}`).join("");if(I.push(`<section class="box"><h2>${p("\\u4ECA\\u5929\\u6BCF\\u5C0F\\u6642\\u7684\\u767C\\u96FB","Today\\u2019s generation, hour by hour")}</h2>`+(ye?`<p class="legend">${ue}</p><p class="tip">${p("\\u6ED1\\u904E\\u6216\\u9EDE\\u9577\\u689D\\u770B\\u6BCF\\u5C0F\\u6642\\u6578\\u5B57\\uFF08\\u55AE\\u4F4D\\uFF1A\\u842C\\u74E9\\uFF09","Hover or tap a bar for that hour (GW)")}</p><svg class="chart bd" viewBox="0 0 ${N} ${L}" role="img" aria-label="${O(p("\\u4ECA\\u5929\\u6BCF\\u5C0F\\u6642\\u767C\\u96FB\\u7D44\\u6210","Generation mix by hour today"))}">${ye}</svg>`:`<p class="note">${p("\\u672C\\u7AD9\\u5F9E 2026 \\u5E74 10 \\u6708\\u8D77\\u6BCF\\u5C0F\\u6642\\u8A18\\u9304\\u4E00\\u6B21\\u5404\\u985E\\u767C\\u96FB\\u91CF\\uFF0C\\u4ECA\\u5929\\u8A18\\u9304\\u6EFF 3 \\u500B\\u5C0F\\u6642\\u5F8C\\u9019\\u88E1\\u6703\\u51FA\\u73FE\\u5716\\u8868\\u3002","We record the generation mix every hour; the chart appears once today has 3 hours of records.")}</p>`)+"</section>"),o.length){let f=rt(o);if(f){let B=f.includes(\'class="line y1"\');ue=`<p class="legend"><span class="k b"></span>${p("\\u6700\\u8FD1\\u4E00\\u5E74","Past year")}`+(B?`<span class="k y1"></span>${p("\\u524D\\u4E00\\u5E74\\u540C\\u4E00\\u5929","Same day a year earlier")}`:"")+"</p>";let D=H(o[o.length-1][0],!1);I.push(`<section class="box"><h2>${p("\\u6BCF\\u5929\\u7684\\u5C16\\u5CF0\\u7528\\u96FB","Peak demand each day")}</h2>${ue}<p class="tip">${p("\\u6ED1\\u904E\\u6216\\u9EDE\\u5716\\u770B\\u6BCF\\u5929\\u6578\\u5B57\\uFF08\\u55AE\\u4F4D\\uFF1A\\u842C\\u74E9\\uFF09","Hover or tap the chart to see each day (GW)")}</p><svg class="chart bd" viewBox="0 0 ${N} ${L}" role="img" aria-label="${O(p("\\u6BCF\\u65E5\\u5C16\\u5CF0\\u8CA0\\u8F09","Daily peak demand"))}">${f}</svg><p class="note">${p(`\\u53F0\\u96FB\\u6BCF\\u65E5\\u5C16\\u5CF0\\u8CA0\\u8F09\\uFF0C\\u76EE\\u524D\\u516C\\u5E03\\u5230 ${D}\\u3002`,`Taipower daily peak load, published up to ${D}.`,`\\u53F0\\u6E7E\\u96FB\\u529B\\u306E\\u65E5\\u5225\\u6700\\u5927\\u96FB\\u529B\\u3002${D}\\u307E\\u3067\\u516C\\u8868\\u6E08\\u307F\\u3002`,`\\uB300\\uB9CC\\uC804\\uB825\\uACF5\\uC0AC\\uC758 \\uC77C\\uBCC4 \\uCD5C\\uB300\\uC804\\uB825. ${D}\\uAE4C\\uC9C0 \\uACF5\\uAC1C.`)}</p></section>`)}let[M]=ot(o);M&&I.push(`<section class="box"><h2>${p("\\u6BCF\\u6708\\u7528\\u96FB\\u91CF","Electricity used each month")}</h2><p class="legend"><span class="sq" style="background:var(--ind)"></span>${p("\\u5DE5\\u696D","Industry")}<span class="sq" style="background:var(--home)"></span>${p("\\u6C11\\u751F\\uFF08\\u4F4F\\u5B85\\u3001\\u5546\\u696D\\uFF09","Homes and businesses")}</p><p class="tip">${p("\\u6ED1\\u904E\\u6216\\u9EDE\\u9577\\u689D\\u770B\\u6BCF\\u6708\\u6578\\u5B57\\uFF08\\u55AE\\u4F4D\\uFF1A\\u5104\\u5EA6\\uFF09","Hover or tap a bar for each month (TWh)")}</p><svg class="chart bd" viewBox="0 0 ${N} ${L}" role="img" aria-label="${O(p("\\u6BCF\\u6708\\u5DE5\\u696D\\u8207\\u6C11\\u751F\\u7528\\u96FB","Monthly industrial and residential use"))}">${M}</svg><p class="note">${p("\\u53F0\\u96FB\\u6BCF\\u65E5\\u5DE5\\u696D\\u3001\\u6C11\\u751F\\u7528\\u96FB\\u52A0\\u7E3D\\uFF0C\\u53EA\\u5217\\u8CC7\\u6599\\u5B8C\\u6574\\u7684\\u6708\\u4EFD\\u3002","Sum of Taipower daily industrial and residential use; complete months only.")}</p></section>`)}let be=tt($),ve="";be.forEach((f,M)=>{let B=Y.find(([K])=>K===f.fuel),D=B?B[4]:"#999",ce=m.KO?Fe[f.name]||(de[f.name]!==void 0?de[f.name]:f.name):m.EN&&de[f.name]!==void 0?de[f.name]:f.name,G=f.cap&&f.mw<=f.cap*1.2?`${r(f.mw/f.cap*100,".0f")}%`:"\\u2013";ve+=`<tr${M>=15?" hidden":""} class="${M>=15?"x":""}"><td class="r">${M+1}</td><td><i style="background:${D}"></i>${O(ce)}</td><td>${O(pe(f.fuel))}</td><td class="n">${T(f.mw)}</td><td class="n cap">${G}</td><td class="nt">${m.EN||m.JA||m.KO?"":O([...f.notes].sort().join("\\u3001"))}</td></tr>`});let V=be.length;I.push(`<section class="box wide"><h2>${p("\\u5404\\u96FB\\u5EE0\\u73FE\\u5728\\u767C\\u96FB","Power plants right now")}</h2><div class="plwrap"><table class="pl"><thead><tr><th></th><th>${p("\\u96FB\\u5EE0","Plant")}</th><th>${p("\\u985E\\u5225","Type")}</th><th class="n">${p("\\u767C\\u96FB\\uFF08\\u842C\\u74E9\\uFF09","Output (GW)")}</th><th class="n cap">${p("\\u51FA\\u529B","Load")}</th><th>${m.EN||m.JA||m.KO?"":"\\u5099\\u8A3B"}</th></tr></thead><tbody>${ve}</tbody></table></div>`+(V>15?`<button type="button" class="seg-more" onclick="this.parentNode.querySelectorAll(\'tr.x\').forEach(function(r){r.hidden=false});this.remove()" style="margin-top:8px;font:inherit;font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:6px 14px;cursor:pointer">${p(`\\u770B\\u5168\\u90E8 ${V} \\u5EA7`,`Show all ${V}`,`\\u5168 ${V} \\u304B\\u6240\\u3092\\u898B\\u308B`,`\\uC804\\uCCB4 ${V}\\uACF3 \\uBCF4\\uAE30`)}</button>`:"")+`<p class="note">${p("\\u540C\\u4E00\\u96FB\\u5EE0\\u7684\\u6A5F\\u7D44\\u5408\\u4F75\\u8A08\\u7B97\\uFF1B\\u51FA\\u529B\\uFF1D\\u767C\\u96FB\\xF7\\u88DD\\u7F6E\\u5BB9\\u91CF\\u3002\\u5099\\u8A3B\\u70BA\\u53F0\\u96FB\\u6A19\\u793A\\uFF08\\u6B72\\u4FEE\\u3001\\u6AA2\\u4FEE\\u3001\\u74B0\\u4FDD\\u505C\\u6A5F\\u7B49\\uFF09\\u3002","Units at the same plant are combined. Load = output \\xF7 installed capacity.")}</p></section>`);let fe="power/",xe=`${et}/${Me[m.LANG]}${fe}`,ie=n.length?`${r(n[n.length-1][2],".2f")}%`:"",le=r(u/w*100,".1f"),U,z,Z;return m.EN?(U="Taiwan Electricity Today: Live Power Demand, Operating Reserve and Energy Mix | Taiwan Data",z=`Taiwan\'s power demand right now (${T(c)} GW), the official supply light and operating reserve (${ie} yesterday), Taipower\'s 7-day forecast, and the live mix of gas, coal, solar, wind and hydro (renewables ${le}%). Updated hourly.`,Z=`<div>Source: Taiwan Power Company (Taipower) open data: live generation by unit, daily operating reserve, daily supply and demand, and the 7-day forecast. This page refreshes hourly.</div>\n    <div>An independent site, not affiliated with the government. All figures come from government open data.</div>`):m.JA?(U="\\u53F0\\u6E7E\\u306E\\u96FB\\u529B\\u9700\\u7D66\\uFF1A\\u30EA\\u30A2\\u30EB\\u30BF\\u30A4\\u30E0\\u306E\\u96FB\\u529B\\u9700\\u8981\\u30FB\\u4E88\\u5099\\u7387\\u30FB\\u96FB\\u6E90\\u69CB\\u6210\\uFF5CTaiwan Data",z=`\\u53F0\\u6E7E\\u306E\\u3044\\u307E\\u306E\\u96FB\\u529B\\u9700\\u8981 ${T(c)} \\u4E07kW\\u3001\\u53F0\\u6E7E\\u96FB\\u529B\\u306E\\u9700\\u7D66\\u30E9\\u30F3\\u30D7\\u3068\\u6628\\u65E5\\u306E\\u4E88\\u5099\\u7387\\uFF08${ie}\\uFF09\\u3001\\u4ECA\\u5F8C1\\u9031\\u9593\\u306E\\u898B\\u901A\\u3057\\u3001LNG\\u30FB\\u77F3\\u70AD\\u30FB\\u592A\\u967D\\u5149\\u30FB\\u98A8\\u529B\\u30FB\\u6C34\\u529B\\u306E\\u30EA\\u30A2\\u30EB\\u30BF\\u30A4\\u30E0\\u96FB\\u6E90\\u69CB\\u6210\\uFF08\\u518D\\u30A8\\u30CD ${le}%\\uFF09\\u3068\\u767A\\u96FB\\u6240\\u5225\\u306E\\u51FA\\u529B\\u30021\\u6642\\u9593\\u3054\\u3068\\u306B\\u66F4\\u65B0\\u3002`,Z=`<div>\\u51FA\\u5178\\uFF1A\\u53F0\\u6E7E\\u96FB\\u529B\\u516C\\u53F8\\uFF08\\u53F0\\u6E7E\\u96FB\\u529B\\uFF09\\u30AA\\u30FC\\u30D7\\u30F3\\u30C7\\u30FC\\u30BF\\uFF08\\u767A\\u96FB\\u6A5F\\u5225\\u30EA\\u30A2\\u30EB\\u30BF\\u30A4\\u30E0\\u51FA\\u529B\\u3001\\u65E5\\u5225\\u4E88\\u5099\\u7387\\u3001\\u904E\\u53BB\\u306E\\u96FB\\u529B\\u9700\\u7D66\\u3001\\u4ECA\\u5F8C1\\u9031\\u9593\\u306E\\u9700\\u7D66\\u898B\\u901A\\u3057\\uFF09\\u3002\\u3053\\u306E\\u30DA\\u30FC\\u30B8\\u306F1\\u6642\\u9593\\u3054\\u3068\\u306B\\u66F4\\u65B0\\u3057\\u307E\\u3059\\u3002</div>\n    <div>${F.ja.FOOT}</div>`):m.KO?(U="\\uB300\\uB9CC \\uC804\\uB825 \\uC218\\uAE09: \\uC2E4\\uC2DC\\uAC04 \\uC804\\uB825 \\uC218\\uC694, \\uC6B4\\uC601\\uC608\\uBE44\\uC728, \\uC804\\uC6D0 \\uAD6C\\uC131 | Taiwan Data",z=`\\uB300\\uB9CC\\uC758 \\uD604\\uC7AC \\uC804\\uB825 \\uC218\\uC694 ${T(c)}\\uB9CC kW, \\uB300\\uB9CC\\uC804\\uB825\\uACF5\\uC0AC \\uC218\\uAE09 \\uC2E0\\uD638\\uC640 \\uC5B4\\uC81C \\uC6B4\\uC601\\uC608\\uBE44\\uC728(${ie}), \\uD5A5\\uD6C4 1\\uC8FC\\uC77C \\uC804\\uB9DD, \\uAC00\\uC2A4\\xB7\\uC11D\\uD0C4\\xB7\\uD0DC\\uC591\\uAD11\\xB7\\uD48D\\uB825\\xB7\\uC218\\uB825\\uC758 \\uC2E4\\uC2DC\\uAC04 \\uC804\\uC6D0 \\uAD6C\\uC131(\\uC7AC\\uC0DD\\uC5D0\\uB108\\uC9C0 ${le}%)\\uACFC \\uBC1C\\uC804\\uC18C\\uBCC4 \\uCD9C\\uB825. \\uB9E4\\uC2DC\\uAC04 \\uC5C5\\uB370\\uC774\\uD2B8.`,Z=`<div>\\uCD9C\\uCC98: \\uB300\\uB9CC\\uC804\\uB825\\uACF5\\uC0AC(\\u53F0\\u7063\\u96FB\\u529B\\u516C\\u53F8) \\uACF5\\uACF5\\uB370\\uC774\\uD130(\\uBC1C\\uC804\\uAE30\\uBCC4 \\uC2E4\\uC2DC\\uAC04 \\uCD9C\\uB825, \\uC77C\\uBCC4 \\uC6B4\\uC601\\uC608\\uBE44\\uC728, \\uACFC\\uAC70 \\uC804\\uB825 \\uC218\\uAE09, \\uD5A5\\uD6C4 1\\uC8FC\\uC77C \\uC218\\uAE09 \\uC804\\uB9DD). \\uC774 \\uD398\\uC774\\uC9C0\\uB294 \\uB9E4\\uC2DC\\uAC04 \\uC5C5\\uB370\\uC774\\uD2B8\\uB429\\uB2C8\\uB2E4.</div>\n    <div>${F.ko.FOOT}</div>`):(U="\\u4ECA\\u65E5\\u96FB\\u529B\\uFF1A\\u53F0\\u7063\\u5373\\u6642\\u7528\\u96FB\\u3001\\u5099\\u8F49\\u5BB9\\u91CF\\u7387\\u3001\\u4F9B\\u96FB\\u71C8\\u865F\\u3001\\u767C\\u96FB\\u4F86\\u6E90\\uFF5CTaiwan Data \\u53F0\\u7063\\u6578\\u64DA",z=`\\u53F0\\u7063\\u73FE\\u5728\\u7528\\u96FB ${T(c)} \\u842C\\u74E9\\uFF0C\\u6628\\u5929\\u5C16\\u5CF0\\u5099\\u8F49\\u5BB9\\u91CF\\u7387 ${ie}\\u3002\\u53F0\\u96FB\\u4F9B\\u96FB\\u71C8\\u865F\\u3001\\u672A\\u4F86\\u4E00\\u9031\\u9810\\u4F30\\u3001\\u71C3\\u6C23\\u3001\\u71C3\\u7164\\u3001\\u592A\\u967D\\u80FD\\u3001\\u98A8\\u529B\\u3001\\u6C34\\u529B\\u5373\\u6642\\u767C\\u96FB\\u4F54\\u6BD4\\uFF08\\u518D\\u751F\\u80FD\\u6E90 ${le}%\\uFF09\\u8207\\u5404\\u96FB\\u5EE0\\u767C\\u96FB\\uFF0C\\u6BCF\\u5C0F\\u6642\\u66F4\\u65B0\\u3002`,Z=`<div>\\u8CC7\\u6599\\u4F86\\u6E90\\uFF1A\\u53F0\\u7063\\u96FB\\u529B\\u516C\\u53F8\\u958B\\u653E\\u8CC7\\u6599\\uFF08\\u5404\\u6A5F\\u7D44\\u5373\\u6642\\u767C\\u96FB\\u91CF\\u3001\\u6BCF\\u65E5\\u5099\\u8F49\\u5BB9\\u91CF\\u7387\\u3001\\u904E\\u53BB\\u96FB\\u529B\\u4F9B\\u9700\\u8CC7\\u8A0A\\u3001\\u672A\\u4F86\\u4E00\\u9031\\u96FB\\u529B\\u4F9B\\u9700\\u9810\\u6E2C\\uFF09\\u3002\\u672C\\u9801\\u6BCF\\u5C0F\\u6642\\u66F4\\u65B0\\u3002</div>\n    <div>\\u672C\\u7AD9\\u70BA\\u500B\\u4EBA\\u7D93\\u71DF\\uFF0C\\u975E\\u653F\\u5E9C\\u7DB2\\u7AD9\\uFF1B\\u6240\\u6709\\u6578\\u64DA\\u7686\\u4F86\\u81EA\\u653F\\u5E9C\\u958B\\u653E\\u8CC7\\u6599\\u3002</div>`),{html:`${e(U,z,xe,"og.png",m.LANG,"/"+fe)}\n<body>\n<style>${ze}</style>\n${t(m.LANG,"/"+fe)}\n<div class="wrap">\n  <div class="top">${q}${se}</div>\n  <div class="grid">${I.join("")}</div>\n  <footer>\n    ${Z}\n  </footer>\n</div>\n${Ye}\n</body>\n</html>\n`,title:U,desc:z,url:xe}}(async function(){try{let e=location.pathname.split("/")[1],t={en:"en",jp:"ja",kr:"ko"}[e]||"zh",a="/data/power/",n=k=>fetch(a+k,{cache:"no-cache"}).then(E=>E.ok?E.text():null),o=await n("latest.json");if(!o)return;let i=JSON.parse(o).time.slice(0,7),[h,s,l,y]=await Promise.all(["reserve.csv","daily.csv","forecast.csv","hourly/"+i+".csv"].map(n));if(!h||!s)return;Ke(t);let $={"latest.json":o,"reserve.csv":h,"daily.csv":s,"forecast.csv":l||`date\n`,hourly:y?[y]:[]},{html:x,desc:v}=Je(()=>"",()=>"",...De($),null,null),b=x.indexOf(\'<div class="wrap">\'),d=x.indexOf(`\n`+F.power.JS),w=document.querySelector(".wrap");if(b<0||d<0||!w)return;let c=document.createElement("div");c.innerHTML=x.slice(b,d);let u=c.firstElementChild;if(!u)return;w.replaceWith(u);for(let k of[\'meta[name="description"]\',\'meta[property="og:description"]\']){let E=document.querySelector(k);E&&E.setAttribute("content",v)}let g=document.createElement("script");g.textContent=F.power.JS.replace(/^<script>|<\\/script>$/g,""),document.body.appendChild(g)}catch(e){console.log("\\u96FB\\u529B\\u9801\\u5373\\u6642\\u66F4\\u65B0\\u5931\\u6557\\uFF0C\\u986F\\u793A\\u4E0A\\u4E00\\u6B21\\u7684\\u5167\\u5BB9\\uFF1A",e)}})();})();\n';
-
 // build/client_home.txt
-var client_home_default = '(()=>{var M=e=>e.replace(/\\B(?=(\\d{3})+(?!\\d))/g,",");function v(e,n){let r=Math.abs(e),a=r.toFixed(n),s=r*10**n,o=s-Math.floor(s);if(o<.4999||o>.5001)return a;let c=Math.abs(e).toFixed(Math.min(100,n+30)),l=c.slice(c.indexOf(".")+1+n);if(/^50*$/.test(l)){let t=c.slice(0,c.indexOf(".")+(n?1+n:0));a=Number(t.replace(".","").slice(-1))%2===0?t:Math.abs(e).toFixed(n)}return a}function U(e,n=6){if(n===6&&e>=1e-4&&e<1e6){let l=String(e);if(!l.includes("e")&&l.replace(".","").replace(/^0+/,"").length<=6)return l;let t=Math.floor(Math.log10(e));10**t>e?t--:10**(t+1)<=e&&t++;let i=v(e,5-t);if(i.indexOf(".")<0?i.length<=6:i.indexOf(".")<=6)return i.includes(".")&&(i=i.replace(/0+$/,"").replace(/\\.$/,"")),i}if(e===0)return Object.is(e,-0)?"-0":"0";if(!Number.isFinite(e))return e>0?"inf":e<0?"-inf":"nan";let r=e<0;e=Math.abs(e);let[a,s]=e.toExponential(n-1).split("e"),o=Number(s),c;return o>=-4&&o<n?(c=v(e,n-1-o),c.includes(".")&&(c=c.replace(/0+$/,"").replace(/\\.$/,""))):c=(a.includes(".")?a.replace(/0+$/,"").replace(/\\.$/,""):a)+"e"+(o<0?"-":"+")+String(Math.abs(o)).padStart(2,"0"),(r?"-":"")+c}var T=new Map;function f(e,n){let r=T.get(n);if(!r){if(r=n.match(/^(0?)(\\d*)(,?)(?:\\.(\\d+))?([fgd%]?)$/),!r)throw new Error("fmt spec "+n);T.set(n,r)}let[,a,s,o,c,l]=r,t,i=e<0||Object.is(e,-0);if(l==="f"||l==="%"){let p=l==="%"?e*100:e;if(t=v(p,c===void 0?6:Number(c)),i=p>0||p===0&&!Object.is(p,-0)?!1:p<0&&Number(t.replace(/[^1-9]/g,""))!==0?!0:Object.is(p,-0)||p<0,o){let[u,d]=t.split(".");t=M(u)+(d!==void 0?"."+d:"")}l==="%"&&(t+="%")}else if(l==="g"){if(t=U(Math.abs(e),c===void 0?6:Math.max(1,Number(c))),o){let[p,u]=t.split(".");t=(p.includes("e")?p:M(p))+(u!==void 0?"."+u:"")}}else{if(!Number.isInteger(e))throw new Error("fmt int "+e+" "+n);t=String(Math.abs(e)),o&&(t=M(t))}return i&&(t="-"+t),s&&t.length<Number(s)&&(t=a?i?"-"+t.slice(1).padStart(Number(s)-1,"0"):t.padStart(Number(s),"0"):t.padStart(Number(s))),t}var A=/[&<>"\']/,$=e=>A.test(e=String(e))?e.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#x27;"):e;function b(e){if(!e)return[];let n=e.replace(/^\uFEFF/,"").split(/\\r?\\n/).filter(a=>a.length);if(!n.length)return[];let r=y(n[0]);return n.slice(1).map(a=>{let s=y(a),o={};return r.forEach((c,l)=>o[c]=s[l]===void 0?"":s[l]),o})}function y(e){if(!e.includes(\'"\'))return e.split(",");let n=[],r="",a=!1;for(let s=0;s<e.length;s++){let o=e[s];a?o===\'"\'?e[s+1]===\'"\'?(r+=\'"\',s++):a=!1:r+=o:o===\'"\'?a=!0:o===","?(n.push(r),r=""):r+=o}return n.push(r),n}function g(e){let n=0,r=0;for(let a of e){let s=n+a;r+=Math.abs(n)>=Math.abs(a)?n-s+a:a-s+n,n=s}return r&&Number.isFinite(r)?n+r:n}var O=new Set(["10201","10205","10401","10405","10501","10601","20101","20201","20202","20501","20502","20503","20509","30301","30401","30501","30502","30503","30802","30901","31201"]),J=["nuclear","coal","lng","cogen","oil","solar","wind","hydro","other","storage"],z=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],x=e=>{let n=Number(String(e).trim());return String(e).trim()===""||Number.isNaN(n)?null:n},H={zh:{power:e=>`${f(e,",.0f")}<small>\\u842C\\u74E9</small>`,pt:" \\u500B\\u767E\\u5206\\u9EDE",lights:{green:"\\u7DA0\\u71C8",yellow:"\\u9EC3\\u71C8",orange:"\\u6A58\\u71C8"},reserve:"\\u5099\\u8F49\\u5BB9\\u91CF\\u7387",vs_ly:"\\u6BD4\\u53BB\\u5E74\\u540C\\u671F",updated:"\\u8CC7\\u6599\\u66F4\\u65B0"},en:{power:e=>`${f(e/100,",.1f")}<small>GW</small>`,pt:" pts",lights:{green:"Green",yellow:"Yellow",orange:"Orange"},reserve:"Operating reserve",vs_ly:"vs. a year ago",updated:"Updated"},ja:{power:e=>`${f(e,",.0f")}<small>\\u4E07kW</small>`,pt:"\\u30DD\\u30A4\\u30F3\\u30C8",lights:{green:"\\u7DD1",yellow:"\\u9EC4",orange:"\\u6A59"},reserve:"\\u4E88\\u5099\\u7387",vs_ly:"\\u524D\\u5E74\\u540C\\u671F\\u6BD4",updated:"\\u30C7\\u30FC\\u30BF\\u66F4\\u65B0"},ko:{power:e=>`${f(e,",.0f")}<small>\\uB9CC kW</small>`,pt:"%p",lights:{green:"\\uCD08\\uB85D",yellow:"\\uB178\\uB791",orange:"\\uC8FC\\uD669"},reserve:"\\uC6B4\\uC601\\uC608\\uBE44\\uC728",vs_ly:"\\uC804\\uB144 \\uB3D9\\uAE30 \\uB300\\uBE44",updated:"\\uB370\\uC774\\uD130 \\uC5C5\\uB370\\uC774\\uD2B8"}};function N(e,n){let r=Number(n.slice(5,7)),a=Number(n.slice(8,10)),s=n.slice(11,16);return e==="en"?`${z[r-1]} ${a}, ${s}`:`${r}/${a} ${s}`}function j(e,n=140,r=44){if(e.length<2)return"";let a=Math.min(...e),o=Math.max(...e)-a||1,c=e.map((p,u)=>[3+u*(n-9)/(e.length-1),5+(r-12)*(1-(p-a)/o)]),l=c.map(([p,u])=>`${f(p,".1f")},${f(u,".1f")}`).join(" "),[t,i]=c[c.length-1];return`<svg class="chart" viewBox="0 0 ${n} ${r}" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 ${r-.5}H${n}"/><polygon class="area" points="3,${r-1} ${l} ${f(t,".1f")},${r-1}"/><polyline class="ln" points="${l}"/><path class="pt" d="M${f(t,".1f")} ${f(i,".1f")}h0"/></svg>`}function L(e,n,r="%",a=1){if(e==null)return"";let[s,o]=e>.05?["up","\\u25B2"]:e<-.05?["down","\\u25BC"]:["flat","\\u25B6"];return`<span class="chg"><b class="chip ${s}">${o} ${f(Math.abs(e),`.${a}f`)}${r}</b>${$(n)}</span>`}function V(e,n){e=e.replace(/^\\uFEFF/,"");let r=e.indexOf(`\n`),a=y(e.slice(0,r).replace(/\\r$/,"")),s=a.indexOf("date"),o=a.indexOf("id"),c=a.indexOf("percent"),l=a.indexOf("capacity"),t=new Set,i=e.length,p=r+1;for(;i>r+1;){let u=e.lastIndexOf(`\n`,i-1),d=e.slice(u+1,i).replace(/\\r$/,"");if(d){let h=y(d);if(O.has(h[o])&&h[c]&&h[l]&&Number(h[c])>=0&&!t.has(h[s])){if(t.size===n){p=i+1;break}t.add(h[s])}}i=u}return e.slice(0,r+1)+e.slice(p)}function F(e,n){let r=JSON.parse(e),a=r.reservoirs.filter(t=>O.has(t.id)&&t.percent!==null&&t.percent!==void 0&&t.percent>=0&&!t.suspect&&t.capacity).map(t=>({...t,percent:Math.min(t.percent,100),last_year_percent:t.last_year_percent===null||t.last_year_percent===void 0?null:Math.min(t.last_year_percent,100)})),s=g(a.map(t=>t.capacity)),o=a.filter(t=>t.last_year_percent!==null),c=new Map;for(let t of b(V(n,30)))if(O.has(t.id)&&t.percent&&t.capacity&&Number(t.percent)>=0){c.has(t.date)||c.set(t.date,[0,0]);let i=c.get(t.date);i[0]+=Math.min(Number(t.percent),100)*Number(t.capacity),i[1]+=Number(t.capacity)}let l=[...c.keys()].sort().slice(-30);return{pct:g(a.map(t=>t.percent*t.capacity))/s,last_year:o.length?g(o.map(t=>t.last_year_percent*t.capacity))/g(o.map(t=>t.capacity)):null,when:a.map(t=>t.observed_at).reduce((t,i)=>i>t?i:t),spark:l.map(t=>c.get(t)[0]/c.get(t)[1]),generated_at:r.generated_at}}function D(e,n,r){let a=JSON.parse(e),s=b(n),o=s[s.length-1],c=a.time.slice(0,10),l=r?b(r).filter(i=>i.time.startsWith(c)).map(i=>g(J.map(p=>x(i[p]||0)))/10):[],t=Number(o.rate);return{now:g(a.units.map(i=>i.mw||0))/10,when:a.time,rate:t,light:t>=10?"green":t>=6?"yellow":"orange",spark:l}}function E(e,n,r){let a=H[e];return{reservoir:{num:`${f(n.pct,".1f")}<small>%</small>`,chg:L(n.last_year!==null?n.pct-n.last_year:null,a.vs_ly,a.pt),chart:j(n.spark),when:N(e,n.when)},power:{num:a.power(r.now),chg:`<span class="chg"><b class="chip ok"><i class="lamp ${r.light}"></i>${a.lights[r.light]}</b>${$(a.reserve)} ${f(r.rate,".1f")}%</span>`,chart:j(r.spark),when:N(e,r.when)},updated:n.generated_at?`${a.updated} ${$(N(e,n.generated_at))}`:null}}(async function(){try{let e=location.pathname.split("/")[1],n={en:"en",jp:"ja",kr:"ko"}[e]||"zh",r=h=>fetch("/data/"+h,{cache:"no-cache"}).then(m=>m.ok?m.text():null).catch(()=>null),[a,s,o,c]=await Promise.all(["latest.json","history.csv","power/latest.json","power/reserve.csv"].map(r)),l=null;o&&(l=await r("power/hourly/"+JSON.parse(o).time.slice(0,7)+".csv"));let t=a&&s?F(a,s):null,i=o&&c?D(o,c,l):null,p=E(n,t||{pct:0,last_year:null,when:"",spark:[]},i||{now:0,rate:0,light:"green",spark:[],when:""}),u=(h,m)=>{let w=document.querySelector(\'a.row[href="\'+(h==="power"?"power/":"reservoir/")+\'"]\');if(!w)return;let S=w.querySelector(".fig"),_=w.querySelector(".viz"),q=w.querySelector(".when");S.querySelector(".num").innerHTML=m.num;let C=S.querySelector(".chg");C&&C.remove(),m.chg&&S.insertAdjacentHTML("beforeend",m.chg);let k=_.querySelector("svg.chart");k&&k.remove(),_.insertAdjacentHTML("afterbegin",m.chart),q.textContent=m.when};t&&u("reservoir",p.reservoir),i&&u("power",p.power);let d=document.querySelector(".hero .meta span:nth-child(2)");t&&p.updated&&d&&(d.innerHTML=p.updated)}catch(e){console.log("\\u9996\\u9801\\u5373\\u6642\\u66F4\\u65B0\\u5931\\u6557\\uFF0C\\u986F\\u793A\\u4E0A\\u4E00\\u6B21\\u7684\\u5167\\u5BB9\\uFF1A",e)}})();})();\n';
+var client_home_default = '(()=>{var $=e=>e.replace(/\\B(?=(\\d{3})+(?!\\d))/g,",");function b(e,n){let r=Math.abs(e),a=r.toFixed(n),s=r*10**n,o=s-Math.floor(s);if(o<.4999||o>.5001)return a;let c=Math.abs(e).toFixed(Math.min(100,n+30)),p=c.slice(c.indexOf(".")+1+n);if(/^50*$/.test(p)){let t=c.slice(0,c.indexOf(".")+(n?1+n:0));a=Number(t.replace(".","").slice(-1))%2===0?t:Math.abs(e).toFixed(n)}return a}function j(e,n=6){if(n===6&&e>=1e-4&&e<1e6){let p=String(e);if(!p.includes("e")&&p.replace(".","").replace(/^0+/,"").length<=6)return p;let t=Math.floor(Math.log10(e));10**t>e?t--:10**(t+1)<=e&&t++;let i=b(e,5-t);if(i.indexOf(".")<0?i.length<=6:i.indexOf(".")<=6)return i.includes(".")&&(i=i.replace(/0+$/,"").replace(/\\.$/,"")),i}if(e===0)return Object.is(e,-0)?"-0":"0";if(!Number.isFinite(e))return e>0?"inf":e<0?"-inf":"nan";let r=e<0;e=Math.abs(e);let[a,s]=e.toExponential(n-1).split("e"),o=Number(s),c;return o>=-4&&o<n?(c=b(e,n-1-o),c.includes(".")&&(c=c.replace(/0+$/,"").replace(/\\.$/,""))):c=(a.includes(".")?a.replace(/0+$/,"").replace(/\\.$/,""):a)+"e"+(o<0?"-":"+")+String(Math.abs(o)).padStart(2,"0"),(r?"-":"")+c}var v=new Map;function f(e,n){let r=v.get(n);if(!r){if(r=n.match(/^(0?)(\\d*)(,?)(?:\\.(\\d+))?([fgd%]?)$/),!r)throw new Error("fmt spec "+n);v.set(n,r)}let[,a,s,o,c,p]=r,t,i=e<0||Object.is(e,-0);if(p==="f"||p==="%"){let l=p==="%"?e*100:e;if(t=b(l,c===void 0?6:Number(c)),i=l>0||l===0&&!Object.is(l,-0)?!1:l<0&&Number(t.replace(/[^1-9]/g,""))!==0?!0:Object.is(l,-0)||l<0,o){let[u,h]=t.split(".");t=$(u)+(h!==void 0?"."+h:"")}p==="%"&&(t+="%")}else if(p==="g"){if(t=j(Math.abs(e),c===void 0?6:Math.max(1,Number(c))),o){let[l,u]=t.split(".");t=(l.includes("e")?l:$(l))+(u!==void 0?"."+u:"")}}else{if(!Number.isInteger(e))throw new Error("fmt int "+e+" "+n);t=String(Math.abs(e)),o&&(t=$(t))}return i&&(t="-"+t),s&&t.length<Number(s)&&(t=a?i?"-"+t.slice(1).padStart(Number(s)-1,"0"):t.padStart(Number(s),"0"):t.padStart(Number(s))),t}var F=/[&<>"\']/,y=e=>F.test(e=String(e))?e.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#x27;"):e;function _(e){if(!e)return[];let n=e.replace(/^\uFEFF/,"").split(/\\r?\\n/).filter(a=>a.length);if(!n.length)return[];let r=m(n[0]);return n.slice(1).map(a=>{let s=m(a),o={};return r.forEach((c,p)=>o[c]=s[p]===void 0?"":s[p]),o})}function m(e){if(!e.includes(\'"\'))return e.split(",");let n=[],r="",a=!1;for(let s=0;s<e.length;s++){let o=e[s];a?o===\'"\'?e[s+1]===\'"\'?(r+=\'"\',s++):a=!1:r+=o:o===\'"\'?a=!0:o===","?(n.push(r),r=""):r+=o}return n.push(r),n}function g(e){let n=0,r=0;for(let a of e){let s=n+a;r+=Math.abs(n)>=Math.abs(a)?n-s+a:a-s+n,n=s}return r&&Number.isFinite(r)?n+r:n}var S=new Set(["10201","10205","10401","10405","10501","10601","20101","20201","20202","20501","20502","20503","20509","30301","30401","30501","30502","30503","30802","30901","31201"]);var E=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];var D={zh:{power:e=>`${f(e,",.0f")}<small>\\u842C\\u74E9</small>`,pt:" \\u500B\\u767E\\u5206\\u9EDE",lights:{green:"\\u7DA0\\u71C8",yellow:"\\u9EC3\\u71C8",orange:"\\u6A58\\u71C8"},reserve:"\\u5099\\u8F49\\u5BB9\\u91CF\\u7387",vs_ly:"\\u6BD4\\u53BB\\u5E74\\u540C\\u671F",updated:"\\u8CC7\\u6599\\u66F4\\u65B0"},en:{power:e=>`${f(e/100,",.1f")}<small>GW</small>`,pt:" pts",lights:{green:"Green",yellow:"Yellow",orange:"Orange"},reserve:"Operating reserve",vs_ly:"vs. a year ago",updated:"Updated"},ja:{power:e=>`${f(e,",.0f")}<small>\\u4E07kW</small>`,pt:"\\u30DD\\u30A4\\u30F3\\u30C8",lights:{green:"\\u7DD1",yellow:"\\u9EC4",orange:"\\u6A59"},reserve:"\\u4E88\\u5099\\u7387",vs_ly:"\\u524D\\u5E74\\u540C\\u671F\\u6BD4",updated:"\\u30C7\\u30FC\\u30BF\\u66F4\\u65B0"},ko:{power:e=>`${f(e,",.0f")}<small>\\uB9CC kW</small>`,pt:"%p",lights:{green:"\\uCD08\\uB85D",yellow:"\\uB178\\uB791",orange:"\\uC8FC\\uD669"},reserve:"\\uC6B4\\uC601\\uC608\\uBE44\\uC728",vs_ly:"\\uC804\\uB144 \\uB3D9\\uAE30 \\uB300\\uBE44",updated:"\\uB370\\uC774\\uD130 \\uC5C5\\uB370\\uC774\\uD2B8"}};function w(e,n){let r=Number(n.slice(5,7)),a=Number(n.slice(8,10)),s=n.slice(11,16);return e==="en"?`${E[r-1]} ${a}, ${s}`:`${r}/${a} ${s}`}function O(e,n=140,r=44){if(e.length<2)return"";let a=Math.min(...e),o=Math.max(...e)-a||1,c=e.map((l,u)=>[3+u*(n-9)/(e.length-1),5+(r-12)*(1-(l-a)/o)]),p=c.map(([l,u])=>`${f(l,".1f")},${f(u,".1f")}`).join(" "),[t,i]=c[c.length-1];return`<svg class="chart" viewBox="0 0 ${n} ${r}" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 ${r-.5}H${n}"/><polygon class="area" points="3,${r-1} ${p} ${f(t,".1f")},${r-1}"/><polyline class="ln" points="${p}"/><path class="pt" d="M${f(t,".1f")} ${f(i,".1f")}h0"/></svg>`}function q(e,n,r="%",a=1){if(e==null)return"";let[s,o]=e>.05?["up","\\u25B2"]:e<-.05?["down","\\u25BC"]:["flat","\\u25B6"];return`<span class="chg"><b class="chip ${s}">${o} ${f(Math.abs(e),`.${a}f`)}${r}</b>${y(n)}</span>`}function U(e,n){e=e.replace(/^\\uFEFF/,"");let r=e.indexOf(`\n`),a=m(e.slice(0,r).replace(/\\r$/,"")),s=a.indexOf("date"),o=a.indexOf("id"),c=a.indexOf("percent"),p=a.indexOf("capacity"),t=new Set,i=e.length,l=r+1;for(;i>r+1;){let u=e.lastIndexOf(`\n`,i-1),h=e.slice(u+1,i).replace(/\\r$/,"");if(h){let d=m(h);if(S.has(d[o])&&d[c]&&d[p]&&Number(d[c])>=0&&!t.has(d[s])){if(t.size===n){l=i+1;break}t.add(d[s])}}i=u}return e.slice(0,r+1)+e.slice(l)}function C(e,n){let r=JSON.parse(e),a=r.reservoirs.filter(t=>S.has(t.id)&&t.percent!==null&&t.percent!==void 0&&t.percent>=0&&!t.suspect&&t.capacity).map(t=>({...t,percent:Math.min(t.percent,100),last_year_percent:t.last_year_percent===null||t.last_year_percent===void 0?null:Math.min(t.last_year_percent,100)})),s=g(a.map(t=>t.capacity)),o=a.filter(t=>t.last_year_percent!==null),c=new Map;for(let t of _(U(n,30)))if(S.has(t.id)&&t.percent&&t.capacity&&Number(t.percent)>=0){c.has(t.date)||c.set(t.date,[0,0]);let i=c.get(t.date);i[0]+=Math.min(Number(t.percent),100)*Number(t.capacity),i[1]+=Number(t.capacity)}let p=[...c.keys()].sort().slice(-30);return{pct:g(a.map(t=>t.percent*t.capacity))/s,last_year:o.length?g(o.map(t=>t.last_year_percent*t.capacity))/g(o.map(t=>t.capacity)):null,when:a.map(t=>t.observed_at).reduce((t,i)=>i>t?i:t),spark:p.map(t=>c.get(t)[0]/c.get(t)[1]),generated_at:r.generated_at}}function k(e,n,r){let a=D[e];return{reservoir:{num:`${f(n.pct,".1f")}<small>%</small>`,chg:q(n.last_year!==null?n.pct-n.last_year:null,a.vs_ly,a.pt),chart:O(n.spark),when:w(e,n.when)},power:r?{num:a.power(r.now),chg:`<span class="chg"><b class="chip ok"><i class="lamp ${r.light}"></i>${a.lights[r.light]}</b>${y(a.reserve)} ${f(r.rate,".1f")}%</span>`,chart:O(r.spark),when:w(e,r.when)}:null,updated:n.generated_at?`${a.updated} ${y(w(e,n.generated_at))}`:null}}(async function(){try{let e=location.pathname.split("/")[1],n={en:"en",jp:"ja",kr:"ko"}[e]||"zh",r=i=>fetch("/data/"+i,{cache:"no-cache"}).then(l=>l.ok?l.text():null).catch(()=>null),[a,s]=await Promise.all(["latest.json","history.csv"].map(r)),o=a&&s?C(a,s):null,c=k(n,o||{pct:0,last_year:null,when:"",spark:[]},null);o&&((i,l)=>{let u=document.querySelector(\'a.row[href="reservoir/"]\');if(!u)return;let h=u.querySelector(".fig"),d=u.querySelector(".viz"),T=u.querySelector(".when");h.querySelector(".num").innerHTML=l.num;let M=h.querySelector(".chg");M&&M.remove(),l.chg&&h.insertAdjacentHTML("beforeend",l.chg);let N=d.querySelector("svg.chart");N&&N.remove(),d.insertAdjacentHTML("afterbegin",l.chart),T.textContent=l.when})("reservoir",c.reservoir);let t=document.querySelector(".hero .meta span:nth-child(2)");o&&c.updated&&t&&(t.innerHTML=c.updated)}catch(e){console.log("\\u9996\\u9801\\u5373\\u6642\\u66F4\\u65B0\\u5931\\u6557\\uFF0C\\u986F\\u793A\\u4E0A\\u4E00\\u6B21\\u7684\\u5167\\u5BB9\\uFF1A",e)}})();})();\n';
 
 // build/client_reservoir.txt
 var client_reservoir_default = '(()=>{var Q={ISLAND_COUNTY:{\\u6F8E\\u6E56:"\\u6F8E\\u6E56\\u7E23",\\u91D1\\u9580:"\\u91D1\\u9580\\u7E23",\\u99AC\\u7956:"\\u9023\\u6C5F\\u7E23"},TANK:[[80,"#0b4a8f"],[60,"#1f7ad6"],[40,"#5aaee8"],[-1,"#8a55dd"]],LIGHTS:{N:["\\u85CD\\u71C8","\\u6C34\\u60C5\\u6B63\\u5E38","#2f6fd6"],G:["\\u7DA0\\u71C8","\\u6C34\\u60C5\\u63D0\\u9192","#2e9d4f"],Y:["\\u9EC3\\u71C8","\\u6E1B\\u58D3\\u4F9B\\u6C34","#e2b000"],O:["\\u6A59\\u71C8","\\u6E1B\\u91CF\\u4F9B\\u6C34","#ef7d1a"],R:["\\u7D05\\u71C8","\\u5206\\u5340\\u4F9B\\u6C34","#d93a2f"]},INFO_FIELDS:[["\\u9109\\u93AE\\u5E02\\u5340\\u540D\\u7A31","\\u4F4D\\u7F6E"],["\\u6CB3\\u5DDD\\u540D\\u7A31","\\u6CB3\\u5DDD"],["\\u6A5F\\u95DC\\u540D\\u7A31","\\u7BA1\\u7406\\u6A5F\\u95DC"],["\\u578B\\u5F0F","\\u58E9\\u578B"],["\\u58E9\\u5830\\u9AD8","\\u58E9\\u9AD8\\uFF08\\u516C\\u5C3A\\uFF09"],["\\u529F\\u80FD","\\u7528\\u9014"]],CHART_MIN_DAYS:7,FOOT:{zh:"\\u672C\\u7AD9\\u70BA\\u500B\\u4EBA\\u7D93\\u71DF\\uFF0C\\u975E\\u653F\\u5E9C\\u7DB2\\u7AD9\\uFF1B\\u6240\\u6709\\u6578\\u64DA\\u7686\\u4F86\\u81EA\\u653F\\u5E9C\\u958B\\u653E\\u8CC7\\u6599\\u3002",en:"An independent site, not affiliated with the government. All figures come from government open data.",ja:"\\u672C\\u30B5\\u30A4\\u30C8\\u306F\\u500B\\u4EBA\\u304C\\u904B\\u55B6\\u3059\\u308B\\u975E\\u516C\\u5F0F\\u30B5\\u30A4\\u30C8\\u3067\\u3001\\u653F\\u5E9C\\u3068\\u306F\\u95A2\\u4FC2\\u3042\\u308A\\u307E\\u305B\\u3093\\u3002\\u6570\\u5024\\u306F\\u3059\\u3079\\u3066\\u653F\\u5E9C\\u306E\\u30AA\\u30FC\\u30D7\\u30F3\\u30C7\\u30FC\\u30BF\\u306B\\u3088\\u308B\\u3082\\u306E\\u3067\\u3059\\u3002",ko:"\\uC774 \\uC0AC\\uC774\\uD2B8\\uB294 \\uAC1C\\uC778\\uC774 \\uC6B4\\uC601\\uD558\\uB294 \\uBE44\\uACF5\\uC2DD \\uC0AC\\uC774\\uD2B8\\uB85C, \\uC815\\uBD80\\uC640 \\uAD00\\uACC4\\uAC00 \\uC5C6\\uC2B5\\uB2C8\\uB2E4. \\uBAA8\\uB4E0 \\uC218\\uCE58\\uB294 \\uC815\\uBD80 \\uACF5\\uACF5\\uB370\\uC774\\uD130\\uC5D0\\uC11C \\uAC00\\uC838\\uC654\\uC2B5\\uB2C8\\uB2E4."},MON:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],en:{RESERVOIRS:{"10201":"Shihmen Reservoir","10203":"Xishi Reservoir","10204":"Xinshan Reservoir","10205":"Feitsui Reservoir","10206":"Ronghua Dam","10211":"Qingtan Weir","10212":"Zhitan Dam","10401":"Baoshan Reservoir","10405":"Second Baoshan Reservoir","10501":"Yongheshan Reservoir","10503":"Dapu Reservoir","10601":"Mingde Reservoir","10802":"Luodong Weir","20101":"Liyutan Reservoir","20201":"Deji Reservoir","20202":"Shigang Dam","20405":"Shilin Weir","20501":"Wushe Reservoir","20502":"Sun Moon Lake Reservoir","20503":"Jiji Weir","20507":"Wujie Dam","20508":"Minghu Lower Reservoir","20509":"Hushan Reservoir","30301":"Renyitan Reservoir","30302":"Lantan Reservoir","30306":"Neipuzi Reservoir","30401":"Baihe Reservoir","30403":"Deyuanpi Reservoir","30501":"Wushantou Reservoir","30502":"Zengwen Reservoir","30503":"Nanhua Reservoir","30504":"Jingmian Reservoir","30601":"Hutoupi Reservoir","30602":"Yanshuipi Reservoir","30802":"Agongdian Reservoir","30803":"Fengshan Reservoir","31002":"Jiaxian Weir","31201":"Mudan Reservoir","31301":"Chenggong Reservoir","50102":"Xingren Reservoir","50103":"Dongwei Reservoir","50104":"Chikan Underground Reservoir","50105":"Xi\'an Reservoir","50106":"Qimei Reservoir","50108":"Xiaochi Reservoir","50109":"Wugou Pond","50201":"Taihu Reservoir","50202":"Tianpu Reservoir","50203":"Yangminghu Reservoir","50204":"Shanxi Reservoir","50205":"Ronghu Reservoir","50206":"Qingtian Reservoir","50207":"Jinsha Reservoir","50208":"Lianhu Reservoir","50209":"Linghu Reservoir","50210":"Xihu Reservoir","50212":"Jinhu Reservoir","50213":"Qionglin Reservoir","50214":"Lanhu Reservoir","50301":"Shengli Reservoir","50302":"Qiuguishan Reservoir","50303":"Zhuluo Dam","50304":"Chushuiwo Upper Dam","50305":"Chushuiwo Reservoir","50306":"Jinsha Reservoir (Matsu)","50307":"Jinsha No. 1 Reservoir","50308":"Banli Reservoir","50309":"Dongyong Reservoir","50310":"Houwo Reservoir"},REGIONS:{\\u5168\\u90E8:"All",\\u5317\\u90E8:"North",\\u4E2D\\u90E8:"Central",\\u5357\\u90E8:"South",\\u6771\\u90E8:"East",\\u96E2\\u5CF6:"Islands",\\u6F8E\\u6E56:"Penghu",\\u91D1\\u9580:"Kinmen",\\u99AC\\u7956:"Matsu"},COUNTIES:{\\u57FA\\u9686\\u5E02:"Keelung",\\u81FA\\u5317\\u5E02:"Taipei",\\u65B0\\u5317\\u5E02:"New Taipei",\\u6843\\u5712\\u5E02:"Taoyuan",\\u65B0\\u7AF9\\u5E02:"Hsinchu City",\\u65B0\\u7AF9\\u7E23:"Hsinchu County",\\u82D7\\u6817\\u7E23:"Miaoli",\\u81FA\\u4E2D\\u5E02:"Taichung",\\u5F70\\u5316\\u7E23:"Changhua",\\u5357\\u6295\\u7E23:"Nantou",\\u96F2\\u6797\\u7E23:"Yunlin",\\u5609\\u7FA9\\u5E02:"Chiayi City",\\u5609\\u7FA9\\u7E23:"Chiayi County",\\u81FA\\u5357\\u5E02:"Tainan",\\u9AD8\\u96C4\\u5E02:"Kaohsiung",\\u5C4F\\u6771\\u7E23:"Pingtung",\\u5B9C\\u862D\\u7E23:"Yilan",\\u82B1\\u84EE\\u7E23:"Hualien",\\u81FA\\u6771\\u7E23:"Taitung",\\u6F8E\\u6E56\\u7E23:"Penghu",\\u91D1\\u9580\\u7E23:"Kinmen",\\u9023\\u6C5F\\u7E23:"Lienchiang (Matsu)"},LIGHTS:{N:["Blue","Normal","Normal water supply"],G:["Green","Advisory","Advisory: tighter water allocation"],Y:["Yellow","Low pressure","Reduced pressure at off-peak hours"],O:["Orange","Cutbacks","Reduced supply to large users, pools, car washes"],R:["Red","Rationing","Rotating supply cuts by district, or fixed-point supply"]},DAM_TYPES:{\\u571F\\u77F3\\u58E9:"Earth and rockfill",\\u6EFE\\u58D3\\u5F0F\\u571F\\u77F3\\u58E9:"Rolled earth and rockfill",\\u6EFE\\u58D3\\u571F\\u77F3\\u58E9:"Rolled earth and rockfill",\\u571F\\u58E9:"Earthfill",\\u6EFE\\u58D3\\u5F0F\\u571F\\u58E9:"Rolled earthfill",\\u4E2D\\u592E\\u5FC3\\u5C64\\u5206\\u571F\\u58E9:"Zoned earthfill (central core)",\\u6DF7\\u51DD\\u571F\\u5FC3\\u7246\\u571F\\u58E9:"Earthfill with concrete core",\\u6DF7\\u51DD\\u571F\\u91CD\\u529B\\u58E9:"Concrete gravity",\\u6DF7\\u51DD\\u571F\\u62F1\\u58E9:"Concrete arch",\\u6DF7\\u51DD\\u571F\\u53CC\\u66F2\\u7DDA\\u62F1\\u58E9:"Concrete double-curvature arch",\\u62F1\\u5F62\\u91CD\\u529B\\u5F0F\\u6DF7\\u51DD\\u571F\\u58E9:"Concrete arch-gravity",\\u6DF7\\u51DD\\u571F\\u5830:"Concrete weir",\\u6DF7\\u51DD\\u571F\\u58E9\\u53CA\\u5806\\u77F3\\u58E9:"Concrete and rockfill"},PURPOSES:{\\u516C\\u5171\\u7D66\\u6C34:"Public water supply",\\u704C\\u6E89:"Irrigation",\\u89C0\\u5149:"Tourism",\\u767C\\u96FB:"Hydropower",\\u9632\\u6D2A:"Flood control",\\u5DE5\\u696D\\u7528\\u6C34:"Industrial water"}},ja:{RESERVOIRS:{"10201":"\\u77F3\\u9580\\u30C0\\u30E0","10203":"\\u897F\\u52E2\\u30C0\\u30E0","10204":"\\u65B0\\u5C71\\u30C0\\u30E0","10205":"\\u7FE1\\u7FE0\\u30C0\\u30E0","10206":"\\u6804\\u83EF\\u30C0\\u30E0","10211":"\\u9752\\u6F6D\\u5830","10212":"\\u76F4\\u6F6D\\u30C0\\u30E0","10401":"\\u5B9D\\u5C71\\u30C0\\u30E0","10405":"\\u5B9D\\u5C71\\u7B2C\\u4E8C\\u30C0\\u30E0","10501":"\\u6C38\\u548C\\u5C71\\u30C0\\u30E0","10503":"\\u5927\\u57D4\\u30C0\\u30E0","10601":"\\u660E\\u5FB3\\u30C0\\u30E0","10802":"\\u7F85\\u6771\\u5830","20101":"\\u9BC9\\u9B5A\\u6F6D\\u30C0\\u30E0","20201":"\\u5FB3\\u57FA\\u30C0\\u30E0","20202":"\\u77F3\\u5CA1\\u30C0\\u30E0","20405":"\\u58EB\\u6797\\u5830","20501":"\\u9727\\u793E\\u30C0\\u30E0","20502":"\\u65E5\\u6708\\u6F6D\\u30C0\\u30E0","20503":"\\u96C6\\u96C6\\u5830","20507":"\\u6B66\\u754C\\u30C0\\u30E0","20508":"\\u660E\\u6E56\\u4E0B\\u6C60\\u30C0\\u30E0","20509":"\\u6E56\\u5C71\\u30C0\\u30E0","30301":"\\u4EC1\\u7FA9\\u6F6D\\u30C0\\u30E0","30302":"\\u862D\\u6F6D\\u30C0\\u30E0","30306":"\\u5185\\u57D4\\u5B50\\u30C0\\u30E0","30401":"\\u767D\\u6CB3\\u30C0\\u30E0","30403":"\\u5FB3\\u5143\\u57E4\\u30C0\\u30E0","30501":"\\u70CF\\u5C71\\u982D\\u30C0\\u30E0","30502":"\\u66FD\\u6587\\u30C0\\u30E0","30503":"\\u5357\\u5316\\u30C0\\u30E0","30504":"\\u93E1\\u9762\\u30C0\\u30E0","30601":"\\u864E\\u982D\\u57E4\\u30C0\\u30E0","30602":"\\u5869\\u6C34\\u57E4\\u30C0\\u30E0","30802":"\\u963F\\u516C\\u5E97\\u30C0\\u30E0","30803":"\\u9CF3\\u5C71\\u30C0\\u30E0","31002":"\\u7532\\u4ED9\\u5830","31201":"\\u7261\\u4E39\\u30C0\\u30E0","31301":"\\u6210\\u529F\\u30C0\\u30E0","50102":"\\u8208\\u4EC1\\u30C0\\u30E0","50103":"\\u6771\\u885B\\u30C0\\u30E0","50104":"\\u8D64\\u5D01\\u5730\\u4E0B\\u30C0\\u30E0","50105":"\\u897F\\u5B89\\u30C0\\u30E0","50106":"\\u4E03\\u7F8E\\u30C0\\u30E0","50108":"\\u5C0F\\u6C60\\u30C0\\u30E0","50109":"\\u70CF\\u6E9D\\u8CAF\\u6C34\\u6C60","50201":"\\u592A\\u6E56\\u30C0\\u30E0","50202":"\\u7530\\u57D4\\u30C0\\u30E0","50203":"\\u967D\\u660E\\u6E56\\u30C0\\u30E0","50204":"\\u5C71\\u897F\\u30C0\\u30E0","50205":"\\u6804\\u6E56\\u30C0\\u30E0","50206":"\\u64CE\\u5929\\u30C0\\u30E0","50207":"\\u91D1\\u6C99\\u30C0\\u30E0","50208":"\\u84EE\\u6E56\\u30C0\\u30E0","50209":"\\u83F1\\u6E56\\u30C0\\u30E0","50210":"\\u897F\\u6E56\\u30C0\\u30E0","50212":"\\u91D1\\u6E56\\u30C0\\u30E0","50213":"\\u74CA\\u6797\\u30C0\\u30E0","50214":"\\u862D\\u6E56","50301":"\\u52DD\\u5229\\u30C0\\u30E0","50302":"\\u79CB\\u6842\\u5C71\\u30C0\\u30E0","50303":"\\u73E0\\u87BA\\u30C0\\u30E0","50304":"\\u5132\\u6C34\\u6C83\\u4E0A\\u30C0\\u30E0","50305":"\\u5132\\u6C34\\u6C83\\u30C0\\u30E0","50306":"\\u6D25\\u6C99\\u30C0\\u30E0","50307":"\\u6D25\\u6C99\\u4E00\\u53F7\\u30C0\\u30E0","50308":"\\u5742\\u91CC\\u30C0\\u30E0","50309":"\\u6771\\u6E67\\u30C0\\u30E0","50310":"\\u540E\\u6C83\\u30C0\\u30E0"},REGIONS:{\\u5168\\u90E8:"\\u3059\\u3079\\u3066",\\u5317\\u90E8:"\\u5317\\u90E8",\\u4E2D\\u90E8:"\\u4E2D\\u90E8",\\u5357\\u90E8:"\\u5357\\u90E8",\\u6771\\u90E8:"\\u6771\\u90E8",\\u96E2\\u5CF6:"\\u96E2\\u5CF6",\\u6F8E\\u6E56:"\\u6F8E\\u6E56",\\u91D1\\u9580:"\\u91D1\\u9580",\\u99AC\\u7956:"\\u99AC\\u7956"},COUNTIES:{\\u57FA\\u9686\\u5E02:"\\u57FA\\u9686\\u5E02",\\u81FA\\u5317\\u5E02:"\\u53F0\\u5317\\u5E02",\\u65B0\\u5317\\u5E02:"\\u65B0\\u5317\\u5E02",\\u6843\\u5712\\u5E02:"\\u6843\\u5712\\u5E02",\\u65B0\\u7AF9\\u5E02:"\\u65B0\\u7AF9\\u5E02",\\u65B0\\u7AF9\\u7E23:"\\u65B0\\u7AF9\\u770C",\\u82D7\\u6817\\u7E23:"\\u82D7\\u6817\\u770C",\\u81FA\\u4E2D\\u5E02:"\\u53F0\\u4E2D\\u5E02",\\u5F70\\u5316\\u7E23:"\\u5F70\\u5316\\u770C",\\u5357\\u6295\\u7E23:"\\u5357\\u6295\\u770C",\\u96F2\\u6797\\u7E23:"\\u96F2\\u6797\\u770C",\\u5609\\u7FA9\\u5E02:"\\u5609\\u7FA9\\u5E02",\\u5609\\u7FA9\\u7E23:"\\u5609\\u7FA9\\u770C",\\u81FA\\u5357\\u5E02:"\\u53F0\\u5357\\u5E02",\\u9AD8\\u96C4\\u5E02:"\\u9AD8\\u96C4\\u5E02",\\u5C4F\\u6771\\u7E23:"\\u5C4F\\u6771\\u770C",\\u5B9C\\u862D\\u7E23:"\\u5B9C\\u862D\\u770C",\\u82B1\\u84EE\\u7E23:"\\u82B1\\u84EE\\u770C",\\u81FA\\u6771\\u7E23:"\\u53F0\\u6771\\u770C",\\u6F8E\\u6E56\\u7E23:"\\u6F8E\\u6E56\\u770C",\\u91D1\\u9580\\u7E23:"\\u91D1\\u9580\\u770C",\\u9023\\u6C5F\\u7E23:"\\u9023\\u6C5F\\u770C"},LIGHTS:{N:["\\u9752\\u4FE1\\u53F7","\\u6C34\\u60C5\\u6B63\\u5E38","\\u6C34\\u60C5\\u6B63\\u5E38"],G:["\\u7DD1\\u4FE1\\u53F7","\\u6C34\\u60C5\\u6CE8\\u610F","\\u6C34\\u60C5\\u6CE8\\u610F\\uFF1A\\u6C34\\u6E90\\u306E\\u878D\\u901A\\u30FB\\u8ABF\\u6574\\u3092\\u5F37\\u5316"],Y:["\\u9EC4\\u4FE1\\u53F7","\\u6E1B\\u5727\\u7D66\\u6C34","\\u6E1B\\u5727\\u7D66\\u6C34\\uFF1A\\u4F7F\\u7528\\u306E\\u5C11\\u306A\\u3044\\u6642\\u9593\\u5E2F\\u306B\\u6C34\\u5727\\u3092\\u4E0B\\u3052\\u308B"],O:["\\u30AA\\u30EC\\u30F3\\u30B8\\u4FE1\\u53F7","\\u6E1B\\u91CF\\u7D66\\u6C34","\\u6E1B\\u91CF\\u7D66\\u6C34\\uFF1A\\u5927\\u53E3\\u5229\\u7528\\u8005\\u30FB\\u30D7\\u30FC\\u30EB\\u30FB\\u6D17\\u8ECA\\u306A\\u3069\\u3078\\u306E\\u7D66\\u6C34\\u3092\\u524A\\u6E1B"],R:["\\u8D64\\u4FE1\\u53F7","\\u533A\\u57DF\\u5225\\u7D66\\u6C34","\\u533A\\u57DF\\u5225\\u30FB\\u5B9A\\u70B9\\u7D66\\u6C34\\uFF1A\\u5730\\u533A\\u3054\\u3068\\u306E\\u8F2A\\u756A\\u65AD\\u6C34\\u3001\\u307E\\u305F\\u306F\\u7D66\\u6C34\\u6240\\u3067\\u306E\\u7D66\\u6C34"]},DAM_TYPES:{\\u571F\\u77F3\\u58E9:"\\u30D5\\u30A3\\u30EB\\u30C0\\u30E0\\uFF08\\u571F\\u30FB\\u5CA9\\uFF09",\\u6EFE\\u58D3\\u5F0F\\u571F\\u77F3\\u58E9:"\\u8EE2\\u5727\\u5F0F\\u30D5\\u30A3\\u30EB\\u30C0\\u30E0",\\u6EFE\\u58D3\\u571F\\u77F3\\u58E9:"\\u8EE2\\u5727\\u5F0F\\u30D5\\u30A3\\u30EB\\u30C0\\u30E0",\\u571F\\u58E9:"\\u30A2\\u30FC\\u30B9\\u30C0\\u30E0",\\u6EFE\\u58D3\\u5F0F\\u571F\\u58E9:"\\u8EE2\\u5727\\u5F0F\\u30A2\\u30FC\\u30B9\\u30C0\\u30E0",\\u4E2D\\u592E\\u5FC3\\u5C64\\u5206\\u571F\\u58E9:"\\u4E2D\\u592E\\u30B3\\u30A2\\u578B\\u30BE\\u30FC\\u30F3\\u30A2\\u30FC\\u30B9\\u30C0\\u30E0",\\u6DF7\\u51DD\\u571F\\u5FC3\\u7246\\u571F\\u58E9:"\\u30B3\\u30F3\\u30AF\\u30EA\\u30FC\\u30C8\\u30B3\\u30A2\\u578B\\u30A2\\u30FC\\u30B9\\u30C0\\u30E0",\\u6DF7\\u51DD\\u571F\\u91CD\\u529B\\u58E9:"\\u91CD\\u529B\\u5F0F\\u30B3\\u30F3\\u30AF\\u30EA\\u30FC\\u30C8\\u30C0\\u30E0",\\u6DF7\\u51DD\\u571F\\u62F1\\u58E9:"\\u30A2\\u30FC\\u30C1\\u5F0F\\u30B3\\u30F3\\u30AF\\u30EA\\u30FC\\u30C8\\u30C0\\u30E0",\\u6DF7\\u51DD\\u571F\\u53CC\\u66F2\\u7DDA\\u62F1\\u58E9:"\\u30C9\\u30FC\\u30E0\\u578B\\u30A2\\u30FC\\u30C1\\u5F0F\\u30B3\\u30F3\\u30AF\\u30EA\\u30FC\\u30C8\\u30C0\\u30E0",\\u62F1\\u5F62\\u91CD\\u529B\\u5F0F\\u6DF7\\u51DD\\u571F\\u58E9:"\\u91CD\\u529B\\u5F0F\\u30A2\\u30FC\\u30C1\\u30C0\\u30E0",\\u6DF7\\u51DD\\u571F\\u5830:"\\u30B3\\u30F3\\u30AF\\u30EA\\u30FC\\u30C8\\u5830",\\u6DF7\\u51DD\\u571F\\u58E9\\u53CA\\u5806\\u77F3\\u58E9:"\\u30B3\\u30F3\\u30AF\\u30EA\\u30FC\\u30C8\\u30C0\\u30E0\\u30FB\\u30ED\\u30C3\\u30AF\\u30D5\\u30A3\\u30EB\\u30C0\\u30E0"},PURPOSES:{\\u516C\\u5171\\u7D66\\u6C34:"\\u4E0A\\u6C34\\u9053\\u7528\\u6C34",\\u704C\\u6E89:"\\u304B\\u3093\\u304C\\u3044\\u7528\\u6C34",\\u89C0\\u5149:"\\u89B3\\u5149",\\u767C\\u96FB:"\\u767A\\u96FB",\\u9632\\u6D2A:"\\u6D2A\\u6C34\\u8ABF\\u7BC0",\\u5DE5\\u696D\\u7528\\u6C34:"\\u5DE5\\u696D\\u7528\\u6C34"}},ko:{RESERVOIRS:{"10201":"\\uC2A4\\uBA3C \\uC800\\uC218\\uC9C0","10203":"\\uC2DC\\uC2A4 \\uC800\\uC218\\uC9C0","10204":"\\uC2E0\\uC0B0 \\uC800\\uC218\\uC9C0","10205":"\\uD398\\uC774\\uCD94\\uC774 \\uC800\\uC218\\uC9C0","10206":"\\uB8FD\\uD654 \\uB310","10211":"\\uCE6D\\uD0C4 \\uBCF4","10212":"\\uC988\\uD0C4 \\uB310","10401":"\\uBC14\\uC624\\uC0B0 \\uC800\\uC218\\uC9C0","10405":"\\uC81C2\\uBC14\\uC624\\uC0B0 \\uC800\\uC218\\uC9C0","10501":"\\uC735\\uD5C8\\uC0B0 \\uC800\\uC218\\uC9C0","10503":"\\uB2E4\\uD478 \\uC800\\uC218\\uC9C0","10601":"\\uBC0D\\uB354 \\uC800\\uC218\\uC9C0","10802":"\\uB904\\uB465 \\uBCF4","20101":"\\uB9AC\\uC704\\uD0C4 \\uC800\\uC218\\uC9C0","20201":"\\uB354\\uC9C0 \\uC800\\uC218\\uC9C0","20202":"\\uC2A4\\uAC15 \\uB310","20405":"\\uC2A4\\uB9B0 \\uBCF4","20501":"\\uC6B0\\uC11C \\uC800\\uC218\\uC9C0","20502":"\\uB974\\uC6E8\\uD0C4 \\uC800\\uC218\\uC9C0","20503":"\\uC9C0\\uC9C0 \\uBCF4","20507":"\\uC6B0\\uC81C \\uB310","20508":"\\uBC0D\\uD6C4 \\uD558\\uBD80 \\uC800\\uC218\\uC9C0","20509":"\\uD6C4\\uC0B0 \\uC800\\uC218\\uC9C0","30301":"\\uB7F0\\uC774\\uD0C4 \\uC800\\uC218\\uC9C0","30302":"\\uB780\\uD0C4 \\uC800\\uC218\\uC9C0","30306":"\\uB124\\uC774\\uD478\\uCBD4 \\uC800\\uC218\\uC9C0","30401":"\\uBC14\\uC774\\uD5C8 \\uC800\\uC218\\uC9C0","30403":"\\uB354\\uC704\\uC548\\uD53C \\uC800\\uC218\\uC9C0","30501":"\\uC6B0\\uC0B0\\uD130\\uC6B0 \\uC800\\uC218\\uC9C0","30502":"\\uCA61\\uC6D0 \\uC800\\uC218\\uC9C0","30503":"\\uB09C\\uD654 \\uC800\\uC218\\uC9C0","30504":"\\uC9D5\\uBA90 \\uC800\\uC218\\uC9C0","30601":"\\uD6C4\\uD130\\uC6B0\\uD53C \\uC800\\uC218\\uC9C0","30602":"\\uC60C\\uC218\\uC774\\uD53C \\uC800\\uC218\\uC9C0","30802":"\\uC544\\uAD81\\uB3AC \\uC800\\uC218\\uC9C0","30803":"\\uD391\\uC0B0 \\uC800\\uC218\\uC9C0","31002":"\\uC790\\uC174 \\uBCF4","31201":"\\uBB34\\uB2E8 \\uC800\\uC218\\uC9C0","31301":"\\uCCAD\\uAD81 \\uC800\\uC218\\uC9C0","50102":"\\uC2F1\\uB7F0 \\uC800\\uC218\\uC9C0","50103":"\\uB465\\uC6E8\\uC774 \\uC800\\uC218\\uC9C0","50104":"\\uCE20\\uCE78 \\uC9C0\\uD558 \\uB310","50105":"\\uC2DC\\uC548 \\uC800\\uC218\\uC9C0","50106":"\\uCE58\\uBA54\\uC774 \\uC800\\uC218\\uC9C0","50108":"\\uC0E4\\uC624\\uCE20 \\uC800\\uC218\\uC9C0","50109":"\\uC6B0\\uAC70\\uC6B0 \\uC800\\uC218\\uC9C0","50201":"\\uD0C0\\uC774\\uD6C4 \\uC800\\uC218\\uC9C0","50202":"\\uD188\\uD478 \\uC800\\uC218\\uC9C0","50203":"\\uC591\\uBC0D\\uD6C4 \\uC800\\uC218\\uC9C0","50204":"\\uC0B0\\uC2DC \\uC800\\uC218\\uC9C0","50205":"\\uB8FD\\uD6C4 \\uC800\\uC218\\uC9C0","50206":"\\uCE6D\\uD188 \\uC800\\uC218\\uC9C0","50207":"\\uC9C4\\uC0AC \\uC800\\uC218\\uC9C0","50208":"\\uB844\\uD6C4 \\uC800\\uC218\\uC9C0","50209":"\\uB9C1\\uD6C4 \\uC800\\uC218\\uC9C0","50210":"\\uC2DC\\uD6C4 \\uC800\\uC218\\uC9C0","50212":"\\uC9C4\\uD6C4 \\uC800\\uC218\\uC9C0","50213":"\\uCDA9\\uB9B0 \\uC800\\uC218\\uC9C0","50214":"\\uB780\\uD6C4","50301":"\\uC131\\uB9AC \\uC800\\uC218\\uC9C0","50302":"\\uCD94\\uAD6C\\uC774\\uC0B0 \\uC800\\uC218\\uC9C0","50303":"\\uC8FC\\uB904 \\uC800\\uC218\\uC9C0","50304":"\\uCD94\\uC218\\uC774\\uC6CC \\uC0C1\\uBD80 \\uC800\\uC218\\uC9C0","50305":"\\uCD94\\uC218\\uC774\\uC6CC \\uC800\\uC218\\uC9C0","50306":"\\uC9C4\\uC0AC(\\u6D25\\u6C99) \\uC800\\uC218\\uC9C0","50307":"\\uC9C4\\uC0AC 1\\uD638 \\uC800\\uC218\\uC9C0","50308":"\\uBC18\\uB9AC \\uC800\\uC218\\uC9C0","50309":"\\uB465\\uC735 \\uC800\\uC218\\uC9C0","50310":"\\uD5C8\\uC6B0\\uC6CC \\uC800\\uC218\\uC9C0"},REGIONS:{\\u5168\\u90E8:"\\uC804\\uCCB4",\\u5317\\u90E8:"\\uBD81\\uBD80",\\u4E2D\\u90E8:"\\uC911\\uBD80",\\u5357\\u90E8:"\\uB0A8\\uBD80",\\u6771\\u90E8:"\\uB3D9\\uBD80",\\u96E2\\u5CF6:"\\uC12C \\uC9C0\\uC5ED",\\u6F8E\\u6E56:"\\uD391\\uD6C4",\\u91D1\\u9580:"\\uC9C4\\uBA3C",\\u99AC\\u7956:"\\uB9C8\\uCB48"},COUNTIES:{\\u57FA\\u9686\\u5E02:"\\uC9C0\\uB8FD\\uC2DC",\\u81FA\\u5317\\u5E02:"\\uD0C0\\uC774\\uBCA0\\uC774\\uC2DC",\\u65B0\\u5317\\u5E02:"\\uC2E0\\uBCA0\\uC774\\uC2DC",\\u6843\\u5712\\u5E02:"\\uD0C0\\uC624\\uC704\\uC548\\uC2DC",\\u65B0\\u7AF9\\u5E02:"\\uC2E0\\uC8FC\\uC2DC",\\u65B0\\u7AF9\\u7E23:"\\uC2E0\\uC8FC\\uD604",\\u82D7\\u6817\\u7E23:"\\uBA00\\uC624\\uB9AC\\uD604",\\u81FA\\u4E2D\\u5E02:"\\uD0C0\\uC774\\uC911\\uC2DC",\\u5F70\\u5316\\u7E23:"\\uC7A5\\uD654\\uD604",\\u5357\\u6295\\u7E23:"\\uB09C\\uD130\\uC6B0\\uD604",\\u96F2\\u6797\\u7E23:"\\uC708\\uB9B0\\uD604",\\u5609\\u7FA9\\u5E02:"\\uC790\\uC774\\uC2DC",\\u5609\\u7FA9\\u7E23:"\\uC790\\uC774\\uD604",\\u81FA\\u5357\\u5E02:"\\uD0C0\\uC774\\uB09C\\uC2DC",\\u9AD8\\u96C4\\u5E02:"\\uAC00\\uC624\\uC29D\\uC2DC",\\u5C4F\\u6771\\u7E23:"\\uD551\\uB465\\uD604",\\u5B9C\\u862D\\u7E23:"\\uC774\\uB780\\uD604",\\u82B1\\u84EE\\u7E23:"\\uD654\\uB844\\uD604",\\u81FA\\u6771\\u7E23:"\\uD0C0\\uC774\\uB465\\uD604",\\u6F8E\\u6E56\\u7E23:"\\uD391\\uD6C4\\uD604",\\u91D1\\u9580\\u7E23:"\\uC9C4\\uBA3C\\uD604",\\u9023\\u6C5F\\u7E23:"\\uB844\\uC7A5\\uD604(\\uB9C8\\uCB48)"},LIGHTS:{N:["\\uD30C\\uB780\\uBD88","\\uC815\\uC0C1","\\uBB3C \\uC218\\uAE09 \\uC815\\uC0C1"],G:["\\uCD08\\uB85D\\uBD88","\\uC8FC\\uC758","\\uBB3C \\uC218\\uAE09 \\uC8FC\\uC758: \\uC218\\uC6D0 \\uC870\\uC815 \\uAC15\\uD654"],Y:["\\uB178\\uB780\\uBD88","\\uAC10\\uC555 \\uAE09\\uC218","\\uAC10\\uC555 \\uAE09\\uC218: \\uC0AC\\uC6A9\\uB7C9\\uC774 \\uC801\\uC740 \\uC2DC\\uAC04\\uB300\\uC5D0 \\uC218\\uC555\\uC744 \\uB0AE\\uCDA4"],O:["\\uC8FC\\uD669\\uBD88","\\uAC10\\uB7C9 \\uAE09\\uC218","\\uAC10\\uB7C9 \\uAE09\\uC218: \\uB300\\uB7C9 \\uC0AC\\uC6A9\\uC790\\xB7\\uC218\\uC601\\uC7A5\\xB7\\uC138\\uCC28\\uC7A5 \\uB4F1\\uC758 \\uAE09\\uC218\\uB97C \\uC904\\uC784"],R:["\\uBE68\\uAC04\\uBD88","\\uAD6C\\uC5ED\\uBCC4 \\uAE09\\uC218","\\uAD6C\\uC5ED\\uBCC4\\xB7\\uC9C0\\uC815 \\uC7A5\\uC18C \\uAE09\\uC218: \\uC9C0\\uC5ED\\uBCC4\\uB85C \\uB3CC\\uC544\\uAC00\\uBA70 \\uB2E8\\uC218\\uD558\\uAC70\\uB098 \\uAE09\\uC218\\uC18C\\uC5D0\\uC11C \\uAE09\\uC218"]},DAM_TYPES:{\\u571F\\u77F3\\u58E9:"\\uD544\\uB310(\\uD759\\xB7\\uC554\\uC11D)",\\u6EFE\\u58D3\\u5F0F\\u571F\\u77F3\\u58E9:"\\uB2E4\\uC9D0\\uC2DD \\uD544\\uB310",\\u6EFE\\u58D3\\u571F\\u77F3\\u58E9:"\\uB2E4\\uC9D0\\uC2DD \\uD544\\uB310",\\u571F\\u58E9:"\\uD759\\uB310",\\u6EFE\\u58D3\\u5F0F\\u571F\\u58E9:"\\uB2E4\\uC9D0\\uC2DD \\uD759\\uB310",\\u4E2D\\u592E\\u5FC3\\u5C64\\u5206\\u571F\\u58E9:"\\uC911\\uC2EC \\uCF54\\uC5B4\\uD615 \\uC874 \\uD759\\uB310",\\u6DF7\\u51DD\\u571F\\u5FC3\\u7246\\u571F\\u58E9:"\\uCF58\\uD06C\\uB9AC\\uD2B8 \\uC2EC\\uBCBD \\uD759\\uB310",\\u6DF7\\u51DD\\u571F\\u91CD\\u529B\\u58E9:"\\uCF58\\uD06C\\uB9AC\\uD2B8 \\uC911\\uB825\\uC2DD \\uB310",\\u6DF7\\u51DD\\u571F\\u62F1\\u58E9:"\\uCF58\\uD06C\\uB9AC\\uD2B8 \\uC544\\uCE58\\uB310",\\u6DF7\\u51DD\\u571F\\u53CC\\u66F2\\u7DDA\\u62F1\\u58E9:"\\uCF58\\uD06C\\uB9AC\\uD2B8 \\uB3D4\\uD615 \\uC544\\uCE58\\uB310",\\u62F1\\u5F62\\u91CD\\u529B\\u5F0F\\u6DF7\\u51DD\\u571F\\u58E9:"\\uC911\\uB825\\uC2DD \\uC544\\uCE58\\uB310",\\u6DF7\\u51DD\\u571F\\u5830:"\\uCF58\\uD06C\\uB9AC\\uD2B8 \\uBCF4",\\u6DF7\\u51DD\\u571F\\u58E9\\u53CA\\u5806\\u77F3\\u58E9:"\\uCF58\\uD06C\\uB9AC\\uD2B8 \\uB310\\xB7\\uC11D\\uAD34\\uB310"},PURPOSES:{\\u516C\\u5171\\u7D66\\u6C34:"\\uC0DD\\uD65C\\uC6A9\\uC218",\\u704C\\u6E89:"\\uB18D\\uC5C5\\uC6A9\\uC218",\\u89C0\\u5149:"\\uAD00\\uAD11",\\u767C\\u96FB:"\\uBC1C\\uC804",\\u9632\\u6D2A:"\\uD64D\\uC218 \\uC870\\uC808",\\u5DE5\\u696D\\u7528\\u6C34:"\\uACF5\\uC5C5\\uC6A9\\uC218"}}};var q=e=>e.replace(/\\B(?=(\\d{3})+(?!\\d))/g,",");function J(e,t){let i=Math.abs(e),r=i.toFixed(t),c=i*10**t,s=c-Math.floor(c);if(s<.4999||s>.5001)return r;let n=Math.abs(e).toFixed(Math.min(100,t+30)),h=n.slice(n.indexOf(".")+1+t);if(/^50*$/.test(h)){let a=n.slice(0,n.indexOf(".")+(t?1+t:0));r=Number(a.replace(".","").slice(-1))%2===0?a:Math.abs(e).toFixed(t)}return r}function be(e,t=6){if(t===6&&e>=1e-4&&e<1e6){let h=String(e);if(!h.includes("e")&&h.replace(".","").replace(/^0+/,"").length<=6)return h;let a=Math.floor(Math.log10(e));10**a>e?a--:10**(a+1)<=e&&a++;let $=J(e,5-a);if($.indexOf(".")<0?$.length<=6:$.indexOf(".")<=6)return $.includes(".")&&($=$.replace(/0+$/,"").replace(/\\.$/,"")),$}if(e===0)return Object.is(e,-0)?"-0":"0";if(!Number.isFinite(e))return e>0?"inf":e<0?"-inf":"nan";let i=e<0;e=Math.abs(e);let[r,c]=e.toExponential(t-1).split("e"),s=Number(c),n;return s>=-4&&s<t?(n=J(e,t-1-s),n.includes(".")&&(n=n.replace(/0+$/,"").replace(/\\.$/,""))):n=(r.includes(".")?r.replace(/0+$/,"").replace(/\\.$/,""):r)+"e"+(s<0?"-":"+")+String(Math.abs(s)).padStart(2,"0"),(i?"-":"")+n}var se=new Map;function T(e,t){let i=se.get(t);if(!i){if(i=t.match(/^(0?)(\\d*)(,?)(?:\\.(\\d+))?([fgd%]?)$/),!i)throw new Error("fmt spec "+t);se.set(t,i)}let[,r,c,s,n,h]=i,a,$=e<0||Object.is(e,-0);if(h==="f"||h==="%"){let f=h==="%"?e*100:e;if(a=J(f,n===void 0?6:Number(n)),$=f>0||f===0&&!Object.is(f,-0)?!1:f<0&&Number(a.replace(/[^1-9]/g,""))!==0?!0:Object.is(f,-0)||f<0,s){let[d,m]=a.split(".");a=q(d)+(m!==void 0?"."+m:"")}h==="%"&&(a+="%")}else if(h==="g"){if(a=be(Math.abs(e),n===void 0?6:Math.max(1,Number(n))),s){let[f,d]=a.split(".");a=(f.includes("e")?f:q(f))+(d!==void 0?"."+d:"")}}else{if(!Number.isInteger(e))throw new Error("fmt int "+e+" "+t);a=String(Math.abs(e)),s&&(a=q(a))}return $&&(a="-"+a),c&&a.length<Number(c)&&(a=r?$?"-"+a.slice(1).padStart(Number(c)-1,"0"):a.padStart(Number(c),"0"):a.padStart(Number(c))),a}var Re=/[&<>"\']/,l=e=>Re.test(e=String(e))?e.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#x27;"):e;function ie(e,t=0){let i=J(e,t),r=+((e<0?"-":"")+i);return r}function ae(e){if(!e)return[];let t=e.replace(/^\uFEFF/,"").split(/\\r?\\n/).filter(r=>r.length);if(!t.length)return[];let i=ne(t[0]);return t.slice(1).map(r=>{let c=ne(r),s={};return i.forEach((n,h)=>s[n]=c[h]===void 0?"":c[h]),s})}function ne(e){if(!e.includes(\'"\'))return e.split(",");let t=[],i="",r=!1;for(let c=0;c<e.length;c++){let s=e[c];r?s===\'"\'?e[c+1]===\'"\'?(i+=\'"\',c++):r=!1:i+=s:s===\'"\'?r=!0:s===","?(t.push(i),i=""):i+=s}return t.push(i),t}var V=class e{constructor(t,i,r){let c=new Date(Date.UTC(t,i-1,r));this.t=c,this.year=c.getUTCFullYear(),this.month=c.getUTCMonth()+1,this.day=c.getUTCDate()}static iso(t){let[i,r,c]=t.slice(0,10).split("-").map(Number),s=new e(i,r,c);if(s.month!==r||s.day!==c)throw new Error("bad date "+t);return s}weekday(){return(this.t.getUTCDay()+6)%7}add(t){return e.fromT(this.t.getTime()+t*864e5)}static fromT(t){let i=new Date(t);return new e(i.getUTCFullYear(),i.getUTCMonth()+1,i.getUTCDate())}key(){return this.t.getTime()}isoformat(){return`${String(this.year).padStart(4,"0")}-${String(this.month).padStart(2,"0")}-${String(this.day).padStart(2,"0")}`}replaceYear(t){let i=new e(t,this.month,this.day);return i.month===this.month?i:null}};var{ISLAND_COUNTY:re,TANK:Z,LIGHTS:oe,INFO_FIELDS:Se,CHART_MIN_DAYS:ee,FOOT:B,MON:ue}=Q,te=e=>typeof e=="number",P=(e,t=0)=>e==null?"\\u2013":T(e,`,.${t}f`),w=e=>P(e,e!=null&&e<100?1:0);function G(e){if(e==null)return"\\u2013";let t=e/100;return P(t,t<10?2:1)}var de=e=>e?`${ue[Number(e.slice(5,7))-1]} ${Number(e.slice(8,10))}, ${e.slice(11,16)}`:"",K=e=>e?`${ue[Number(e.slice(5,7))-1]} ${Number(e.slice(8,10))}`:"",he=e=>e?`${Number(e.slice(5,7))}/${Number(e.slice(8,10))} ${e.slice(11,16)}`:"",ce=e=>te(e.percent)&&e.percent>=0&&!e.suspect,E=(e,t,i,r,c)=>e==="en"?i:e==="ja"?r:e==="ko"?c:t,Ne=e=>String(e),H=e=>e!=null&&e!==""&&e!==0&&e!==!1;function Te(e,t){if(re[e.region]!==void 0)return re[e.region];let r=[...(t||{}).\\u9109\\u93AE\\u5E02\\u5340\\u540D\\u7A31||""].slice(0,3).join("").replace(/\u5DFF/g,"\\u5E02").replace(/\u53F0/g,"\\u81FA");return r.endsWith("\\u5E02")||r.endsWith("\\u7E23")?r:null}var N=e=>Q[e],le=(e,t)=>e==="zh"?t.name:N(e).RESERVOIRS[String(t.id)]!==void 0?N(e).RESERVOIRS[String(t.id)]:t.name,we=(e,t)=>String(t||"").replace(/,/g,"\\u3001").split("\\u3001").filter(i=>i.trim()).map(i=>N(e).PURPOSES[i.trim()]!==void 0?N(e).PURPOSES[i.trim()]:i.trim()).join(e==="ja"?"\\u3001":", ");function fe(e,t,i){let r=JSON.parse(e);for(let s of r.reservoirs)te(s.percent)&&!s.suspect&&(s.percent=Math.min(s.percent,100)),te(s.last_year_percent)&&(s.last_year_percent=Math.min(s.last_year_percent,100));let c={};if(i)for(let s of JSON.parse(i.replace(/^\uFEFF/,"")))c[String(s.\\u6C34\\u5EAB\\u4EE3\\u78BC)]=s;return{latest:r,info:c,history:t}}function pe(e,t){let i=[],r=e.split(`\n`),c=","+t+",",s=[r[0],...r.filter(n=>n.slice(10,11+c.length-1)===c)].join(`\n`);for(let n of ae(s)){if(n.id!==t)continue;let h=n.percent||"0",a=Number(h.trim());h.trim()===""||Number.isNaN(a)||a<0||a>105?n.percent="":a>100&&(n.percent="100"),i.push(n)}return i}function Me(e,t){let i=t==="en",r=e.filter(o=>o.percent);if(e=r.slice(-30),e.length<ee)return"";let c=new Map(r.map(o=>[o.date,Number(o.percent)])),s=e.map(o=>V.iso(o.date)),n=e.map(o=>Number(o.percent)),h=s.map(o=>{let b=o.replaceYear(o.year-1)||o.add(-365);return c.has(b.isoformat())?c.get(b.isoformat()):null}),a=h.filter(o=>o!==null).length>=ee,$=n.concat(a?h.filter(o=>o!==null):[]),f=Math.min(...$),d=Math.max(...$);f=Math.max(0,Math.floor(Math.trunc(f)/10)*10),d=Math.min(110,-Math.floor(-Math.trunc(d+.999)/10)*10),d-f<20&&(f=Math.max(0,d-20),d=f+20);let m=420,g=220,v=46,R=12,C=12,_=26,W=s[0],y=Math.max(1,Math.round((s[s.length-1].key()-W.key())/864e5)),I=o=>v+(m-v-R)*Math.round((o.key()-W.key())/864e5)/y,M=o=>C+(g-C-_)*(d-o)/(d-f),k=o=>{let b=[],A="M";return s.forEach((F,O)=>{let Y=o[O];if(Y===null){A="M";return}b.push(`${A}${T(I(F),".1f")},${T(M(Y),".1f")}`),A="L"}),b.join(" ")},U=d-f<=40?10:20,D="";for(let o=f;o<d+1;o+=U)D+=`<line x1="${v}" x2="${m-R}" y1="${T(M(o),".1f")}" y2="${T(M(o),".1f")}" class="g"/><text x="${v-5}" y="${T(M(o)+4,".1f")}" text-anchor="end">${o}%</text>`;let j=[...new Set([0,Math.floor(s.length/2),s.length-1])].sort((o,b)=>o-b).map(o=>`<text x="${T(I(s[o]),".1f")}" y="${g-8}" text-anchor="${o===0?"start":o===s.length-1?"end":"middle"}">${i?K(s[o].isoformat()):`${s[o].month}/${s[o].day}`}</text>`).join(""),L=a?`<path d="${k(h)}" class="ly"/>`:"",X=`<circle cx="${T(I(s[s.length-1]),".1f")}" cy="${T(M(n[n.length-1]),".1f")}" r="4" class="dot"/>`,u=a?`<p class="legend"><span class="k now"></span>${E(t,"\\u4ECA\\u5E74","This year","\\u4ECA\\u5E74","\\uC62C\\uD574")}<span class="k ly"></span>${E(t,"\\u53BB\\u5E74\\u540C\\u671F","Same day last year","\\u524D\\u5E74\\u540C\\u65E5","\\uC791\\uB144 \\uAC19\\uC740 \\uB0A0")}</p>`:"",p=s.length,S=E(t,`\\u904E\\u53BB ${p} \\u5929\\u84C4\\u6C34\\u7387`,`Storage over the last ${p} days`,`\\u904E\\u53BB${p}\\u65E5\\u9593\\u306E\\u8CAF\\u6C34\\u7387`,`\\uCD5C\\uADFC ${p}\\uC77C \\uC800\\uC218\\uC728`);return`<section class="box"><h2>${S}</h2>${u}<svg class="chart" viewBox="0 0 ${m} ${g}" role="img" aria-label="${S}">${D}${L}<path d="${k(n)}" class="line"/>${X}${j}</svg></section>`}var Oe=(e,t)=>t?K(e):`${Number(e.slice(5,7))}/${Number(e.slice(8,10))}`;function Ee(e,t){let i=t==="en";if(e=e.filter(f=>f.percent).slice(-30),e.length<2)return"";let r=i?G:w,c=i?f=>P(f/100,2):f=>P(f,1),s=[...e].reverse().map(f=>`<tr><td>${Oe(f.date,i)}</td><td class="n">${T(Number(f.percent),".1f")}%</td><td class="n">${f.storage?r(Number(f.storage)):"\\u2013"}</td><td class="n">${f.inflow_daily?c(Number(f.inflow_daily)):"\\u2013"}</td></tr>`).join(""),n,h,a,$=e.length;return i?(n=`<table><tr><th>Date</th><th class="n">Storage %</th><th class="n">Storage</th><th class="n">Inflow</th></tr>${s}</table><p class="lead">Storage and inflow in million m\\xB3</p>`,h="Daily figures",a=`Storage over the last ${$} days`):t==="ja"?(n=`<table><tr><th>\\u65E5\\u4ED8</th><th class="n">\\u8CAF\\u6C34\\u7387</th><th class="n">\\u8CAF\\u6C34\\u91CF</th><th class="n">\\u6D41\\u5165\\u91CF</th></tr>${s}</table><p class="lead">\\u8CAF\\u6C34\\u91CF\\u30FB\\u6D41\\u5165\\u91CF\\u306E\\u5358\\u4F4D\\uFF1A\\u4E07m\\xB3\\uFF08\\u7D041\\u4E07\\u30C8\\u30F3\\uFF09</p>`,h="\\u65E5\\u5225\\u306E\\u6570\\u5024\\u3092\\u898B\\u308B",a=`\\u76F4\\u8FD1${$}\\u65E5\\u9593\\u306E\\u8CAF\\u6C34\\u7387`):t==="ko"?(n=`<table><tr><th>\\uB0A0\\uC9DC</th><th class="n">\\uC800\\uC218\\uC728</th><th class="n">\\uC800\\uC218\\uB7C9</th><th class="n">\\uC720\\uC785\\uB7C9</th></tr>${s}</table><p class="lead">\\uC800\\uC218\\uB7C9\\xB7\\uC720\\uC785\\uB7C9 \\uB2E8\\uC704: \\uB9CC m\\xB3(\\uC57D 1\\uB9CC \\uD1A4)</p>`,h="\\uC77C\\uBCC4 \\uC218\\uCE58 \\uBCF4\\uAE30",a=`\\uCD5C\\uADFC ${$}\\uC77C \\uC800\\uC218\\uC728`):(n=`<table><tr><th>\\u65E5\\u671F</th><th class="n">\\u84C4\\u6C34\\u7387</th><th class="n">\\u84C4\\u6C34\\u91CF</th><th class="n">\\u9032\\u6C34\\u91CF</th></tr>${s}</table><p class="lead">\\u84C4\\u6C34\\u91CF\\u3001\\u9032\\u6C34\\u91CF\\u55AE\\u4F4D\\uFF1A\\u842C\\u7ACB\\u65B9\\u516C\\u5C3A\\uFF08\\u7D04\\u842C\\u5678\\uFF09</p>`,h="\\u770B\\u6BCF\\u65E5\\u6578\\u5B57",a=`\\u6700\\u8FD1 ${$} \\u5929\\u84C4\\u6C34\\u7387`),$>=ee?`<section class="box"><details><summary>${h}</summary>${n}</details></section>`:`<section class="box"><h2>${a}</h2>${n}</section>`}var Ce=[["water_level","\\u6C34\\u4F4D","Water level","\\u6C34\\u4F4D","\\uC218\\uC704","\\u516C\\u5C3A","m","m","m",2,!1],["full_level","\\u6EFF\\u6C34\\u4F4D","Full level","\\u6E80\\u6C34\\u4F4D","\\uB9CC\\uC218\\uC704","\\u516C\\u5C3A","m","m","m",1,!1],["inflow_daily","\\u6628\\u65E5\\u9032\\u6C34\\u91CF","Inflow yesterday","\\u524D\\u65E5\\u306E\\u6D41\\u5165\\u91CF","\\uC5B4\\uC81C \\uC720\\uC785\\uB7C9","\\u842C\\u5678","million m\\xB3","\\u4E07m\\xB3","\\uB9CC m\\xB3",1,!0],["outflow_daily","\\u6628\\u65E5\\u53D6\\u7528\\u91CF","Drawn yesterday","\\u524D\\u65E5\\u306E\\u53D6\\u6C34\\u91CF","\\uC5B4\\uC81C \\uCDE8\\uC218\\uB7C9","\\u842C\\u5678","million m\\xB3","\\u4E07m\\xB3","\\uB9CC m\\xB3",1,!0],["rainfall_daily","\\u6628\\u65E5\\u96C6\\u6C34\\u5340\\u96E8\\u91CF","Catchment rain yesterday","\\u524D\\u65E5\\u306E\\u6D41\\u57DF\\u96E8\\u91CF","\\uC5B4\\uC81C \\uC720\\uC5ED \\uAC15\\uC6B0\\uB7C9","\\u6BEB\\u7C73","mm","mm","mm",1,!1],["inflow_cms","\\u76EE\\u524D\\u9032\\u6C34","Inflow now","\\u73FE\\u5728\\u306E\\u6D41\\u5165\\u91CF","\\uD604\\uC7AC \\uC720\\uC785\\uB7C9","\\u7ACB\\u65B9\\u516C\\u5C3A/\\u79D2","m\\xB3/s","m\\xB3/s","m\\xB3/s",1,!1]];function $e(e,t,i,r,c,s,n){let h=n==="en",a=n==="ja",$=n==="ko",f=e.id,d=le(n,e),m=n==="zh"?e.region:N(n).REGIONS[e.region]!==void 0?N(n).REGIONS[e.region]:e.region,g=h?de(e.observed_at)||K(e.daily_date):he(e.observed_at)||(e.daily_date||"").slice(5).replace(/-/g,"/"),v,R,C,_;if(ce(e)){let u=e.percent,p=T(u,".1f");h?(v=`${d} Storage ${p}% (${g}) | Taiwan Reservoir Levels`,R=`${d}, Taiwan, is at ${p}% of capacity: ${G(e.storage)} of ${G(e.capacity)} million m\\xB3 effective storage (observed ${g}). Updated hourly from Water Resources Agency open data.`):a?(v=`${d}\\u306E\\u8CAF\\u6C34\\u7387 ${p}%\\uFF08${g} \\u66F4\\u65B0\\uFF09\\uFF5C\\u53F0\\u6E7E\\u30C0\\u30E0\\u8CAF\\u6C34\\u7387`,R=`\\u53F0\\u6E7E\\u30FB${d}\\u306E\\u73FE\\u5728\\u306E\\u8CAF\\u6C34\\u7387\\u306F ${p}%\\u3001\\u6709\\u52B9\\u8CAF\\u6C34\\u91CF ${w(e.storage)} \\u4E07m\\xB3\\u3001\\u6709\\u52B9\\u8CAF\\u6C34\\u5BB9\\u91CF ${w(e.capacity)} \\u4E07m\\xB3\\uFF08${g} \\u89B3\\u6E2C\\uFF09\\u3002\\u7D4C\\u6E08\\u90E8\\u6C34\\u5229\\u7F72\\u306E\\u30AA\\u30FC\\u30D7\\u30F3\\u30C7\\u30FC\\u30BF\\u304B\\u3089\\u6BCE\\u6642\\u66F4\\u65B0\\u3002`):$?(v=`${d} \\uC800\\uC218\\uC728 ${p}% (${g} \\uC5C5\\uB370\\uC774\\uD2B8) | \\uB300\\uB9CC \\uC800\\uC218\\uC9C0 \\uC800\\uC218\\uC728`,R=`\\uB300\\uB9CC ${d}\\uC758 \\uD604\\uC7AC \\uC800\\uC218\\uC728\\uC740 ${p}%, \\uC720\\uD6A8\\uC800\\uC218\\uB7C9 ${w(e.storage)}\\uB9CC m\\xB3, \\uC720\\uD6A8\\uC800\\uC218\\uC6A9\\uB7C9 ${w(e.capacity)}\\uB9CC m\\xB3(${g} \\uAD00\\uCE21). \\uACBD\\uC81C\\uBD80 \\uC218\\uB9AC\\uC11C \\uACF5\\uACF5\\uB370\\uC774\\uD130\\uB85C \\uB9E4\\uC2DC\\uAC04 \\uC5C5\\uB370\\uC774\\uD2B8.`):(v=`${d}\\u84C4\\u6C34\\u7387 ${p}%\\uFF08${g} \\u66F4\\u65B0\\uFF09\\uFF5C\\u53F0\\u7063\\u6C34\\u5EAB\\u6C34\\u60C5`,R=`${d}\\u76EE\\u524D\\u84C4\\u6C34\\u7387 ${p}%\\uFF0C\\u6709\\u6548\\u84C4\\u6C34\\u91CF ${w(e.storage)} \\u842C\\u7ACB\\u65B9\\u516C\\u5C3A\\uFF0C\\u6709\\u6548\\u5BB9\\u91CF ${w(e.capacity)} \\u842C\\u7ACB\\u65B9\\u516C\\u5C3A\\uFF08${g} \\u89C0\\u6E2C\\uFF09\\u3002\\u6BCF\\u5C0F\\u6642\\u66F4\\u65B0\\uFF0C\\u8CC7\\u6599\\u4F86\\u81EA\\u7D93\\u6FDF\\u90E8\\u6C34\\u5229\\u7F72\\u3002`);let S=(e.observed_at||"").slice(0,10),o=i.filter(O=>O.percent&&O.date<S),b="";if(o.length){let O=ie(u-Number(o[o.length-1].percent),1),[Y,z]=O>0?["up","\\u25B2"]:O<0?["down","\\u25BC"]:["flat","\\u25B6"];b=`<span class="delta">${E(n,"\\u6BD4\\u6628\\u5929","vs yesterday","\\u524D\\u65E5\\u6BD4","\\uC804\\uC77C \\uB300\\uBE44")} <b class="${Y}">${z} ${T(Math.abs(O),".1f")}%</b></span>`}let A=Math.max(0,Math.min(100,u)),F=(Z.find(([O])=>u>=O)||Z[Z.length-1])[1];_=`<div class="tank${u>=58?" deep":""}" style="--p:${T(A,".1f")}%;--wc:${F}"><div class="pct">${p}<small>%</small></div>${b}</div>`,C=h?`<div class="lead">Effective storage ${G(e.storage)} / ${G(e.capacity)} million m\\xB3</div>`:a?`<div class="lead">\\u6709\\u52B9\\u8CAF\\u6C34\\u91CF ${w(e.storage)} / ${w(e.capacity)} \\u4E07m\\xB3</div>`:$?`<div class="lead">\\uC720\\uD6A8\\uC800\\uC218\\uB7C9 ${w(e.storage)} / ${w(e.capacity)}\\uB9CC m\\xB3</div>`:`<div class="lead">\\u6709\\u6548\\u84C4\\u6C34\\u91CF ${w(e.storage)} / ${w(e.capacity)} \\u842C\\u7ACB\\u65B9\\u516C\\u5C3A</div>`}else{let u;h?(v=`${d} Live Conditions | Taiwan Reservoir Levels`,R=`Water level, inflow and facts for ${d}, Taiwan. Updated hourly from Water Resources Agency open data.`,u=e.suspect?"The official figure looks wrong, so storage % is hidden for now":"The Water Resources Agency doesn\'t publish a storage % for this reservoir"):a?(v=`${d}\\u306E\\u30EA\\u30A2\\u30EB\\u30BF\\u30A4\\u30E0\\u6C34\\u60C5\\uFF5C\\u53F0\\u6E7E\\u30C0\\u30E0\\u8CAF\\u6C34\\u7387`,R=`\\u53F0\\u6E7E\\u30FB${d}\\u306E\\u6C34\\u4F4D\\u3001\\u6D41\\u5165\\u91CF\\u3001\\u57FA\\u672C\\u30C7\\u30FC\\u30BF\\u3002\\u7D4C\\u6E08\\u90E8\\u6C34\\u5229\\u7F72\\u306E\\u30AA\\u30FC\\u30D7\\u30F3\\u30C7\\u30FC\\u30BF\\u304B\\u3089\\u6BCE\\u6642\\u66F4\\u65B0\\u3002`,u=e.suspect?"\\u516C\\u5F0F\\u5024\\u306B\\u8AA4\\u308A\\u306E\\u53EF\\u80FD\\u6027\\u304C\\u3042\\u308B\\u305F\\u3081\\u3001\\u8CAF\\u6C34\\u7387\\u3092\\u4E00\\u6642\\u7684\\u306B\\u8868\\u793A\\u3057\\u3066\\u3044\\u307E\\u305B\\u3093":"\\u6C34\\u5229\\u7F72\\u306F\\u3053\\u306E\\u30C0\\u30E0\\u306E\\u8CAF\\u6C34\\u7387\\u3092\\u516C\\u8868\\u3057\\u3066\\u3044\\u307E\\u305B\\u3093"):$?(v=`${d} \\uC2E4\\uC2DC\\uAC04 \\uC218\\uBB38 \\uD604\\uD669 | \\uB300\\uB9CC \\uC800\\uC218\\uC9C0 \\uC800\\uC218\\uC728`,R=`\\uB300\\uB9CC ${d}\\uC758 \\uC218\\uC704, \\uC720\\uC785\\uB7C9, \\uAE30\\uBCF8 \\uC815\\uBCF4. \\uACBD\\uC81C\\uBD80 \\uC218\\uB9AC\\uC11C \\uACF5\\uACF5\\uB370\\uC774\\uD130\\uB85C \\uB9E4\\uC2DC\\uAC04 \\uC5C5\\uB370\\uC774\\uD2B8.`,u=e.suspect?"\\uACF5\\uC2DD \\uC218\\uCE58\\uC5D0 \\uC624\\uB958 \\uAC00\\uB2A5\\uC131\\uC774 \\uC788\\uC5B4 \\uC800\\uC218\\uC728\\uC744 \\uC7A0\\uC2DC \\uD45C\\uC2DC\\uD558\\uC9C0 \\uC54A\\uC2B5\\uB2C8\\uB2E4":"\\uC218\\uB9AC\\uC11C\\uB294 \\uC774 \\uC800\\uC218\\uC9C0\\uC758 \\uC800\\uC218\\uC728\\uC744 \\uACF5\\uAC1C\\uD558\\uC9C0 \\uC54A\\uC2B5\\uB2C8\\uB2E4"):(v=`${d}\\u5373\\u6642\\u6C34\\u60C5\\uFF5C\\u53F0\\u7063\\u6C34\\u5EAB\\u6C34\\u60C5`,R=`${d}\\u7684\\u6C34\\u4F4D\\u3001\\u9032\\u51FA\\u6C34\\u91CF\\u8207\\u57FA\\u672C\\u8CC7\\u6599\\uFF0C\\u6BCF\\u5C0F\\u6642\\u66F4\\u65B0\\uFF0C\\u8CC7\\u6599\\u4F86\\u81EA\\u7D93\\u6FDF\\u90E8\\u6C34\\u5229\\u7F72\\u3002`,u=e.suspect?"\\u5B98\\u65B9\\u6578\\u5B57\\u7591\\u4F3C\\u6709\\u8AA4\\uFF0C\\u66AB\\u4E0D\\u986F\\u793A\\u84C4\\u6C34\\u7387":"\\u6C34\\u5229\\u7F72\\u76EE\\u524D\\u6C92\\u6709\\u63D0\\u4F9B\\u9019\\u5EA7\\u6C34\\u5EAB\\u7684\\u84C4\\u6C34\\u7387"),C=`<div class="pct none">${u}</div>`,_=""}let W=[];for(let[u,p,S,o,b,A,F,O,Y,z,ve]of Ce)if(e[u]!==null&&e[u]!==void 0){let ge=h&&ve?P(e[u]/100,2):P(e[u],z);W.push(`<div><dt>${E(n,p,S,o,b)}</dt><dd>${ge}<small>${E(n,A,F,O,Y)}</small></dd></div>`)}let y=Te(e,t),I="",M=r&&y&&r.counties?r.counties[y]:void 0;if(M!==void 0&&oe[M]){let[u,p,S]=oe[M],o=r.published||"";if(h){[u,p]=N("en").LIGHTS[M];let b=N("en").COUNTIES[y]!==void 0?N("en").COUNTIES[y]:y;I=`<section class="box"><h2>${l(b)} water alert</h2><div class="light"><i class="lamp" style="background:${S}"></i><span><b>${p} (${u} light)</b>  <span class="lead">Water Resources Agency, ${l(K(o))}</span></span></div></section>`}else if(a){[u,p]=N("ja").LIGHTS[M];let b=N("ja").COUNTIES[y]!==void 0?N("ja").COUNTIES[y]:y;I=`<section class="box"><h2>${l(b)}\\u306E\\u6C34\\u60C5\\u4FE1\\u53F7</h2><div class="light"><i class="lamp" style="background:${S}"></i><span><b>${p}\\uFF08${u}\\uFF09</b>\\u3000<span class="lead">\\u7D4C\\u6E08\\u90E8\\u6C34\\u5229\\u7F72 ${l(o)} \\u767A\\u8868</span></span></div></section>`}else if($){[u,p]=N("ko").LIGHTS[M];let b=N("ko").COUNTIES[y]!==void 0?N("ko").COUNTIES[y]:y;I=`<section class="box"><h2>${l(b)} \\uBB3C \\uC218\\uAE09 \\uC2E0\\uD638</h2><div class="light"><i class="lamp" style="background:${S}"></i><span><b>${p}(${u})</b>  <span class="lead">\\uACBD\\uC81C\\uBD80 \\uC218\\uB9AC\\uC11C ${l(o)} \\uBC1C\\uD45C</span></span></div></section>`}else I=`<section class="box"><h2>${l(y)}\\u6C34\\u60C5\\u71C8\\u865F</h2><div class="light"><i class="lamp" style="background:${S}"></i><span><b>${p}\\uFF08${u}\\uFF09</b>\\u3000<span class="lead">\\u7D93\\u6FDF\\u90E8\\u6C34\\u5229\\u7F72 ${l(o)} \\u516C\\u544A</span></span></div></section>`}let k=u=>(t&&H(t[u])?Ne(t[u]):"").trim(),U="";if(h||a||$){let u=N(n),p="";y&&(p+=`<tr><th>${E(n,"","Location","\\u6240\\u5728\\u5730","\\uC704\\uCE58")}</th><td>${l(u.COUNTIES[y]!==void 0?u.COUNTIES[y]:y)}</td></tr>`),t&&u.DAM_TYPES[k("\\u578B\\u5F0F")]!==void 0&&(p+=`<tr><th>${E(n,"","Dam type","\\u578B\\u5F0F","\\uD615\\uC2DD")}</th><td>${l(u.DAM_TYPES[k("\\u578B\\u5F0F")])}</td></tr>`),t&&!["","\\u2026"].includes(k("\\u58E9\\u5830\\u9AD8"))&&(p+=`<tr><th>${E(n,"","Dam height","\\u5824\\u9AD8","\\uB310 \\uB192\\uC774")}</th><td>${l(k("\\u58E9\\u5830\\u9AD8"))} m</td></tr>`);let S=H((t||{}).\\u529F\\u80FD)?t.\\u529F\\u80FD:e.purpose;H(S)&&(p+=`<tr><th>${E(n,"","Purpose","\\u76EE\\u7684","\\uC6A9\\uB3C4")}</th><td>${l(we(n,S))}</td></tr>`),p&&(U=`<section class="box"><h2>${E(n,"",`About ${l(d)}`,`${l(d)}\\u306E\\u57FA\\u672C\\u30C7\\u30FC\\u30BF`,`${l(d)} \\uAE30\\uBCF8 \\uC815\\uBCF4`)}</h2><table>${p}</table></section>`)}else if(t&&Object.keys(t).length){let u=Se.filter(([p])=>!["","\\u2026"].includes(k(p))).map(([p,S])=>`<tr><th>${S}</th><td>${l(k(p))}</td></tr>`).join("");H(e.purpose)&&!("\\u529F\\u80FD"in t)&&(u+=`<tr><th>\\u7528\\u9014</th><td>${l(e.purpose)}</td></tr>`),U=`<section class="box"><h2>${l(d)}\\u57FA\\u672C\\u8CC7\\u6599</h2><table>${u}</table></section>`}else H(e.purpose)&&(U=`<section class="box"><h2>${l(d)}\\u57FA\\u672C\\u8CC7\\u6599</h2><table><tr><th>\\u7528\\u9014</th><td>${l(e.purpose)}</td></tr></table></section>`);let D=c.filter(u=>u.id!==f).map(u=>`<li><a href="../${u.id}/">${l(le(n,u))}</a>`+(ce(u)?`<span>${T(u.percent,".1f")}%</span>`:"")+"</li>").join("");D&&(D=`<section class="box"><h2>${E(n,`${l(m)}\\u5176\\u4ED6\\u6C34\\u5EAB`,`Other reservoirs in ${l(m)}`,`${l(m)}\\u306E\\u305D\\u306E\\u4ED6\\u306E\\u30C0\\u30E0`,`${l(m)}\\uC758 \\uB2E4\\uB978 \\uC800\\uC218\\uC9C0`)}</h2><ul class="links">${D}</ul></section>`);let x,j,L;h?(x=`<nav class="crumb"><a href="../">Taiwan reservoirs</a> \\u203A ${l(m)}</nav>\n  <h1>${l(d)}</h1>\n  <p class="lead">${l(m)} \\xB7 observed ${l(g)} \\xB7 updated ${l(s)}</p>`,j="See all reservoirs on the map",L=`<div>Source: Water Resources Agency (WRA), Ministry of Economic Affairs, open data (hourly reservoir conditions, daily operations, reservoir facts); updated hourly. Storage % = effective storage \\xF7 effective capacity. 1 million m\\xB3 = 1 billion litres.</div>\n    <div>${B[n]}</div>`):a?(x=`<nav class="crumb"><a href="../../">Taiwan Data \\u53F0\\u6E7E\\u30C7\\u30FC\\u30BF</a> \\u203A <a href="../">\\u53F0\\u6E7E\\u306E\\u30C0\\u30E0\\u8CAF\\u6C34\\u7387</a> \\u203A ${l(m)}</nav>\n  <h1>${l(d)}\\u306E\\u30EA\\u30A2\\u30EB\\u30BF\\u30A4\\u30E0\\u8CAF\\u6C34\\u7387</h1>\n  <p class="lead">${l(m)}\\u30FB${l(g)} \\u89B3\\u6E2C\\u30FB\\u66F4\\u65B0 ${l(s)}</p>`,j="\\u53F0\\u6E7E\\u5168\\u4F53\\u306E\\u30C0\\u30E0\\u5730\\u56F3\\u3092\\u898B\\u308B",L=`<div>\\u51FA\\u5178\\uFF1A\\u7D4C\\u6E08\\u90E8\\u6C34\\u5229\\u7F72\\u30AA\\u30FC\\u30D7\\u30F3\\u30C7\\u30FC\\u30BF\\uFF08\\u30C0\\u30E0\\u6C34\\u60C5\\u30C7\\u30FC\\u30BF\\u3001\\u30C0\\u30E0\\u65E5\\u5831\\u3001\\u30C0\\u30E0\\u57FA\\u672C\\u30C7\\u30FC\\u30BF\\uFF09\\u3001\\u6BCE\\u6642\\u66F4\\u65B0\\u3002\\u8CAF\\u6C34\\u7387\\uFF1D\\u6709\\u52B9\\u8CAF\\u6C34\\u91CF \\xF7 \\u6709\\u52B9\\u8CAF\\u6C34\\u5BB9\\u91CF\\u30021\\u4E07m\\xB3\\u306F\\u7D041\\u4E07\\u30C8\\u30F3\\u306E\\u6C34\\u3067\\u3059\\u3002</div>\n    <div>${B[n]}</div>`):$?(x=`<nav class="crumb"><a href="../../">Taiwan Data \\uB300\\uB9CC \\uB370\\uC774\\uD130</a> \\u203A <a href="../">\\uB300\\uB9CC \\uC800\\uC218\\uC9C0 \\uC800\\uC218\\uC728</a> \\u203A ${l(m)}</nav>\n  <h1>${l(d)} \\uC2E4\\uC2DC\\uAC04 \\uC800\\uC218\\uC728</h1>\n  <p class="lead">${l(m)} \\xB7 ${l(g)} \\uAD00\\uCE21 \\xB7 \\uC5C5\\uB370\\uC774\\uD2B8 ${l(s)}</p>`,j="\\uB300\\uB9CC \\uC804\\uCCB4 \\uC800\\uC218\\uC9C0 \\uC9C0\\uB3C4 \\uBCF4\\uAE30",L=`<div>\\uCD9C\\uCC98: \\uACBD\\uC81C\\uBD80 \\uC218\\uB9AC\\uC11C \\uACF5\\uACF5\\uB370\\uC774\\uD130(\\uC800\\uC218\\uC9C0 \\uC218\\uBB38 \\uB370\\uC774\\uD130, \\uC800\\uC218\\uC9C0 \\uC77C\\uC77C \\uC6B4\\uC601 \\uD604\\uD669, \\uC800\\uC218\\uC9C0 \\uAE30\\uBCF8 \\uB370\\uC774\\uD130), \\uB9E4\\uC2DC\\uAC04 \\uC5C5\\uB370\\uC774\\uD2B8. \\uC800\\uC218\\uC728 = \\uC720\\uD6A8\\uC800\\uC218\\uB7C9 \\xF7 \\uC720\\uD6A8\\uC800\\uC218\\uC6A9\\uB7C9. 1\\uB9CC m\\xB3\\uB294 \\uBB3C \\uC57D 1\\uB9CC \\uD1A4\\uC785\\uB2C8\\uB2E4.</div>\n    <div>${B[n]}</div>`):(x=`<nav class="crumb"><a href="../../">Taiwan Data \\u53F0\\u7063\\u6578\\u64DA</a> \\u203A <a href="../">\\u53F0\\u7063\\u6C34\\u5EAB\\u6C34\\u60C5</a> \\u203A ${l(m)}</nav>\n  <h1>${l(d)}\\u5373\\u6642\\u84C4\\u6C34\\u7387</h1>\n  <p class="lead">${l(m)}\\u30FB${l(g)} \\u89C0\\u6E2C\\u30FB\\u8CC7\\u6599\\u66F4\\u65B0 ${l(s)}</p>`,j="\\u770B\\u5168\\u53F0\\u6C34\\u5EAB\\u5730\\u5716",L=`<div>\\u8CC7\\u6599\\u4F86\\u6E90\\uFF1A\\u7D93\\u6FDF\\u90E8\\u6C34\\u5229\\u7F72\\u958B\\u653E\\u8CC7\\u6599\\uFF08\\u6C34\\u5EAB\\u6C34\\u60C5\\u8CC7\\u6599\\u3001\\u6C34\\u5EAB\\u6BCF\\u65E5\\u71DF\\u904B\\u72C0\\u6CC1\\u3001\\u6C34\\u5EAB\\u57FA\\u672C\\u8CC7\\u6599\\uFF09\\uFF0C\\u6BCF\\u5C0F\\u6642\\u66F4\\u65B0\\u3002\\u84C4\\u6C34\\u7387\\uFF1D\\u6709\\u6548\\u84C4\\u6C34\\u91CF \\xF7 \\u6709\\u6548\\u5BB9\\u91CF\\uFF0C1 \\u842C\\u7ACB\\u65B9\\u516C\\u5C3A\\u7D04\\u7B49\\u65BC 1 \\u842C\\u5678\\u6C34\\u3002</div>\n    <div>${B[n]}</div>`);let X=`\n  ${x}\n  <section class="box hero${_?" has-tank":""}">\n    <div class="info">\n      <div class="big">${C}</div>\n      <dl class="stats">${W.join("")}</dl>\n      <a class="cta" href="../">${j}</a>\n    </div>\n    ${_}\n  </section>\n  ${I}\n  ${Me(i,n)}\n  ${Ee(i,n)}\n  ${U}\n  ${D}\n  <footer>\n    ${L}\n  </footer>\n`;return{title:v,desc:R,body:X}}function me(e,t){let i=e.reservoirs.filter(s=>s.name),r={};for(let s of[...i].sort((n,h)=>-(n.capacity||0)+(h.capacity||0)))(r[s.region]=r[s.region]||[]).push(s);let c=e.generated_at;return{byRegion:r,updated:t==="en"?de(c):he(c)}}(async function(){try{let e=location.pathname.match(/^\\/(?:(en|jp|kr)\\/)?reservoir\\/(\\d+)\\/$/);if(!e)return;let t={en:"en",jp:"ja",kr:"ko"}[e[1]]||"zh",i=e[2],r=v=>fetch("/data/"+v,{cache:"no-cache"}).then(R=>R.ok?R.text():null).catch(()=>null),[c,s,n,h]=await Promise.all(["latest.json","history.csv","reservoir_info.json","alert.json"].map(r));if(!c||!s)return;let a=fe(c,s,n),$=a.latest.reservoirs.find(v=>v.id===i&&v.name);if(!$)return;let f=null;try{f=h?JSON.parse(h):null}catch(v){f=null}let d=me(a.latest,t),m=$e($,a.info[i],pe(s,i),f,d.byRegion[$.region],d.updated,t),g=document.querySelector(".wrap");if(!g)return;g.innerHTML=m.body,document.title=m.title;for(let[v,R]of[[\'meta[name="description"]\',m.desc],[\'meta[property="og:description"]\',m.desc],[\'meta[property="og:title"]\',m.title]]){let C=document.querySelector(v);C&&C.setAttribute("content",R)}}catch(e){console.log("\\u6C34\\u5EAB\\u9801\\u5373\\u6642\\u66F4\\u65B0\\u5931\\u6557\\uFF0C\\u986F\\u793A\\u4E0A\\u4E00\\u6B21\\u7684\\u5167\\u5BB9\\uFF1A",e)}})();})();\n';
@@ -3810,8 +3320,8 @@ var client_travel_default = '(()=>{var _={W:420,H:280,L:50,R:14,T:12,B:26,MON:["
 
 // src/index.js
 var TYPES2 = { json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8", js: "text/javascript; charset=utf-8", png: "image/png", ods: "application/vnd.oasis.opendocument.spreadsheet" };
-var LIVE = { "data/power/live.js": client_power_default, "data/home/live.js": client_home_default, "data/reservoir/live.js": client_reservoir_default, "data/births/live.js": client_births_default, "data/flights/live.js": client_flights_default, "data/tourism/live.js": client_travel_default };
-var PAGES = { "/": "home", "/en/": "home", "/jp/": "home", "/kr/": "home", "/power/": "power", "/en/power/": "power", "/jp/power/": "power", "/kr/power/": "power", "/flights/": "flights", "/en/flights/": "flights", "/jp/flights/": "flights", "/kr/flights/": "flights", "/tourism/": "tourism", "/en/tourism/": "tourism", "/jp/tourism/": "tourism", "/kr/tourism/": "tourism" };
+var LIVE = { "data/home/live.js": client_home_default, "data/reservoir/live.js": client_reservoir_default, "data/births/live.js": client_births_default, "data/flights/live.js": client_flights_default, "data/tourism/live.js": client_travel_default };
+var PAGES = { "/": "home", "/en/": "home", "/jp/": "home", "/kr/": "home", "/flights/": "flights", "/en/flights/": "flights", "/jp/flights/": "flights", "/kr/flights/": "flights", "/tourism/": "tourism", "/en/tourism/": "tourism", "/jp/tourism/": "tourism", "/kr/tourism/": "tourism" };
 async function read(env, key) {
   const o = await env.SITE.get(key);
   if (o) return o.text();
@@ -3819,7 +3329,7 @@ async function read(env, key) {
   if (!r.ok || (r.headers.get("content-type") || "").includes("text/html")) return null;
   return (await r.text()).replace(/^﻿/, "");
 }
-var src_default = {
+var index_default = {
   async scheduled(event, env, ctx) {
     const t = new Date(event.scheduledTime);
     const h = t.getUTCHours(), m = t.getUTCMinutes();
@@ -3839,49 +3349,97 @@ var src_default = {
     else if (m >= 50) {
       ctx.waitUntil(updateBirths(env, rd).then(...log("\u51FA\u751F\u6B7B\u4EA1")));
       ctx.waitUntil(updateAlert(env, rd, h % 3 === 0).then(...log("\u6C34\u60C5\u71C8\u865F")));
-    } else if (m < 35) {
-      const part2 = h % 6 === 1 ? "reserve" : "daily";
-      ctx.waitUntil(updatePower(env, rd, part2).then(...log("\u96FB\u529B " + part2)));
-    } else {
-      ctx.waitUntil(updatePower(env, rd, "live").then(...log("\u96FB\u529B\u5373\u6642")));
-      if (h === 16) ctx.waitUntil(backup(env).then(...log("\u5099\u4EFD")));
-    }
+    } else if (m >= 35 && h === 16) ctx.waitUntil(backup(env).then(...log("\u5099\u4EFD")));
   },
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    const path = url.pathname;
-    if (request.method === "GET" && path.startsWith("/data/")) {
-      const key = path.slice(1);
-      const ext = key.slice(key.lastIndexOf(".") + 1);
-      const head = { "content-type": TYPES2[ext], "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" };
-      if (LIVE[key]) return new Response(LIVE[key], { headers: head });
-      if (TYPES2[ext] && !key.includes("..")) {
-        const r = await fromR2(env, ctx, url.origin, key, head, 300);
-        if (r) return r;
-      }
+    try {
+      return await serve(request, env, ctx);
+    } catch (e) {
+      console.log("fetch \u5931\u6557\uFF0C\u6539\u7528 Pages\uFF1A", String(e));
+      return fetch(request);
     }
-    const kind = PAGES[path] || (/^\/(?:(?:en|jp|kr)\/)?reservoir\/\d+\/$/.test(path) ? "reservoir" : /^\/(?:(?:en|jp|kr)\/)?births\/(?:[a-z-]+\/)?$/.test(path) ? "births" : null);
-    if (kind && (request.method === "GET" || request.method === "HEAD")) {
-      const r = await fromR2(env, ctx, url.origin, pageKey(path.slice(1)), {
-        "content-type": "text/html; charset=utf-8",
-        "cache-control": "public, max-age=0, must-revalidate",
-        "x-content-type-options": "nosniff",
-        "referrer-policy": "strict-origin-when-cross-origin",
-        "x-frame-options": "SAMEORIGIN",
-        "permissions-policy": "camera=(), microphone=(), geolocation=()"
-      }, 60);
-      if (r) return request.method === "HEAD" ? new Response(null, { headers: r.headers }) : r;
-    }
-    const res = await fetch(request);
-    if (kind && (res.headers.get("content-type") || "").includes("text/html")) {
-      const tag = '<script src="/data/' + kind + '/live.js" defer><\/script>';
-      return new HTMLRewriter().on("body", { element(el) {
-        el.append(tag, { html: true });
-      } }).transform(res);
-    }
-    return res;
   }
 };
+async function serve(request, env, ctx) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (path.startsWith("/__shell/")) return upload(request, env, path.slice("/__shell/".length));
+  const pw = path.match(/^\/(?:(en|jp|kr)\/)?power(?:\/.*)?$/);
+  if (pw) return Response.redirect(url.origin + (HOUSING[pw[1] || ""] || "/housing/"), 301);
+  if (request.method === "GET" && path.startsWith("/data/")) {
+    const key = path.slice(1);
+    const ext = key.slice(key.lastIndexOf(".") + 1);
+    const head = { "content-type": TYPES2[ext], "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" };
+    if (LIVE[key]) return new Response(LIVE[key], { headers: head });
+    if (TYPES2[ext] && !key.includes("..")) {
+      const r = await fromR2(env, ctx, url.origin, key, head, 300);
+      if (r) return r;
+    }
+  }
+  const kind = PAGES[path] || (/^\/(?:(?:en|jp|kr)\/)?reservoir\/\d+\/$/.test(path) ? "reservoir" : /^\/(?:(?:en|jp|kr)\/)?births\/(?:[a-z-]+\/)?$/.test(path) ? "births" : null);
+  if (kind && (request.method === "GET" || request.method === "HEAD")) {
+    const r = await fromR2(env, ctx, url.origin, pageKey(path.slice(1)), PAGE_HEAD, 60);
+    if (r) return request.method === "HEAD" ? new Response(null, { headers: r.headers }) : r;
+  }
+  const get = request.method === "GET" || request.method === "HEAD";
+  const live = (res2) => {
+    if (!kind || !(res2.headers.get("content-type") || "").includes("text/html")) return res2;
+    const tag = '<script src="/data/' + kind + '/live.js" defer><\/script>';
+    return new HTMLRewriter().on("body", { element(el) {
+      el.append(tag, { html: true });
+    } }).transform(res2);
+  };
+  if (get && !path.includes("..")) {
+    const ext = /\.([a-z]+)$/.exec(path);
+    if (!ext && !path.endsWith("/") && await env.SITE.head(shellKey(path.slice(1) + "/"))) return Response.redirect(url.origin + path + "/" + url.search, 301);
+    const type = !ext || ext[1] === "html" ? PAGE_HEAD["content-type"] : SHELL_TYPES[ext[1]];
+    if (type) {
+      const r = await fromR2(env, ctx, url.origin, shellKey(path.slice(1)), { ...PAGE_HEAD, "content-type": type }, 60);
+      if (r) return request.method === "HEAD" ? new Response(null, { headers: r.headers }) : live(r);
+    }
+  }
+  const res = await fetch(request);
+  if (get && res.status === 404 && (res.headers.get("content-type") || "").includes("text/html")) {
+    const nf = await env.SITE.get(shellKey("404.html"));
+    if (nf) return new Response(nf.body, { status: 404, headers: PAGE_HEAD });
+  }
+  return live(res);
+}
+var PAGE_HEAD = {
+  "content-type": "text/html; charset=utf-8",
+  "cache-control": "public, max-age=0, must-revalidate",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-frame-options": "SAMEORIGIN",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()"
+};
+var SHELL_TYPES = { xml: "application/xml; charset=utf-8", txt: "text/plain; charset=utf-8" };
+var HOUSING = { "": "/housing/", en: "/housing/", jp: "/housing/", kr: "/housing/" };
+var UPLOAD_SHA256 = "1a2305984fd2990385391b646fb07571ffdfea5c349de1b3a29e667068bae228";
+async function upload(request, env, key) {
+  const tok = request.headers.get("x-upload-token") || "";
+  const dig = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tok)));
+  const hex = [...dig].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (tok.length < 32 || hex !== UPLOAD_SHA256) return new Response("forbidden", { status: 403 });
+  if (!/^[a-z0-9_.\/-]+$/i.test(key) || key.includes("..") || key.startsWith("/")) return new Response("bad key", { status: 400 });
+  if (request.method === "PUT") {
+    const body = await request.arrayBuffer();
+    if (body.byteLength > 5e6) return new Response("too big", { status: 413 });
+    const ext = /\.([a-z]+)$/.exec(key);
+    await env.SITE.put("shell/" + key, body, { httpMetadata: { contentType: ext && SHELL_TYPES[ext[1]] || PAGE_HEAD["content-type"] } });
+    if (key.endsWith("index.html")) await env.SITE.delete("pages/" + key);
+    return new Response("ok " + key);
+  }
+  if (request.method === "DELETE") {
+    await env.SITE.delete("shell/" + key);
+    return new Response("deleted " + key);
+  }
+  if (request.method === "POST" && key === "_version") {
+    await env.SITE.put(SHELL_VER, (/* @__PURE__ */ new Date()).toISOString());
+    return new Response("version");
+  }
+  return new Response("method", { status: 405 });
+}
 async function fromR2(env, ctx, origin, key, head, ttl) {
   const ck = new Request(origin + "/__r2/" + key);
   const cache = caches.default;
@@ -3894,5 +3452,5 @@ async function fromR2(env, ctx, origin, key, head, ttl) {
   return new Response(buf, { headers: { ...head, "last-modified": lm } });
 }
 export {
-  src_default as default
+  index_default as default
 };
