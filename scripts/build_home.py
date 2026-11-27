@@ -94,7 +94,7 @@ T = {
         eyebrow="TAIWAN DATA", h1="用數據看台灣", lead="水庫、房市、人口、航班、旅客的最新官方數字。",
         updated="資料更新", meta_src="資料來源：政府開放資料", meta_freq="每小時自動更新", ctx="地圖", tbl="探索台灣數據",
         f_loc=("位置", "東亞・西太平洋"), f_tz=("時區", "UTC+8"), f_pop="人口", f_div=("行政區", "22 個縣市"),
-        pop_fmt=lambda p: f"{p / 1e4:,.1f}<small> 萬人</small>", pop_when=lambda m: f"{m[:4]} 年 {int(m[5:])} 月底・內政部戶政司",
+        pop_fmt=lambda p: f"{p / 1e4:,.1f}<small> 萬人</small>", pop_when=lambda m: (f"{m[:4]} 年 {int(m[5:])} 月底", "內政部戶政司"),
         pop_chg=lambda c: f"比一年前{'少' if c < 0 else '多'} {abs(c) / 1e4:.1f} 萬人",
         map_label="台灣在東亞的位置", inset="台灣本島", names={"156": "中國", "392": "日本", "410": "韓國", "608": "菲律賓", "158": "台灣", "sea": "太平洋"},
         km="公里",
@@ -118,10 +118,10 @@ T = {
         title="Taiwan Data: Taiwan at a Glance, the Latest Reservoir, Housing, Population and Flight Figures",
         desc="The latest official figures for Taiwan: major reservoir storage, home sales, monthly births, flight load factors and visitor arrivals.",
         eyebrow="TAIWAN DATA", h1="Taiwan at a Glance", lead="The latest official figures for Taiwan's reservoirs, housing, population, flights and tourism.",
-        updated="Updated", meta_src="Source: Taiwan government open data", meta_freq="Updated hourly", ctx="Map", tbl="Explore Taiwan data",
+        updated="Updated", meta_src="Source: official open data", meta_freq="Updated hourly", ctx="Map", tbl="Explore Taiwan data",
         f_loc=("Location", "East Asia, Western Pacific"), f_tz=("Time zone", "UTC+8"), f_pop="Population", f_div=("Divisions", "22 counties and cities"),
         pop_fmt=lambda p: f"{p / 1e6:,.2f}<small> million</small>",
-        pop_when=lambda m: f"End of {calendar.month_name[int(m[5:])]} {m[:4]} · Ministry of the Interior",
+        pop_when=lambda m: (f"End of {calendar.month_name[int(m[5:])]} {m[:4]}", "Ministry of the Interior"),
         pop_chg=lambda c: f"{'Down' if c < 0 else 'Up'} {abs(c):,} from a year earlier",
         map_label="Taiwan's location in East Asia", inset="Main island",
         names={"156": "China", "392": "Japan", "410": "South Korea", "608": "Philippines", "158": "Taiwan", "sea": "Pacific"},
@@ -148,7 +148,7 @@ T = {
         eyebrow="TAIWAN DATA", h1="データで見る台湾", lead="台湾のダム、住宅、人口、航空便、旅客の最新の公式統計。",
         updated="データ更新", meta_src="出典：台湾政府オープンデータ", meta_freq="毎時自動更新", ctx="地図", tbl="台湾のデータ",
         f_loc=("位置", "東アジア・西太平洋"), f_tz=("標準時", "UTC+8"), f_pop="人口", f_div=("行政区画", "22県市"),
-        pop_fmt=lambda p: f"{p / 1e4:,.1f}<small> 万人</small>", pop_when=lambda m: f"{m[:4]}年{int(m[5:])}月末・内政部戸政司",
+        pop_fmt=lambda p: f"{p / 1e4:,.1f}<small> 万人</small>", pop_when=lambda m: (f"{m[:4]}年{int(m[5:])}月末", "内政部戸政司"),
         pop_chg=lambda c: f"1年前より{abs(c) / 1e4:.1f}万人{'減少' if c < 0 else '増加'}",
         map_label="東アジアにおける台湾の位置", inset="台湾本島",
         names={"156": "中国", "392": "日本", "410": "韓国", "608": "フィリピン", "158": "台湾", "sea": "太平洋"},
@@ -175,8 +175,8 @@ T = {
         eyebrow="TAIWAN DATA", h1="데이터로 보는 대만", lead="대만 저수지, 주택, 인구, 항공편, 여객의 최신 공식 통계.",
         updated="데이터 업데이트", meta_src="출처: 대만 정부 공공데이터", meta_freq="매시간 자동 업데이트", ctx="지도", tbl="대만 데이터",
         f_loc=("위치", "동아시아·서태평양"), f_tz=("시간대", "UTC+8"), f_pop="인구", f_div=("행정구역", "22개 현·시"),
-        pop_fmt=lambda p: f"{p / 1e4:,.1f}<small>만 명</small>", pop_when=lambda m: f"{m[:4]}년 {int(m[5:])}월 말·내정부 호정사",
-        pop_chg=lambda c: f"1년 전보다 {abs(c) / 1e4:.1f}만 명 {'감소' if c < 0 else '증가'}",
+        pop_fmt=lambda p: f"{p / 1e4:,.1f}<small>만 명</small>", pop_when=lambda m: (f"{m[:4]}년 {int(m[5:])}월 말", "내정부 호정사"),
+        pop_chg=lambda c: f"1년 새 {abs(c) / 1e4:.1f}만 명 {'감소' if c < 0 else '증가'}",
         map_label="동아시아 속 대만의 위치", inset="대만 본섬",
         names={"156": "중국", "392": "일본", "410": "한국", "608": "필리핀", "158": "대만", "sea": "태평양"},
         km="km",
@@ -205,7 +205,7 @@ ICONS = {  # Material Icons（Apache 2.0）
     "flights": "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z",
     "travel": "M20 7h-4V5c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm-6 0h-4V5h4v2z",
 }
-URL = {"reservoir": "reservoir/", "housing": "/housing/", "births": "births/", "flights": "flights/", "travel": "tourism/"}  # 房市頁英日韓版還沒做好：四種語言都連到中文版
+URL = {"reservoir": "reservoir/", "housing": "housing/", "births": "births/", "flights": "flights/", "travel": "tourism/"}
 
 
 def line_chart(vals, w=140, h=44):
@@ -325,7 +325,7 @@ def page(lang="zh"):
     pop = d["population"]
     facts = (
         f'<dl class="facts"><div class="pop"><dt>{e(t["f_pop"])}</dt><dd><span class="big">{t["pop_fmt"](pop["pop"])}</span>'
-        f'<span class="note">{e(t["pop_when"](pop["month"]))}</span>'
+        + "".join(f'<span class="note">{e(x)}</span>' for x in t["pop_when"](pop["month"]))  # 日期、來源各一行，窄的時候不會斷在中間
         + (f'<span class="note">{e(t["pop_chg"](pop["year_change"]))}</span>' if pop["year_change"] is not None else "")
         + f'</dd></div><div class="kv"><dt>{e(t["f_loc"][0])}</dt><dd>{e(t["f_loc"][1])}</dd>'
         f'<dt>{e(t["f_tz"][0])}</dt><dd>{e(t["f_tz"][1])}</dd>'

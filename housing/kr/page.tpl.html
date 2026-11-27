@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>대만 주택시장｜Taiwan Data</title>
+<style>
+:root{--bg:#fff;--card:#fff;--fg:#1d2125;--muted:#676d73;--line:#e4e4e0;--band:#efefec;--band2:#fff;
+--g1:#9c755f;--g2:#9c755f;--p1:#b07aa1;--p2:#bab0ac;--p3:#efefec;--t1:#76b7b2;--o1:#edc948;--y0:#9c755f;--up:#59a14f;--down:#e15759;
+--f:"Noto Sans TC","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121416;--card:#1b1e21;--fg:#ececea;--muted:#9a9fa4;--line:#2c3035;--band:#24282c;--band2:#1b1e21;--p3:#24282c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f);font-size:15px;line-height:1.55;font-variant-numeric:tabular-nums}
+.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.top-in{max-width:1840px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:10px 16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;white-space:nowrap}
+.brand i{width:22px;height:28px;display:block;background:#3a9a4c;border-radius:60% 40% 55% 45%/70% 60% 40% 30%;transform:rotate(-18deg)}
+.brand .sec{padding-left:14px;border-left:2px solid var(--fg);font-size:21px}
+.chips{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap;order:3}.menu{width:30px;display:grid;place-items:center}.menu svg{width:24px;height:24px}.lang{order:4;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;white-space:nowrap}
+.chips button{font:inherit;font-size:14px;font-weight:600;border:1.5px solid var(--line);background:var(--card);color:var(--fg);padding:4px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.chips button[aria-pressed="true"]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.chips select{font:inherit;font-size:14px;font-weight:600;border:1.5px solid var(--line);background:var(--card);color:var(--fg);padding:4px 10px;border-radius:999px}
+.wrap{max-width:1840px;margin:0 auto;padding:14px 16px 40px}
+.hd{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:6px 0 14px}
+.hd h1{margin:0;font-size:clamp(26px,3.2vw,38px);font-weight:900;padding-left:14px;border-left:7px solid var(--g1);line-height:1.1}
+.pill{border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:5px 14px;font-weight:700;font-size:17px}
+.hd .note{color:var(--muted);font-size:14px;padding-left:14px;border-left:1.5px solid var(--line)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 14px;align-items:center;box-shadow:0 1px 2px rgb(0 0 0/.04)}
+.kpi .ic{width:56px;height:56px;border-radius:12px;display:grid;place-items:center;background:var(--g1);grid-row:span 2}
+.kpi .ic.p{background:var(--p1)}
+.kpi .ic svg{width:32px;height:32px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.kpi .t{font-weight:800;font-size:17px}
+.kpi .t small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
+.kpi .v{font-size:26px;font-weight:800;white-space:nowrap;line-height:1.2}
+.kpi .v small{font-size:15px;font-weight:600;margin-left:3px}
+.kpi .yo{grid-row:span 2;text-align:center;padding-left:14px;border-left:1.5px solid var(--line);min-width:84px}
+.kpi .yo>span{display:inline-block;background:var(--band);font-size:12px;font-weight:700;padding:1px 8px;border-radius:6px;margin-bottom:4px}
+.kpi .yo b{display:block;font-size:19px;white-space:nowrap}
+.kpi .p ~ .yo>span{background:var(--p3)}
+.up{color:var(--up)}.down{color:var(--down)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.bh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px 4px}
+.bh h2{margin:0;font-size:20px;font-weight:900;padding-left:12px;border-left:5px solid var(--g1);line-height:1.15}
+.tags{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.tag{background:var(--p3);border-radius:8px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap}
+.tag b{font-size:17px;margin-left:6px}
+.bb{padding:8px 14px 10px;flex:1;display:flex;flex-direction:column}
+.concl{display:flex;flex-wrap:wrap;gap:0 14px;margin:2px 0 4px;font-size:14px;color:var(--muted)}.concl b{color:var(--fg)}.concl span{white-space:nowrap}
+.lg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;font-size:13px;margin-top:2px}
+.lg i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.lg i.ln{width:26px;height:3px;vertical-align:3px;position:relative}
+.foot{white-space:nowrap;overflow:hidden;font-size:12px;color:var(--muted);text-align:right;margin-top:auto;padding-top:4px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--f);font-size:11.5px;fill:var(--muted)}
+svg .ax{fill:var(--fg);font-weight:700;font-size:11px}
+svg .g{stroke:var(--line)}
+svg .in{font-size:11px;font-weight:700;fill:#fff}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:12px;align-items:center}
+.side{background:var(--band2);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.side b{display:block;font-size:22px}.side span{display:inline-block;background:var(--band);border-radius:6px;padding:1px 10px;font-size:13px;font-weight:700;margin:6px 0}
+.rows{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center}
+.row>span{background:var(--band);border-radius:8px;padding:4px 6px;font-size:14px;font-weight:800;text-align:center}
+details{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
+details summary{font-weight:800;font-size:17px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:5px 6px;border-top:1px solid var(--line)}th{color:var(--muted);font-weight:600}.tw{overflow-x:auto}
+#tip{position:fixed;z-index:99;pointer-events:none;background:var(--fg);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;display:none;line-height:1.45}
+@media(max-width:1340px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:780px){.kpi{grid-template-columns:minmax(0,1fr) auto}.kpi .ic{display:none}}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.top-in{gap:8px;padding:8px 12px}.brand{font-size:15px}.brand .sec{font-size:16px;padding-left:10px}.brand i{width:20px;height:20px}
+.lang{margin-left:auto;order:2;padding:3px 7px}.lang span{display:none}.top-in{flex-wrap:wrap}.brand{min-width:0}.chips{margin-left:0;flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.kpis{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.kpi{grid-template-columns:minmax(0,1fr);padding:10px;gap:2px}.kpi .ic{display:none}.kpi .yo{order:3;grid-row:auto;border-left:0;padding-left:0;text-align:left;display:flex;gap:6px;align-items:center}.kpi .yo>span{margin:0}.kpi .yo b{font-size:15px}.kpi .t{font-size:15px}.kpi .t small{display:block;margin:0}.kpi .v{font-size:22px}
+.bh h2{font-size:18px}.tags{margin-left:0}.split{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr)}.row>span{justify-self:start;padding:2px 12px}.hd .note{border:0;padding:0}}
+@media(min-width:1341px) and (max-width:1540px){.kpi{grid-template-columns:44px minmax(0,1fr) auto;gap:4px 10px;padding:12px}.kpi .ic{width:44px;height:44px}.kpi .ic svg{width:26px;height:26px}}@media(max-width:440px){.zhn{display:none}}@media(max-width:360px){.kpi .v{font-size:19px}}@media(max-width:420px){.lg{gap:4px 10px;font-size:12px}.lg i{width:10px;margin-right:4px}.lg i.ln{width:16px}}@media(max-width:340px){.brand i{display:none}.brand{font-size:14px;gap:8px}.brand .sec{font-size:15px;padding-left:8px}.top-in{gap:6px}}
+</style></head><body>
+<header class="top"><div class="top-in">
+<span class="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><div class="brand"><i></i>Taiwan Data<span class="zhn"> 台灣數據</span><span class="sec">대만 주택시장</span></div><span class="lang">🌐<span> 한국어</span></span>
+<div class="chips" id="chips"></div>
+</div></header>
+<main class="wrap">
+<div class="hd"><h1 id="h1">주택시장 개요</h1><span class="pill">2026 Q3</span><span class="note">지표별 최신 기간은 각 차트에 표시</span></div>
+<section class="kpis" id="kpis"></section>
+<section class="grid">
+<article class="box"><div class="bh"><h2>거래량과 가격</h2></div><div class="bb"><p class="concl" id="q1"></p><div id="c1"></div><div class="lg"><span><i style="background:var(--g2);opacity:.45"></i>거래 건수(왼쪽)</span><span><i class="ln" style="background:var(--p1)"></i>단가(오른쪽)</span></div><p class="foot">실거래가 신고, 신고 분기 기준</p></div></article>
+<article class="box"><div class="bh"><h2>기존주택·분양주택 단가</h2><div class="tags"><span class="tag">분양 가격차<b id="g2"></b></span></div></div><div class="bb"><p class="concl" id="q2"></p><div id="c2"></div><div class="lg"><span><i class="ln" style="background:var(--g1)"></i>기존주택</span><span><i class="ln" style="background:var(--p1)"></i>분양주택</span></div><p class="foot">단가 중앙값, 만NT$/평, 주차장 제외</p></div></article>
+<article class="box"><div class="bh"><h2>분양 신고 세대수</h2><div class="tags"><span class="tag">전년 동기 대비<b id="g3"></b></span></div></div><div class="bb"><p class="concl" id="q3"></p><div id="c3"></div><div class="lg"><span><i style="background:var(--y0)"></i>올해</span><span><i style="background:var(--p2)"></i>작년</span></div><p class="foot" id="f3"></p></div></article>
+<article class="box"><div class="bh"><h2>분양 해약률</h2><div class="tags"><span class="tag">해약 건수<b id="g4a"></b></span><span class="tag">분양 거래<b id="g4b"></b></span><span class="tag">해약률<b id="g4c"></b></span></div></div><div class="bb"><p class="concl" id="q4"></p><div id="c4"></div><p class="foot">해약은 추후 등록되어 최근 분기가 낮게 보임</p></div></article>
+<article class="box"><div class="bh"><h2>건축허가·착공·사용승인</h2></div><div class="bb"><p class="concl" id="q5"></p><div id="c5"></div><div class="lg"><span><i class="ln" style="background:var(--g1)"></i>건축허가</span><span><i class="ln" style="background:var(--p1)"></i>착공</span><span><i class="ln" style="background:var(--t1)"></i>사용승인</span></div><p class="foot">주택 호수, 분기별</p></div></article>
+<article class="box"><div class="bh"><h2>신축 미분양</h2></div><div class="bb"><p class="concl" id="q6"></p><div class="split"><div id="c6"></div><div class="side"><b id="s6a"></b><span>전년 대비</span><b id="s6b"></b></div></div><p class="foot">준공 후 미분양 신축, 반기 공표</p></div></article>
+<article class="box"><div class="bh"><h2>이전등기 구성</h2><div class="tags"><span class="tag">상속+증여<b id="g7"></b></span></div></div><div class="bb"><p class="concl" id="q7"></p><div id="c7"></div><div class="lg"><span><i style="background:var(--g1)"></i>매매</span><span><i style="background:var(--t1)"></i>최초 등기</span><span><i style="background:var(--p1)"></i>상속</span><span><i style="background:var(--o1)"></i>증여</span></div><p class="foot">건물 이전등기 동수 비중, 분기별</p></div></article>
+<article class="box"><div class="bh"><h2>대출과 세수</h2><div class="tags"><span class="tag">양도소득세<b id="g8a"></b></span><span class="tag">취득세<b id="g8b"></b></span></div></div><div class="bb"><p class="concl" id="q8"></p><div class="rows">
+<div class="row"><span>주담대 잔액</span><div id="c8a"></div></div>
+<div class="row"><span>건설자금</span><div id="c8b"></div></div>
+<div class="row"><span>양도소득세</span><div id="c8c"></div></div>
+<div class="row"><span>취득세</span><div id="c8d"></div></div></div>
+<div class="lg"><span><i style="background:var(--y0)"></i>올해</span><span><i style="background:var(--p2)"></i>작년</span></div>
+<p class="foot" id="f8"></p></div></article>
+</section>
+<details><summary>자료 출처와 갱신 주기</summary><div class="tw"><table>
+<tr><th>항목</th><th>공식 출처</th><th>갱신 주기</th><th>이 페이지 최신</th></tr>
+<tr><td>주택 거래·단가·분양 해약</td><td>내정부 지정사 실거래가 공개 자료</td><td>매월 1·11·21일</td><td>2026 Q3 신고분</td></tr>
+<tr><td>분양 사업 신고</td><td>내정부 지정사 공개 자료</td><td>매월 1일</td><td>2026년 10월</td></tr>
+<tr><td>매매·최초 등기·상속·증여</td><td>내정부 부동산 정보 플랫폼</td><td>분기</td><td>2026 Q2</td></tr>
+<tr><td>건축허가·착공·사용승인</td><td>내정부 국토관리서</td><td>분기</td><td>2026 Q2</td></tr>
+<tr><td>신축 미분양</td><td>내정부 주택정보 통계</td><td>반기</td><td>2025 Q4</td></tr>
+<tr><td>주택담보대출·건설자금대출 잔액</td><td>중앙은행, 금융감독관리위원회</td><td>분기</td><td>2026 Q1</td></tr>
+<tr><td>부동산 양도소득세·취득세</td><td>재정부 전국 세수 속보</td><td>매월</td><td>2026년 10월</td></tr>
+</table></div></details>
+</main><div id="tip"></div>
+<script>
+const D=__DATA__;
+const NMx={"全國": "전국", "臺北市": "타이베이시", "新北市": "신베이시", "桃園市": "타오위안시", "臺中市": "타이중시", "臺南市": "타이난시", "高雄市": "가오슝시", "基隆市": "지룽시", "新竹市": "신주시", "新竹縣": "신주현", "苗栗縣": "먀오리현", "彰化縣": "장화현", "南投縣": "난터우현", "雲林縣": "윈린현", "嘉義市": "자이시", "嘉義縣": "자이현", "屏東縣": "핑둥현", "宜蘭縣": "이란현", "花蓮縣": "화롄현", "臺東縣": "타이둥현", "澎湖縣": "펑후현", "金門縣": "진먼현", "連江縣": "롄장현"};const NM=c=>NMx[c]||c;const TM=m=>parseInt(m)+'월';const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const $=s=>document.querySelector(s);
+const fmt=(v,d=0)=>v==null||isNaN(v)?'—':v.toLocaleString('ko',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=(a,b)=>(a==null||!b)?null:(a/b-1)*100;
+const sp=(p,d=1)=>p==null?'—':`<span class="${p>=0?'up':'down'}">${p>=0?'+':'−'}${fmt(Math.abs(p),d)}%</span>`;
+const S={c:'全國'};let EX={};const C=(el,a)=>{$(el).innerHTML=a.map(x=>`<span>${x}</span>`).join('')};
+const W=el=>Math.max(280,$(el).clientWidth||500);
+const tip=$('#tip');
+function tips(r){r.querySelectorAll('[data-tip]').forEach(e=>{e.onmousemove=ev=>{tip.innerHTML=e.dataset.tip;tip.style.display='block';tip.style.left=Math.min(ev.clientX+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=ev.clientY+14+'px'};e.onmouseleave=()=>tip.style.display='none'})}
+function nice(mn,mx,n=5){const r=(mx-mn)/n;const p=Math.pow(10,Math.floor(Math.log10(r)));const m=r/p;const st=(m<1.5?1:m<3?2:m<7?5:10)*p;return [Math.floor(mn/st)*st,Math.ceil(mx/st)*st,st]}
+const short=(q,w)=>w<440?q.replace(/^20(\d\d) Q/,'$1Q'):q;
+// 通用圖：x 類別 + 長條群 + 折線，可雙軸
+function chart(el,o){const w=W(el),H=(o.h||220)+12+(EX[el]||0),L=o.L||52,R=w-(o.R||14),T=26,B=H-(o.xRot?34:24);const n=o.x.length;const gw=(R-L)/n;const cx=i=>L+gw*(i+.5);
+ const tick=(w<520&&n>7);let h=`<svg viewBox="0 0 ${w} ${H}">`;
+ const ax=(vals,zero)=>{const f=vals.flat().filter(v=>v!=null);let mn=zero?0:Math.min(...f),mx=Math.max(...f);if(!zero){const pad=(mx-mn)*.15||1;mn-=pad;mx+=pad}return nice(mn,mx,4)};
+ let A=ax([...(o.bars||[]).map(b=>b.v),...(o.lines||[]).filter(l=>!l.r).map(l=>l.v)],o.zero!==false);const sy=v=>B-(v-A[0])/(A[1]-A[0])*(B-T);
+ for(let t=A[0];t<=A[1]+1e-9;t+=A[2])h+=`<line class="g" x1="${L}" x2="${R}" y1="${sy(t)}" y2="${sy(t)}"/><text x="${L-6}" y="${sy(t)+4}" text-anchor="end">${o.fy?o.fy(t):fmt(t)}</text>`;
+ let sr;const rl=(o.lines||[]).filter(l=>l.r);if(rl.length){const A2=ax(rl.map(l=>l.v),false);sr=v=>B-(v-A2[0])/(A2[1]-A2[0])*(B-T);for(let t=A2[0];t<=A2[1]+1e-9;t+=A2[2])h+=`<text x="${R+6}" y="${sr(t)+4}">${fmt(t,1)}</text>`}
+ if(o.uL)h+=`<text x="2" y="11" class="ax">${o.uL}</text>`;if(o.uR)h+=`<text x="${w-2}" y="11" text-anchor="end" class="ax">${o.uR}</text>`;
+ const nb=(o.bars||[]).length,bw=gw*(nb>1?.34:.56);
+ o.x.forEach((q,i)=>{(o.bars||[]).forEach((b,j)=>{const v=b.v[i];if(v==null)return;const x=cx(i)-nb*bw/2+j*bw+(nb>1?(j?1:-1):0);h+=`<rect x="${x}" y="${sy(v)}" width="${bw}" height="${B-sy(v)}" fill="var(${b.c})" ${b.op?`fill-opacity="${b.op}"`:""} rx="2"/>`});
+  if(!tick||i%2==0||i==n-1)h+=`<text x="${cx(i)}" y="${H-8}" text-anchor="middle">${short(q,w)}</text>`});
+ (o.lines||[]).forEach(l=>{const f=l.r?sr:sy;let d='';l.v.forEach((v,i)=>{if(v==null)return;d+=(d?'L':'M')+cx(i).toFixed(1)+','+f(v).toFixed(1)});
+  if(l.area&&!l.v.includes(null)){const pts=l.v.map((v,i)=>[cx(i),f(v)]);h+=`<defs><linearGradient id="ga${el.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(${l.c})" stop-opacity=".22"/><stop offset="1" stop-color="var(${l.c})" stop-opacity=".02"/></linearGradient></defs><path d="M${pts[0][0]},${B}L${pts.map(p=>p.join(',')).join('L')}L${pts[pts.length-1][0]},${B}Z" fill="url(#ga${el.slice(1)})"/>`}
+  h+=`<path d="${d}" fill="none" stroke="var(${l.c})" stroke-width="2.4" stroke-linejoin="round"/>`;l.v.forEach((v,i)=>{if(v!=null)h+=`<circle cx="${cx(i)}" cy="${f(v)}" r="4" fill="var(--card)" stroke="var(${l.c})" stroke-width="2"/>`})});
+ o.x.forEach((q,i)=>{h+=`<rect x="${cx(i)-gw/2}" y="${T}" width="${gw}" height="${B-T}" fill="transparent" data-tip="<b>${q}</b>${[...(o.bars||[]),...(o.lines||[])].map(s=>'<br>'+s.n+' '+(s.v[i]==null?'—':(s.f?s.f(s.v[i]):fmt(s.v[i]))+(s.u||''))).join('')}"/>`});
+ $(el).innerHTML=h+'</svg>';tips($(el))}
+// ---- 篩選 ----
+const CH=['全國','臺北市','新北市','桃園市','臺中市','臺南市','高雄市'];
+$('#chips').innerHTML=CH.map(c=>`<button data-c="${c}">${NM(c)}</button>`).join('')+`<select id="more" aria-label="기타 시·현"><option value="">기타 시·현</option>${D.counties.filter(c=>!CH.includes(c)).map(c=>`<option value="${c}">${NM(c)}</option>`).join('')}</select>`;
+$('#chips').onclick=e=>{const b=e.target.closest('button');if(b){S.c=b.dataset.c;$('#more').value='';render()}};
+$('#more').onchange=e=>{if(e.target.value){S.c=e.target.value;render()}};
+const pip=(k,c)=>D.pip[k][c]||D.pip[k]['全國'];
+// 申報季 → 6 格(2025 Q4 缺)
+const Q6=D.txSeasons;const to6=a=>a;
+const IC={home:'<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>',coin:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v4c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 10v4c0 1.7 3.1 3 7 3s7-1.3 7-3v-4"/><path d="M5 14v4c0 1.7 3.1 3 7 3s7-1.3 7-3v-4"/>',doc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',hand:'<path d="M3 12l4-4 4 2 3-2 4 4-6 6-3-2-2 1z"/><path d="M14 8l3-1 4 4"/>'};
+function render(){const c=S.c,t=D.tx[c]||D.tx['全國'];
+ $('#chips').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==c));
+ $('#h1').textContent=(c=='全國'?'주택시장 개요':NM(c)+' 주택시장');
+ const N=t.A.map((a,i)=>a+t.B[i]),U=t.Au.map((a,i)=>(a*t.A[i]+t.Bu[i]*t.B[i])/(t.A[i]+t.B[i]));
+ const ms=['04','05','06','07','08','09'];let bN,bL;if(c=='全國'){bN=ms.reduce((s,m)=>s+D.bcNat['2026-'+m][1],0);bL=ms.reduce((s,m)=>s+D.bcNat['2025-'+m][1],0)}else{bN=D.bc[c][0][1];bL=D.bc[c][1][1]}
+ const cx=D.cancel[c]||[0,0,0,0,0];const cr=cx.map((v,i)=>t.B[i]?v/t.B[i]*100:null);
+ const K=[['home','주택 거래','2026 Q3',fmt(N[4]),'건','전년비',sp(pct(N[4],N[1]))],['coin','단가 중앙값','2026 Q3 · 만NT$/평',fmt(U[4],1),'','전년비',sp(pct(U[4],U[1]))],['doc','분양 신고','2026년 4~9월',fmt(bN),'세대','전년비',sp(pct(bN,bL))],['hand','분양 해약률','2026 Q3',fmt(cr[4],2),'%','전기 대비(%p)',(()=>{const d=cr[4]-cr[3];return `<span class="${d>=0?'up':'down'}">${d>=0?'+':'−'}${fmt(Math.abs(d),2)}</span>`})()]];
+ $('#kpis').innerHTML=K.map((k,i)=>`<div class="kpi"><div class="ic ${i>1?'p':''}"><svg viewBox="0 0 24 24">${IC[k[0]]}</svg></div><div class="t">${k[1]}<small>${k[2]}</small></div><div class="yo"><span>${k[5]}</span><b>${k[6]}</b></div><div class="v">${k[3]}<small>${k[4]}</small></div></div>`).join('');
+ // 1 價量
+ C('#q1',[`2026 Q3 거래 <b>${fmt(N[4])}건</b>(${sp(pct(N[4],N[1]))})`,`단가 <b>${fmt(U[4],1)}만NT$/평</b>(${sp(pct(U[4],U[1]))})`,'모두 전년 동분기 대비']);
+ chart('#c1',{x:Q6,bars:[{n:'거래 건수',c:'--g2',v:to6(N),u:'건',op:.45}],lines:[{n:'단가 중앙값',c:'--p1',v:to6(U),r:1,u:' 만NT$/평',f:v=>fmt(v,1)}],uL:'건',uR:'만NT$/평',R:48});
+ // 2 기존주택預售
+ const gp=pct(t.Bu[4],t.Au[4]);$('#g2').textContent=(gp==null?'—':fmt(gp,0)+'%');
+ C('#q2',[`2026 Q3 분양주택 <b>평당 ${fmt(t.Bu[4],1)}만NT$</b>`,`기존주택 <b>평당 ${fmt(t.Au[4],1)}만NT$</b>`]);
+ chart('#c2',{x:Q6,lines:[{n:'기존주택',c:'--g1',v:to6(t.Au),u:' 만NT$/평',f:v=>fmt(v,1)},{n:'분양주택',c:'--p1',v:to6(t.Bu),u:' 만NT$/평',f:v=>fmt(v,1)}],zero:false,uL:'만NT$/평',fy:v=>fmt(v,0)});
+ // 3 備查
+ $('#g3').innerHTML=sp(pct(bN,bL),0);
+ if(c=='全國'){const M=['04','05','06','07','08','09','10'];C('#q3',[`2026년 4~9월 <b>${fmt(bN)}세대</b>`,`전년 동기 ${fmt(bL)}세대`]);
+  chart('#c3',{x:M.map(m=>+m+'월'),bars:[{n:'올해',c:'--y0',v:M.map(m=>D.bcNat['2026-'+m][1]),u:'세대'},{n:'작년',c:'--p2',v:M.map(m=>D.bcNat['2025-'+m][1]),u:'세대'}],uL:'세대'});$('#f3').textContent='신고 월 기준, 9·10월은 추가 등록 중';}
+ else{C('#q3',[`2026년 4~9월 <b>${fmt(bN)}세대</b>`,`전년 동기 ${fmt(bL)}세대`]);
+  chart('#c3',{x:['2025년 4~9월','2026년 4~9월'],bars:[{n:'세대수',c:'--y0',v:[bL,bN],u:'세대'}],uL:'세대',h:200});$('#f3').textContent='시·현은 반기 합계만';}
+ // 4 解約
+ const sx=cx.reduce((a,b)=>a+b,0),sb=t.B.reduce((a,b)=>a+b,0);$('#g4a').textContent=fmt(sx);$('#g4b').textContent=fmt(sb);$('#g4c').textContent=fmt(sx/sb*100,2)+'%';
+ C('#q4',[`최근 분기 해약률 <b>${fmt(cr[4],2)}%</b>`,`최고 ${Q6[cr.indexOf(Math.max(...cr))]}(${fmt(Math.max(...cr),2)}%)`]);
+ chart('#c4',{x:Q6,lines:[{n:'해약률',c:'--p1',v:to6(cr),area:1,u:'%',f:v=>fmt(v,2)}],uL:'%',fy:v=>fmt(v,1)+'%'});
+ // 5 건축허가
+ const pm=pip('2.4.1',c),st=pip('2.3.2',c),us=pip('2.4.3',c);const s2=a=>a[7]+a[8],s1=a=>a[3]+a[4];
+ C('#q5',['2026 상반기 전년 동기 대비',`건축허가 ${sp(pct(s2(pm),s1(pm)))}`,`착공 ${sp(pct(s2(st),s1(st)))}`,`사용승인 ${sp(pct(s2(us),s1(us)))}`]);
+ chart('#c5',{x:D.pipQ,lines:[{n:'건축허가',c:'--g1',v:pm,u:'호'},{n:'착공',c:'--p1',v:st,u:'호'},{n:'사용승인',c:'--t1',v:us,u:'호'}],uL:'호'});
+ // 6 餘屋
+ const iv=D.inv[c]||D.inv['全國'];$('#s6a').textContent=fmt(iv[5])+'호';$('#s6b').innerHTML=sp(pct(iv[5],iv[1]));
+ C('#q6',[`2025년 말 <b>${fmt(iv[5])}호</b>`,`전년 대비 ${sp(pct(iv[5],iv[1]))}`]);
+ chart('#c6',{x:D.invQ,lines:[{n:'신축 미분양',c:'--g1',v:iv,area:1,u:'호'}],zero:false,uL:'호',h:200});
+ // 7 이전등기 구성
+ const MV=[['4.1.3','--g1','매매'],['4.1.1','--t1','최초 등기'],['4.1.7','--p1','상속'],['4.1.9','--o1','증여']];const vals=MV.map(k=>pip(k[0],c));const tot=D.pipQ.map((_,i)=>vals.reduce((s,v)=>s+v[i],0));
+ const ih=i=>(vals[2][i]+vals[3][i])/tot[i]*100;$('#g7').textContent=fmt(ih(8),0)+'%';
+ C('#q7',[`2026 Q2 이전 <b>${fmt(tot[8])}동</b>`,`매매 <b>${fmt(vals[0][8])}동</b>`,`상속+증여 ${fmt(vals[2][8]+vals[3][8])}동`]);
+ {const el='#c7',w=W(el),H=(w<520?300:420)+(EX[el]||0),L=40,R=w-6,T=8,B=H-24,n=D.pipQ.length,gw=(R-L)/n,bw=gw*.72;const sy=v=>B-v/100*(B-T);let h=`<svg viewBox="0 0 ${w} ${H}">`;
+  for(let k=0;k<=100;k+=20)h+=`<line class="g" x1="${L}" x2="${R}" y1="${sy(k)}" y2="${sy(k)}"/><text x="${L-6}" y="${sy(k)+4}" text-anchor="end">${k}%</text>`;
+  D.pipQ.forEach((q,i)=>{const x=L+gw*i+(gw-bw)/2;let acc=0;h+=`<g data-tip="<b>${q}</b>${MV.map((k,j)=>`<br>${k[2]} ${fmt(vals[j][i])}동(${fmt(vals[j][i]/tot[i]*100,0)}%)`).join('')}">`;
+   MV.forEach((k,j)=>{const v=vals[j][i]/tot[i]*100;const y=sy(acc+v),hh=sy(acc)-sy(acc+v);h+=`<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(0,hh-1)}" fill="var(${k[1]})"/>`;if(hh>13&&bw>26)h+=`<text x="${x+bw/2}" y="${y+hh/2+4}" text-anchor="middle" class="in">${fmt(v,0)}%</text>`;acc+=v});
+   h+=`</g>`;if(w>=520||i%2==0||i==n-1)h+=`<text x="${x+bw/2}" y="${H-8}" text-anchor="middle">${short(q,w)}</text>`});
+  $(el).innerHTML=h+'</svg>';tips($(el))}
+ // 8 대출과 세수
+ const mo=pip('5.2.2',c),cl=pip('5.1.2',c),r=D.pip['5.3.2']['全國'];const hl=D.hl[c]||D.hl['全國'];const sum=a=>a.slice(1).reduce((s,x)=>s+(x||0),0);
+ const hn=hl.map(x=>x[0]),hy=hl.map(x=>x[1]),dn=D.deed.map(x=>x[0]),dy=D.deed.map(x=>x[1]);
+ C('#q8',[`주담대 <b>${fmt(mo[8]/1e6,2)}조NT$</b>(${sp(pct(mo[8],mo[4]))})`,`건설자금 <b>${fmt(cl[8]/1e6,2)}조NT$</b>(${sp(pct(cl[8],cl[4]))})`,`신규 대출금리 ${r[8]}%`]);$('#g8a').innerHTML=sp(pct(sum(hn),sum(hy)));$('#g8b').innerHTML=sp(pct(sum(dn),sum(dy)));
+ const LQ=D.loanQ;chart('#c8a',{x:LQ,lines:[{n:'주담대 잔액',c:'--g1',v:mo.map(x=>x/1e6),u:'조NT$',f:v=>fmt(v,2)}],zero:false,h:130,uL:'조NT$',fy:v=>fmt(v,1)});
+ chart('#c8b',{x:LQ,lines:[{n:'건설자금',c:'--p1',v:cl.map(x=>x==null?null:x/1e6),u:'조NT$',f:v=>fmt(v,2)}],zero:false,h:130,uL:'조NT$',fy:v=>fmt(v,2)});
+ chart('#c8c',{x:D.taxM.map(TM),bars:[{n:'올해',c:'--y0',v:hn,u:'억NT$',f:v=>fmt(v,1)},{n:'작년',c:'--p2',v:hy,u:'억NT$',f:v=>fmt(v,1)}],h:130,uL:'억NT$'});
+ chart('#c8d',{x:D.taxM.map(TM),bars:[{n:'올해',c:'--y0',v:dn,u:'억NT$',f:v=>fmt(v,1)},{n:'작년',c:'--p2',v:dy,u:'억NT$',f:v=>fmt(v,1)}],h:130,uL:'억NT$'});
+ $('#f8').textContent=c=='全國'?'세수는 5~10월, 양도소득세는 개인분':'취득세와 금리는 전국 수치';
+}
+function fill(){EX={};render();const M={};document.querySelectorAll('.grid>.box').forEach(b=>{const f=b.querySelector('.foot');const prev=f.previousElementSibling;const gap=Math.floor(f.getBoundingClientRect().top-prev.getBoundingClientRect().bottom-6);if(gap<=4)return;
+ const id=b.querySelector('.rows')?['#c8a','#c8b','#c8c','#c8d']:[ '#'+[...b.querySelectorAll('.bb [id^=c]')].sort((x,y)=>y.clientHeight-x.clientHeight)[0].id];id.forEach(i=>EX[i]=Math.floor(gap/id.length))});render()}
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(fill,150)});
+document.addEventListener('click',e=>{if(e.target.closest('#chips button'))setTimeout(fill,0)});$('#more').addEventListener('change',()=>setTimeout(fill,0));
+fill();
+</script></body></html>

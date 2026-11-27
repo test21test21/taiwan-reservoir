@@ -69,9 +69,12 @@ async function serve(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path.startsWith("/__shell/")) return upload(request, env, path.slice("/__shell/".length));
-    // 電力頁拿掉了：舊網址永久轉到房市頁（房市頁還沒有該語言版時，先轉到中文版）
+    // 電力頁拿掉了：舊網址永久轉到同一語言的房市頁（R2 裡沒有那個語言版時，轉到中文版）
     const pw = path.match(/^\/(?:(en|jp|kr)\/)?power(?:\/.*)?$/);
-    if (pw) return Response.redirect(url.origin + (HOUSING[pw[1] || ""] || "/housing/"), 301);
+    if (pw) {
+      const to = pw[1] && await env.SITE.head(shellKey(pw[1] + "/housing/")) ? "/" + pw[1] + "/housing/" : "/housing/";
+      return Response.redirect(url.origin + to, 301);
+    }
     if (request.method === "GET" && path.startsWith("/data/")) {
       const key = path.slice(1);
       const ext = key.slice(key.lastIndexOf(".") + 1);
@@ -118,8 +121,6 @@ const PAGE_HEAD = {
   "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "SAMEORIGIN",
   "permissions-policy": "camera=(), microphone=(), geolocation=()" };
 const SHELL_TYPES = { xml: "application/xml; charset=utf-8", txt: "text/plain; charset=utf-8" };
-// 電力頁拿掉後，各語言舊網址轉到哪裡（房市頁的英日韓版上線後改成 /en/housing/ 等）
-const HOUSING = { "": "/housing/", en: "/housing/", jp: "/housing/", kr: "/housing/" };
 
 // 上傳新版靜態頁到 R2 shell/（網站建好後由 Claude 的建置環境上傳，不用再拖檔案到 Pages）。
 // 只認一組通行碼：程式裡只放它的 SHA-256，通行碼本身不在程式碼、對話或任何檔案裡。

@@ -3365,7 +3365,10 @@ async function serve(request, env, ctx) {
   const path = url.pathname;
   if (path.startsWith("/__shell/")) return upload(request, env, path.slice("/__shell/".length));
   const pw = path.match(/^\/(?:(en|jp|kr)\/)?power(?:\/.*)?$/);
-  if (pw) return Response.redirect(url.origin + (HOUSING[pw[1] || ""] || "/housing/"), 301);
+  if (pw) {
+    const to = pw[1] && await env.SITE.head(shellKey(pw[1] + "/housing/")) ? "/" + pw[1] + "/housing/" : "/housing/";
+    return Response.redirect(url.origin + to, 301);
+  }
   if (request.method === "GET" && path.startsWith("/data/")) {
     const key = path.slice(1);
     const ext = key.slice(key.lastIndexOf(".") + 1);
@@ -3414,7 +3417,6 @@ var PAGE_HEAD = {
   "permissions-policy": "camera=(), microphone=(), geolocation=()"
 };
 var SHELL_TYPES = { xml: "application/xml; charset=utf-8", txt: "text/plain; charset=utf-8" };
-var HOUSING = { "": "/housing/", en: "/housing/", jp: "/housing/", kr: "/housing/" };
 var UPLOAD_SHA256 = "1a2305984fd2990385391b646fb07571ffdfea5c349de1b3a29e667068bae228";
 async function upload(request, env, key) {
   const tok = request.headers.get("x-upload-token") || "";

@@ -840,7 +840,7 @@ def main(out):
     def section_nav(key):
         return lambda lang, path: site_nav.nav(key, f'<h1 class="sitesection">{sections[key][lang]}</h1>', lang, path)
     urls += build_births.build(out, head, section_nav("births"))
-    urls += build_housing.build(out, meta_tags, site_nav.nav("housing", '<span class="sitesection">台灣房市</span>', "zh", ""))
+    urls += build_housing.build(out, meta_tags, lambda lang, path: site_nav.nav("housing", f'<span class="sitesection">{sections["housing"][lang]}</span>', lang, path))
     urls += build_flights.build(out, head, section_nav("flights"))
     urls += build_travel.build(out, head, section_nav("travel"))
 

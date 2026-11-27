@@ -3,6 +3,7 @@
 build_pages.py 會把 index.html、reservoir/index.html 裡的 <!--SITE_ICONS-->、<!--SITE_NAV--> 換成這裡的內容，
 每座水庫頁也用同一份。
 """
+import re
 
 ICONS = """<link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
@@ -22,7 +23,7 @@ MENU = [
 MENU_EN = {
     "home": ("Home", "/en/"),
     "reservoir": ("Taiwan Reservoirs", "/en/reservoir/"),
-    "housing": ("Taiwan Housing", ""),  # 英文版還沒做好：先連到中文版
+    "housing": ("Taiwan Housing", "/en/housing/"),
     "births": ("Taiwan Births &amp; Deaths", "/en/births/"),
     "flights": ("Taiwan Flights", "/en/flights/"),
     "travel": ("Taiwan Tourism", "/en/tourism/"),
@@ -47,7 +48,9 @@ a.sitesection:hover { text-decoration: underline; }
 .langsw { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; background: none; font: inherit; font-size: 13px; font-weight: 500; line-height: 1; color: var(--fg); white-space: nowrap; cursor: pointer; }
 .langsw svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .langsw:hover { background: var(--chip); }
-@media (max-width: 480px) { .sitesection { white-space: normal; font-size: 14px; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .sn-loc { display: none; } .langsw { padding: 6px; } .langsw span { display: none; } .langsw svg { width: 18px; height: 18px; } }
+/* 有頁名的頁：窄的時候先拿掉網站名稱的「台灣數據」那半，再窄只留台灣小圖示，頁名永遠一行、不截斷（Shane 2026-11-27「不要斷行」） */
+@media (max-width: 600px) { .has-sec .sn-loc, .has-sec .sn-zh { display: none; } }
+@media (max-width: 480px) { .sitesection { font-size: 14px; } .has-sec.long-sec .sitename > span { display: none; } .sn-loc { display: none; } .langsw { padding: 6px; } .langsw span { display: none; } .langsw svg { width: 18px; height: 18px; } }
 .langmenu { position: absolute; right: 0; top: calc(100% + 6px); list-style: none; margin: 0; padding: 6px; min-width: 132px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(12,30,46,.14); z-index: 60; }
 .langmenu a { display: block; padding: 8px 12px; border-radius: 8px; color: var(--fg); text-decoration: none; font-size: 15px; }
 .langmenu a:hover { background: var(--chip); }
@@ -70,7 +73,7 @@ LANGS = [("zh", "", "中文", "zh-Hant"), ("en", "/en", "English", "en"), ("ja",
 CUR = ' aria-current="true"'
 SHORT = {"zh": "中文", "en": "EN", "ja": "日本語", "ko": "한국어"}
 UI = {  # 選單按鈕、語言按鈕的說明文字
-    "zh": ("開啟選單", "關閉選單", "網站選單", "即將推出", "語言", "Taiwan Data 台灣數據", "/"),
+    "zh": ("開啟選單", "關閉選單", "網站選單", "即將推出", "語言", 'Taiwan Data<span class="sn-zh"> 台灣數據</span>', "/"),
     "en": ("Open menu", "Close menu", "Site menu", "Coming soon", "Language", "Taiwan Data", "/en/"),
     "ja": ("メニューを開く", "メニューを閉じる", "サイトメニュー", "近日公開", "言語", 'Taiwan Data<span class="sn-loc"> 台湾データ</span>', "/jp/"),
     "ko": ("메뉴 열기", "메뉴 닫기", "사이트 메뉴", "준비 중", "언어", 'Taiwan Data<span class="sn-loc"> 대만 데이터</span>', "/kr/"),
@@ -131,13 +134,19 @@ def nav(current, section="", lang="zh", path=""):
         switch = (f'<div class="langsw-wrap"><button type="button" class="langsw" id="lang-btn" aria-expanded="false" aria-controls="langmenu" aria-label="{ui[4]}">'
                   f'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9z"/></svg>'
                   f'<span>{SHORT[lang]}</span></button><ul class="langmenu" id="langmenu" hidden>{opts}</ul></div>')
+    bar_cls = ""
+    if section:
+        # 頁名的寬度（以字高為單位）：中日韓文字 1、其他約 0.56。超過 6 個字寬的，最窄的手機上只留台灣小圖示
+        txt = re.sub(r"<[^>]+>", "", section)
+        em = sum(1 if ord(ch) > 0x2E80 else 0.56 for ch in txt)
+        bar_cls = " has-sec" + (" long-sec" if em > 6 else "")
     return f"""<style>{CSS}</style>
-<header class="sitebar">
+<header class="sitebar{bar_cls}">
   <div class="sitebar-in">
     <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="sitemenu" aria-label="{ui[0]}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
-    <a class="sitename" href="{ui[6]}"><img src="/icon-192.png" alt="" width="28" height="28"><span><b>{ui[5]}</b><small>taiwandata.info</small></span></a>
+    <a class="sitename" href="{ui[6]}" aria-label="{re.sub('<[^>]+>', '', ui[5])}"><img src="/icon-192.png" alt="" width="28" height="28"><span><b>{ui[5]}</b><small>taiwandata.info</small></span></a>
     {section}{switch}
   </div>
   <nav class="sitemenu" id="sitemenu" aria-label="{ui[2]}" hidden><ul>{items}</ul></nav>
