@@ -20,10 +20,7 @@ TITLE = {
     "ko": "대만 주택시장: 주택 거래·가격·분양·미분양｜Taiwan Data 대만 데이터",
 }
 # 窄手機（Shane 2026-11-27「不要斷行」）：數字卡改一欄（卡片裡的小字和「較上期」標籤才放得下），表頭不換行，圖例字小一點
-FIX = ("@media(max-width:380px){.kpis{grid-template-columns:minmax(0,1fr)}.kpi{grid-template-columns:minmax(0,1fr) auto;gap:2px 14px}"
-       ".kpi .yo{order:0;grid-row:span 2;display:block;text-align:center;padding-left:14px;border-left:1.5px solid var(--line);min-width:108px}"
-       ".kpi .yo>span{margin:0 0 4px}.kpi .yo b{font-size:17px}}"  # 一欄時增減放右邊（和平板一樣），卡片右半不留白
-       "th{white-space:nowrap}")
+FIX = ("th{white-space:nowrap}")
 # 圖例在窄手機的縮小由房市頁自己的樣式處理（2026-11-27 13:53 版）
 
 
