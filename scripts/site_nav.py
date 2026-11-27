@@ -12,7 +12,7 @@ ICONS = """<link rel="icon" href="/favicon.ico" sizes="any">
 MENU = [
     ("home", "首頁", "/"),
     ("reservoir", "台灣水庫水情", "/reservoir/"),
-    ("power", "台灣今日電力", "/power/"),
+    ("housing", "台灣房市", "/housing/"),  # 2026-11-27 取代電力頁（Shane：「我不想要電力那一頁」）
     ("births", "台灣出生與死亡", "/births/"),
     ("flights", "台灣航班", "/flights/"),
     ("travel", "台灣旅客人次", "/tourism/"),
@@ -22,7 +22,7 @@ MENU = [
 MENU_EN = {
     "home": ("Home", "/en/"),
     "reservoir": ("Taiwan Reservoirs", "/en/reservoir/"),
-    "power": ("Taiwan Power", "/en/power/"),
+    "housing": ("Taiwan Housing", ""),  # 英文版還沒做好：先連到中文版
     "births": ("Taiwan Births &amp; Deaths", "/en/births/"),
     "flights": ("Taiwan Flights", "/en/flights/"),
     "travel": ("Taiwan Tourism", "/en/tourism/"),

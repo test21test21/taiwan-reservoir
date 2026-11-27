@@ -52,14 +52,13 @@ def data():
         when=max(r["observed_at"] for r in maj), count=len(maj),
         spark=[daily[d][0] / daily[d][1] for d in days])
 
-    pw = json.loads((D / "power/latest.json").read_text(encoding="utf-8"))
-    rv = rows("power/reserve.csv")[-1]
-    today = pw["time"][:10]
-    hourly = D / f"power/hourly/{today[:7]}.csv"
-    curve = [sum(float(r[f] or 0) for f in FUELS) / 10 for r in rows(hourly.relative_to(D)) if r["time"].startswith(today)] if hourly.exists() else []
-    rate = float(rv["rate"])
-    out["power"] = dict(now=sum((u["mw"] or 0) for u in pw["units"]) / 10, when=pw["time"], rate=rate, rate_date=rv["date"],
-                        light="green" if rate >= 10 else "yellow" if rate >= 6 else "orange", spark=curve)
+    # 房市（2026-11-27 取代電力）：全國住宅交易件數＝成屋＋預售屋（跟房市頁第一張數字卡一樣），比去年同一季
+    hs = json.loads((D / "housing/data.json").read_text(encoding="utf-8"))
+    tx, qs = hs["tx"]["全國"], hs["txSeasons"]
+    n = [a + b for a, b in zip(tx["A"], tx["B"])]
+    y, q = qs[-1].split(" Q")
+    ago = f"{int(y) - 1} Q{q}"
+    out["housing"] = dict(q=qs[-1], n=n[-1], yoy=(n[-1] / n[qs.index(ago)] - 1) * 100 if ago in qs else None, spark=n)
 
     B, Dd, P = defaultdict(int), defaultdict(int), defaultdict(int)
     for r in rows("births/monthly.csv"):
@@ -90,9 +89,9 @@ def data():
 # ---------- 文字（四種語言）
 T = {
     "zh": dict(
-        title="Taiwan Data 台灣數據：用數據看台灣，水庫、電力、人口、航班的最新數字",
-        desc="台灣最新的官方數字：主要水庫蓄水率、現在用電、每月出生人數、航班載客率、來台旅客人次。",
-        eyebrow="TAIWAN DATA", h1="用數據看台灣", lead="水庫、電力、人口、航班、旅客的最新官方數字。",
+        title="Taiwan Data 台灣數據：用數據看台灣，水庫、房市、人口、航班的最新數字",
+        desc="台灣最新的官方數字：主要水庫蓄水率、住宅交易件數、每月出生人數、航班載客率、來台旅客人次。",
+        eyebrow="TAIWAN DATA", h1="用數據看台灣", lead="水庫、房市、人口、航班、旅客的最新官方數字。",
         updated="資料更新", meta_src="資料來源：政府開放資料", meta_freq="每小時自動更新", ctx="地圖", tbl="探索台灣數據",
         f_loc=("位置", "東亞・西太平洋"), f_tz=("時區", "UTC+8"), f_pop="人口", f_div=("行政區", "22 個縣市"),
         pop_fmt=lambda p: f"{p / 1e4:,.1f}<small> 萬人</small>", pop_when=lambda m: f"{m[:4]} 年 {int(m[5:])} 月底・內政部戶政司",
@@ -101,23 +100,24 @@ T = {
         km="公里",
         rows={
             "reservoir": ("台灣水庫水情", "蓄水率與水情燈號地圖", "主要水庫蓄水率", "近 30 天"),
-            "power": ("台灣今日電力", "用電、備轉容量率與發電來源", "現在用電", "今天"),
+            "housing": ("台灣房市", "交易、房價、預售屋與餘屋", "全國住宅交易", "各季"),
             "births": ("台灣出生與死亡", "各縣市比較與歷年趨勢", "出生人數", "近 24 個月"),
             "flights": ("台灣航班", "航線、航空公司與載客率", "國際及兩岸載客率", "今年各月"),
             "travel": ("台灣旅客人次", "來台旅客、出國人次與機場", "來台旅客", "2010 年起"),
         },
-        fmt_power=lambda v: f"{v:,.0f}<small>萬瓩</small>", fmt_people=lambda n: f"{n:,}<small>人</small>",
+        fmt_count=lambda n: f"{n:,}<small>件</small>", fmt_people=lambda n: f"{n:,}<small>人</small>", vs_lq="比去年同季",
+        when_q=lambda q: f"{q[:4]} 年第 {q[-1]} 季",
         fmt_wan=lambda n: f"{n / 1e4:,.0f}<small>萬</small>", unit_pt=" 個百分點",
         lights=dict(green="綠燈", yellow="黃燈", orange="橘燈"), reserve="備轉容量率",
         vs_ly="比去年同期", vs_lm="比上月", vs_ly_m="比去年同月", vs_py="比前一年",
         when_dt=lambda t: f"{t.month}/{t.day} {t:%H:%M}", when_m=lambda m: f"{m[:4]} 年 {int(m[5:])} 月", when_y=lambda y: f"{y} 年",
-        src_t="資料來源", src="經濟部水利署、台灣電力公司、內政部戶政司、交通部民用航空局、交通部觀光署的開放資料。",
+        src_t="資料來源", src="經濟部水利署、內政部（實價登錄、戶政司）、交通部民用航空局、交通部觀光署的開放資料。",
         about_t="關於本站", about="整理台灣政府開放資料，數字都標明資料時間。", about_link="關於本站",
         ng_t="非政府網站", ng="本站為個人經營，和任何政府機關沒有關係。", contact="歡迎來信：contact@taiwandata.info"),
     "en": dict(
-        title="Taiwan Data: Taiwan at a Glance, the Latest Reservoir, Power, Population and Flight Figures",
-        desc="The latest official figures for Taiwan: major reservoir storage, current power demand, monthly births, flight load factors and visitor arrivals.",
-        eyebrow="TAIWAN DATA", h1="Taiwan at a Glance", lead="The latest official figures for Taiwan's reservoirs, electricity, population, flights and tourism.",
+        title="Taiwan Data: Taiwan at a Glance, the Latest Reservoir, Housing, Population and Flight Figures",
+        desc="The latest official figures for Taiwan: major reservoir storage, home sales, monthly births, flight load factors and visitor arrivals.",
+        eyebrow="TAIWAN DATA", h1="Taiwan at a Glance", lead="The latest official figures for Taiwan's reservoirs, housing, population, flights and tourism.",
         updated="Updated", meta_src="Source: Taiwan government open data", meta_freq="Updated hourly", ctx="Map", tbl="Explore Taiwan data",
         f_loc=("Location", "East Asia, Western Pacific"), f_tz=("Time zone", "UTC+8"), f_pop="Population", f_div=("Divisions", "22 counties and cities"),
         pop_fmt=lambda p: f"{p / 1e6:,.2f}<small> million</small>",
@@ -128,23 +128,24 @@ T = {
         km="km",
         rows={
             "reservoir": ("Taiwan Reservoirs", "Storage levels and water alert map", "Major reservoirs, storage", "Last 30 days"),
-            "power": ("Taiwan Power", "Demand, operating reserve and power sources", "Current demand", "Today"),
+            "housing": ("Taiwan Housing", "Sales, prices, presales and unsold homes", "Home sales, all Taiwan", "Quarterly"),
             "births": ("Taiwan Births & Deaths", "By county and over time", "Births", "Last 24 months"),
-            "flights": ("Taiwan Flights", "Routes, airlines and load factors", "Load factor, international and Mainland China", "This year"),
+            "flights": ("Taiwan Flights", "Routes, airlines and load factors", "Intl. & Mainland China load factor", "This year"),
             "travel": ("Taiwan Tourism", "Visitors, trips abroad and airports", "Visitor arrivals", "Since 2010"),
         },
-        fmt_power=lambda v: f"{v / 100:,.1f}<small>GW</small>", fmt_people=lambda n: f"{n:,}",
+        fmt_count=lambda n: f"{n:,}", fmt_people=lambda n: f"{n:,}", vs_lq="vs. a year ago",
+        when_q=lambda q: f"Q{q[-1]} {q[:4]}",
         fmt_wan=lambda n: f"{n / 1e6:,.2f}<small> million</small>", unit_pt=" pts",
         lights=dict(green="Green", yellow="Yellow", orange="Orange"), reserve="Operating reserve",
-        vs_ly="vs. a year ago", vs_lm="vs. last month", vs_ly_m="vs. same month last year", vs_py="vs. previous year",
+        vs_ly="vs. a year ago", vs_lm="vs. last month", vs_ly_m="vs. a year ago", vs_py="vs. previous year",
         when_dt=lambda t: f"{t:%b} {t.day}, {t:%H:%M}", when_m=lambda m: f"{calendar.month_name[int(m[5:])]} {m[:4]}", when_y=lambda y: f"{y}",
-        src_t="Sources", src="Open data from the Water Resources Agency, Taiwan Power Company, Ministry of the Interior, Civil Aeronautics Administration and Tourism Administration.",
+        src_t="Sources", src="Open data from the Water Resources Agency, Ministry of the Interior (actual price registration, household registration), Civil Aeronautics Administration and Tourism Administration.",
         about_t="About", about="Taiwan government open data, compiled, with the date of every figure shown.", about_link="About",
         ng_t="Independent site", ng="An independent site, not affiliated with any government agency.", contact="Email us: contact@taiwandata.info"),
     "ja": dict(
-        title="Taiwan Data 台湾データ：データで見る台湾、ダム・電力・人口・航空便の最新統計",
-        desc="台湾の最新の公式統計：主要ダムの貯水率、現在の電力使用量、毎月の出生数、航空便の搭乗率、訪台客数。",
-        eyebrow="TAIWAN DATA", h1="データで見る台湾", lead="台湾のダム、電力、人口、航空便、旅客の最新の公式統計。",
+        title="Taiwan Data 台湾データ：データで見る台湾、ダム・住宅・人口・航空便の最新統計",
+        desc="台湾の最新の公式統計：主要ダムの貯水率、住宅取引件数、毎月の出生数、航空便の搭乗率、訪台客数。",
+        eyebrow="TAIWAN DATA", h1="データで見る台湾", lead="台湾のダム、住宅、人口、航空便、旅客の最新の公式統計。",
         updated="データ更新", meta_src="出典：台湾政府オープンデータ", meta_freq="毎時自動更新", ctx="地図", tbl="台湾のデータ",
         f_loc=("位置", "東アジア・西太平洋"), f_tz=("標準時", "UTC+8"), f_pop="人口", f_div=("行政区画", "22県市"),
         pop_fmt=lambda p: f"{p / 1e4:,.1f}<small> 万人</small>", pop_when=lambda m: f"{m[:4]}年{int(m[5:])}月末・内政部戸政司",
@@ -154,23 +155,24 @@ T = {
         km="km",
         rows={
             "reservoir": ("台湾のダム貯水率", "貯水率と水情信号マップ", "主要ダムの貯水率", "直近30日"),
-            "power": ("台湾の電力", "電力需要・予備率・電源構成", "現在の電力需要", "今日"),
+            "housing": ("台湾の住宅市場", "取引・価格・プレセール・在庫", "住宅取引件数", "四半期ごと"),
             "births": ("台湾の出生と死亡", "県市別の比較と長期推移", "出生数", "直近24か月"),
             "flights": ("台湾の航空便", "路線・航空会社・搭乗率", "国際線・中国大陸線の搭乗率", "今年の各月"),
             "travel": ("台湾の旅客数", "訪台客・出国者・空港", "訪台客数", "2010年以降"),
         },
-        fmt_power=lambda v: f"{v:,.0f}<small>万kW</small>", fmt_people=lambda n: f"{n:,}<small>人</small>",
+        fmt_count=lambda n: f"{n:,}<small>件</small>", fmt_people=lambda n: f"{n:,}<small>人</small>", vs_lq="前年同期比",
+        when_q=lambda q: f"{q[:4]}年第{q[-1]}四半期",
         fmt_wan=lambda n: f"{n / 1e4:,.0f}<small>万人</small>", unit_pt="ポイント",
         lights=dict(green="緑", yellow="黄", orange="橙"), reserve="予備率",
         vs_ly="前年同期比", vs_lm="前月比", vs_ly_m="前年同月比", vs_py="前年比",
         when_dt=lambda t: f"{t.month}/{t.day} {t:%H:%M}", when_m=lambda m: f"{m[:4]}年{int(m[5:])}月", when_y=lambda y: f"{y}年",
-        src_t="出典", src="経済部水利署、台湾電力公司、内政部戸政司、交通部民用航空局、交通部観光署のオープンデータ。",
+        src_t="出典", src="経済部水利署、内政部（実価登録・戸政司）、交通部民用航空局、交通部観光署のオープンデータ。",
         about_t="このサイトについて", about="台湾政府のオープンデータを整理し、すべての数字にデータの時点を記載しています。", about_link="このサイトについて",
         ng_t="非政府サイト", ng="個人が運営するサイトで、政府機関とは関係ありません。", contact="お問い合わせ：contact@taiwandata.info"),
     "ko": dict(
-        title="Taiwan Data 대만 데이터: 데이터로 보는 대만, 저수지·전력·인구·항공편 최신 통계",
-        desc="대만의 최신 공식 통계: 주요 저수지 저수율, 현재 전력 수요, 월별 출생아 수, 항공편 탑승률, 대만 방문객 수.",
-        eyebrow="TAIWAN DATA", h1="데이터로 보는 대만", lead="대만 저수지, 전력, 인구, 항공편, 여객의 최신 공식 통계.",
+        title="Taiwan Data 대만 데이터: 데이터로 보는 대만, 저수지·주택·인구·항공편 최신 통계",
+        desc="대만의 최신 공식 통계: 주요 저수지 저수율, 주택 거래 건수, 월별 출생아 수, 항공편 탑승률, 대만 방문객 수.",
+        eyebrow="TAIWAN DATA", h1="데이터로 보는 대만", lead="대만 저수지, 주택, 인구, 항공편, 여객의 최신 공식 통계.",
         updated="데이터 업데이트", meta_src="출처: 대만 정부 공공데이터", meta_freq="매시간 자동 업데이트", ctx="지도", tbl="대만 데이터",
         f_loc=("위치", "동아시아·서태평양"), f_tz=("시간대", "UTC+8"), f_pop="인구", f_div=("행정구역", "22개 현·시"),
         pop_fmt=lambda p: f"{p / 1e4:,.1f}<small>만 명</small>", pop_when=lambda m: f"{m[:4]}년 {int(m[5:])}월 말·내정부 호정사",
@@ -180,29 +182,30 @@ T = {
         km="km",
         rows={
             "reservoir": ("대만 저수지 저수율", "저수율과 물 수급 신호 지도", "주요 저수지 저수율", "최근 30일"),
-            "power": ("대만 전력", "전력 수요, 운영예비율, 발전원", "현재 전력 수요", "오늘"),
+            "housing": ("대만 주택시장", "거래·가격·분양·미분양", "주택 거래 건수", "분기별"),
             "births": ("대만 출생·사망", "현·시별 비교와 연도별 추이", "출생아 수", "최근 24개월"),
             "flights": ("대만 항공편", "노선, 항공사, 탑승률", "국제선·중국 본토 노선 탑승률", "올해 월별"),
             "travel": ("대만 여객 수", "대만 방문객, 출국자, 공항", "대만 방문객", "2010년부터"),
         },
-        fmt_power=lambda v: f"{v:,.0f}<small>만 kW</small>", fmt_people=lambda n: f"{n:,}<small>명</small>",
+        fmt_count=lambda n: f"{n:,}<small>건</small>", fmt_people=lambda n: f"{n:,}<small>명</small>", vs_lq="전년 동기 대비",
+        when_q=lambda q: f"{q[:4]}년 {q[-1]}분기",
         fmt_wan=lambda n: f"{n / 1e4:,.0f}<small>만 명</small>", unit_pt="%p",
         lights=dict(green="초록", yellow="노랑", orange="주황"), reserve="운영예비율",
         vs_ly="전년 동기 대비", vs_lm="전월 대비", vs_ly_m="전년 동월 대비", vs_py="전년 대비",
         when_dt=lambda t: f"{t.month}/{t.day} {t:%H:%M}", when_m=lambda m: f"{m[:4]}년 {int(m[5:])}월", when_y=lambda y: f"{y}년",
-        src_t="출처", src="경제부 수리서, 대만전력공사, 내정부 호정사, 교통부 민용항공국, 교통부 관광서의 공공데이터.",
+        src_t="출처", src="경제부 수리서, 내정부(실거래가 등록·호정사), 교통부 민용항공국, 교통부 관광서의 공공데이터.",
         about_t="사이트 소개", about="대만 정부 공공데이터를 정리하고, 모든 수치에 기준 시점을 표시합니다.", about_link="사이트 소개",
         ng_t="비정부 사이트", ng="개인이 운영하는 사이트로, 정부 기관과 관련이 없습니다.", contact="문의: contact@taiwandata.info"),
 }
 
 ICONS = {  # Material Icons（Apache 2.0）
     "reservoir": "M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2C20 10.48 17.33 6.55 12 2z",
-    "power": "M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66.19-.34.05-.08.07-.12C8.48 10.94 10.42 7.54 13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15C12.96 17.55 11 21 11 21z",
+    "housing": "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
     "births": ("M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"),
     "flights": "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z",
     "travel": "M20 7h-4V5c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm-6 0h-4V5h4v2z",
 }
-URL = {"reservoir": "reservoir/", "power": "power/", "births": "births/", "flights": "flights/", "travel": "tourism/"}
+URL = {"reservoir": "reservoir/", "housing": "/housing/", "births": "births/", "flights": "flights/", "travel": "tourism/"}  # 房市頁英日韓版還沒做好：四種語言都連到中文版
 
 
 def line_chart(vals, w=140, h=44):
@@ -287,7 +290,7 @@ def region_map(t):
 def page(lang="zh"):
     t = T[lang]
     d = data()
-    r, p, b, f, v = d["reservoir"], d["power"], d["births"], d["flights"], d["travel"]
+    r, h, b, f, v = d["reservoir"], d["housing"], d["births"], d["flights"], d["travel"]
     dt = lambda iso: t["when_dt"](datetime.fromisoformat(iso))
 
     def chip(val, label, unit="%", digits=1):
@@ -300,9 +303,7 @@ def page(lang="zh"):
     items = [
         ("reservoir", f"{r['pct']:.1f}<small>%</small>",
          chip(r["pct"] - r["last_year"] if r["last_year"] is not None else None, t["vs_ly"], pt), line_chart(r["spark"]), dt(r["when"])),
-        ("power", t["fmt_power"](p["now"]),
-         f'<span class="chg"><b class="chip ok"><i class="lamp {p["light"]}"></i>{lights[p["light"]]}</b>{e(t["reserve"])} {p["rate"]:.1f}%</span>',
-         line_chart(p["spark"]), dt(p["when"])),
+        ("housing", t["fmt_count"](h["n"]), chip(h["yoy"], t["vs_lq"]), bar_chart(h["spark"]), t["when_q"](h["q"])),
         ("births", t["fmt_people"](b["births"]), chip(b["yoy"], t["vs_ly_m"]), bar_chart(b["spark"]), t["when_m"](b["month"])),
         ("flights", f"{f['lf']:.1f}<small>%</small>", chip(f["lf"] - f["prev"] if f["prev"] is not None else None, t["vs_lm"], pt),
          bar_chart(f["spark"]), t["when_m"](f["month"])),
@@ -518,7 +519,7 @@ html[lang="en"] { --h1-n:9.2; } html[lang="ja"] { --h1-n:8.4; } html[lang="ko"] 
 /* 平板、桌機：五張卡片共用同一組欄寬（subgrid），名稱、數字、趨勢圖在每張卡片都同一條直線上。
    名稱和數字的欄寬照最長的那一張，剩下的寬度全給趨勢圖。資料時間放在說明下面，和增減同一行 */
 @media (min-width:761px) {
-  .rows { gap:var(--gap) 20px; grid-template-columns:max-content fit-content(320px) fit-content(260px) minmax(120px, 1fr) max-content; grid-auto-rows:1fr; }
+  .rows { gap:var(--gap) 20px; grid-template-columns:max-content fit-content(320px) fit-content(260px) minmax(80px, 1fr) max-content; grid-auto-rows:1fr; }
   .row { grid-column:1 / -1; grid-template-columns:subgrid; padding:22px 24px; row-gap:6px; align-items:baseline;
     grid-template-rows:auto auto 1fr; grid-template-areas:"ic t n viz go" ". s l viz ." ". w c viz ."; }
   .ic { width:44px; height:44px; } .ic svg { width:22px; height:22px; }
@@ -528,6 +529,14 @@ html[lang="en"] { --h1-n:9.2; } html[lang="ja"] { --h1-n:8.4; } html[lang="ko"] 
   .viz .cap { text-align:left; }
   .when { margin:0; padding:0; border:0; font-size:12.5px; }
   .go { width:32px; height:32px; } }
+/* 手機：文字都用整張卡片的寬度（不斷行），趨勢圖放在文字下面、和卡片一樣寬；箭頭移到最下面一行的右邊 */
+@media (max-width:760px) {
+  .row { grid-template-columns:40px minmax(0, 1fr) 30px; grid-template-rows:none;
+    grid-template-areas:"ic t t" "s s s" "n n n" "l l l" "c c c" "viz viz viz" "w w w"; }
+  .nm b { align-self:center; } .nm span { margin-top:8px; }
+  .viz { margin-top:14px; } .viz .chart { height:60px; flex:none; min-height:0; }
+  .when { margin-top:12px; padding-top:6px; line-height:30px; }
+  .go { grid-area:7 / 3 / 8 / 4; align-self:end; } }
 @supports not (grid-template-columns:subgrid) {
   @media (min-width:761px) { .row { grid-template-columns:44px minmax(0, 1.1fr) minmax(0, 1fr) minmax(150px, 1.4fr) 32px; column-gap:24px; } } }
 

@@ -93,8 +93,9 @@ export function rows(lang, r, p) {
   const t = T[lang];
   return {
     reservoir: { num: `${fmt(r.pct, ".1f")}<small>%</small>`, chg: chip(r.last_year !== null ? r.pct - r.last_year : null, t.vs_ly, t.pt), chart: lineChart(r.spark), when: dt(lang, r.when) },
-    power: { num: t.power(p.now), chg: `<span class="chg"><b class="chip ok"><i class="lamp ${p.light}"></i>${t.lights[p.light]}</b>${e(t.reserve)} ${fmt(p.rate, ".1f")}%</span>`,
-      chart: lineChart(p.spark), when: dt(lang, p.when) },
+    // 電力頁 2026-11-27 拿掉（Shane：「我不想要電力那一頁」），首頁沒有電力那一列了
+    power: p ? { num: t.power(p.now), chg: `<span class="chg"><b class="chip ok"><i class="lamp ${p.light}"></i>${t.lights[p.light]}</b>${e(t.reserve)} ${fmt(p.rate, ".1f")}%</span>`,
+      chart: lineChart(p.spark), when: dt(lang, p.when) } : null,
     updated: r.generated_at ? `${t.updated} ${e(dt(lang, r.generated_at))}` : null,
   };
 }

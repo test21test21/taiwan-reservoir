@@ -10,7 +10,7 @@
 - _site/reservoir/index.html：把 <!--RESERVOIR_LINKS--> 換成全部水庫頁的連結
 - _site/about/index.html：關於本站
 - _site/births/：出生與死亡，全台＋各縣市一頁（scripts/build_births.py）
-- _site/power/：台灣今日電力（scripts/build_power.py）
+- _site/housing/：台灣房市（scripts/build_housing.py；2026-11-27 取代電力頁，電力頁不再產生，舊網址由 Worker 轉到房市頁）
 - _site/flights/：航班（scripts/build_flights.py）
 - _site/tourism/：旅客人次（scripts/build_travel.py）
 - _site/sitemap.xml、_site/robots.txt
@@ -28,7 +28,7 @@ from pathlib import Path
 import build_births
 import build_home
 import build_flights
-import build_power
+import build_housing
 import build_travel
 import i18n_en
 import i18n_ja
@@ -241,7 +241,14 @@ def head(title, desc, url, image, lang="zh", path=None):
     return f"""<!doctype html>
 <html lang="{HTML_LANG[lang]}">
 <head>
-<meta charset="utf-8">
+{meta_tags(title, desc, url, image, lang, path)}
+<style>{CSS}</style>
+</head>"""
+
+
+def meta_tags(title, desc, url, image="og.png", lang="zh", path=None):
+    """<head> 裡全站一樣的部分：GA、標題、說明、canonical、og、hreflang、分頁小圖示、字型（不含樣式）。"""
+    return f"""<meta charset="utf-8">
 <!-- Google Analytics -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-0FDV48XD37"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag("js",new Date());gtag("config","G-0FDV48XD37");</script>
@@ -263,9 +270,7 @@ def head(title, desc, url, image, lang="zh", path=None):
 {site_nav.ICONS}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<style>{CSS}</style>
-</head>"""
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">"""
 
 
 CHART_MIN_DAYS = 7  # 資料滿 7 天才畫折線圖，不然只有幾個點不好看
@@ -826,7 +831,7 @@ def main(out):
         urls += all_langs("/reservoir/")[1:]
 
     sections = {
-        "power": {"zh": "台灣今日電力", "en": "Taiwan Power", "ja": "台湾の電力", "ko": "대만 전력"},
+        "housing": {"zh": "台灣房市", "en": "Taiwan Housing", "ja": "台湾の住宅市場", "ko": "대만 주택시장"},
         "births": {"zh": "台灣出生與死亡", "en": "Taiwan Births &amp; Deaths", "ja": "台湾の出生と死亡", "ko": "대만 출생·사망"},
         "flights": {"zh": "台灣航班", "en": "Taiwan Flights", "ja": "台湾の航空便", "ko": "대만 항공편"},
         "travel": {"zh": "台灣旅客人次", "en": "Taiwan Tourism", "ja": "台湾の旅客数", "ko": "대만 여객 수"},
@@ -835,7 +840,7 @@ def main(out):
     def section_nav(key):
         return lambda lang, path: site_nav.nav(key, f'<h1 class="sitesection">{sections[key][lang]}</h1>', lang, path)
     urls += build_births.build(out, head, section_nav("births"))
-    urls += build_power.build(out, head, section_nav("power"))
+    urls += build_housing.build(out, meta_tags, site_nav.nav("housing", '<span class="sitesection">台灣房市</span>', "zh", ""))
     urls += build_flights.build(out, head, section_nav("flights"))
     urls += build_travel.build(out, head, section_nav("travel"))
 

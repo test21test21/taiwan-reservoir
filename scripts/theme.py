@@ -17,6 +17,7 @@ SECTION = {
     "births": "#e15759",     # 紅
     "flights": "#76b7b2",    # 青綠
     "tourism": "#f28e2b",    # 橘
+    "housing": "#9c755f",    # 棕（房市頁，2026-11-27 取代電力）
 }
 
 # Tableau 10 全部十色，頁面裡需要更多顏色時從這裡拿

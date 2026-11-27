@@ -259,7 +259,7 @@ PORT = {"飛機桃園": "타오위안 공항", "飛機高雄": "가오슝 공항
 MENU = {
     "home": ("홈", "/kr/"),
     "reservoir": ("대만 저수지 저수율", "/kr/reservoir/"),
-    "power": ("대만 전력", "/kr/power/"),
+    "housing": ("대만 주택시장", ""),  # 한국어판 준비 중：先連到中文版
     "births": ("대만 출생·사망", "/kr/births/"),
     "flights": ("대만 항공편", "/kr/flights/"),
     "travel": ("대만 여객 수", "/kr/tourism/"),

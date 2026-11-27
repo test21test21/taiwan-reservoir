@@ -253,7 +253,7 @@ PORT = {"飛機桃園": "桃園空港", "飛機高雄": "高雄空港", "飛機�
 MENU = {
     "home": ("ホーム", "/jp/"),
     "reservoir": ("台湾のダム貯水率", "/jp/reservoir/"),
-    "power": ("台湾の電力", "/jp/power/"),
+    "housing": ("台湾の住宅市場", ""),  # 日文版還沒做好：先連到中文版
     "births": ("台湾の出生と死亡", "/jp/births/"),
     "flights": ("台湾の航空便", "/jp/flights/"),
     "travel": ("台湾の旅客数", "/jp/tourism/"),

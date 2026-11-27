@@ -10,7 +10,6 @@ HOUR=$(date -u +%H)
 # 出生、航班、旅客每天抓一次：每天 UTC 0 點到 2 點之間的那次建置（台灣早上 8 到 10 點），或手動 FULL=1
 DAILY=""
 if [ "${FULL:-}" = "1" ] || [ "$HOUR" -lt 2 ]; then DAILY=1; fi
-export POWER_FULL="${FULL:-}"
 
 step() { # step 名稱 秒數 指令...
   local name="$1" secs="$2"; shift 2
@@ -21,7 +20,6 @@ step() { # step 名稱 秒數 指令...
 python3 --version
 step "還原上一版的資料" 180 python3 scripts/restore_state.py "$SITE_URL"
 step "水利署水庫" 300 python3 scripts/fetch_reservoirs.py
-step "台電" 240 python3 scripts/fetch_power.py
 if [ -n "$DAILY" ]; then
   step "戶政司出生、死亡" 360 python3 scripts/fetch_births.py
   step "民航局航班" 360 python3 scripts/fetch_flights.py
