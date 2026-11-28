@@ -12,7 +12,10 @@ async function getJSON(url, tries = 3) {
     try {
       const r = await fetch(url, { headers: { "User-Agent": "reservoir-site/0.1" }, cf: { cacheTtl: 0 } });
       if (!r.ok) throw new Error("HTTP " + r.status);
-      return JSON.parse((await r.text()).replace(/^\uFEFF/, ""));
+      const t = (await r.text()).replace(/^\uFEFF/, "");
+      // 水利署防火牆擋下時回 200 加一頁「Request Rejected」：記下拒絕編號，方便請水利署查
+      if (t.startsWith("<")) throw new Error(/Request Rejected/.test(t) ? "水利署拒絕連線（Request Rejected，編號 " + ((/support ID is: (\d+)/.exec(t) || [])[1] || "?") + "）" : "水利署回傳網頁而不是資料");
+      return JSON.parse(t);
     } catch (e) {
       if (i >= tries - 1) throw e;
       await new Promise((ok) => setTimeout(ok, 5000 * (i + 1)));
@@ -176,15 +179,14 @@ export async function update(env) {
 }
 
 // 會累積、丟了就補不回來的資料（其他檔案每次建置都能重抓）
-const BACKUP = ["data/births/monthly.csv", "data/power/daily.csv", "data/power/reserve.csv", "data/power/forecast.csv",
+const BACKUP = ["data/births/monthly.csv",
   "data/flights/loadfactor.csv", "data/flights/segments.csv", "data/flights/airports.csv",
   "data/travel/totals.csv", "data/travel/inbound.csv", "data/travel/outbound.csv", "data/travel/ports.csv", "data/travel/purpose.csv"];
 export async function backup(env) {
   const day = twNow().date;
-  const month = day.slice(0, 7);
   let n = 0;
   // R2 有的（Worker 自己更新的）優先，沒有的從 Pages 拿
-  for (const path of [...BACKUP, "data/power/hourly/" + month + ".csv", "data/history.csv", "data/latest.json"]) {
+  for (const path of [...BACKUP, "data/history.csv", "data/latest.json"]) {
     const o = await env.SITE.get(path);
     let body = o ? await o.arrayBuffer() : null;
     if (!body) {

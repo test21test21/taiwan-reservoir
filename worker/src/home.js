@@ -1,17 +1,15 @@
-// 首頁「水庫」「電力」兩列的數字和小圖（scripts/build_home.py 的 JS 版，輸出逐字相同）。其他列每月才變，維持靜態。
+// 首頁「水庫」那一列的數字和小圖（scripts/build_home.py 的 JS 版，輸出逐字相同）。其他列每月才變，維持靜態。
 import { fmt, esc as e, readCSV, splitCSV, pysum } from "./py.js";
 
 export const MAJOR = new Set(["10201", "10205", "10401", "10405", "10501", "10601", "20101", "20201", "20202", "20501", "20502",
   "20503", "20509", "30301", "30401", "30501", "30502", "30503", "30802", "30901", "31201"]);
-const FUELS = ["nuclear", "coal", "lng", "cogen", "oil", "solar", "wind", "hydro", "other", "storage"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const pf = (s) => { const x = Number(String(s).trim()); return String(s).trim() === "" || Number.isNaN(x) ? null : x; };
 
 const T = {
-  zh: { power: (v) => `${fmt(v, ",.0f")}<small>萬瓩</small>`, pt: " 個百分點", lights: { green: "綠燈", yellow: "黃燈", orange: "橘燈" }, reserve: "備轉容量率", vs_ly: "比去年同期", updated: "資料更新" },
-  en: { power: (v) => `${fmt(v / 100, ",.1f")}<small>GW</small>`, pt: " pts", lights: { green: "Green", yellow: "Yellow", orange: "Orange" }, reserve: "Operating reserve", vs_ly: "vs. a year ago", updated: "Updated" },
-  ja: { power: (v) => `${fmt(v, ",.0f")}<small>万kW</small>`, pt: "ポイント", lights: { green: "緑", yellow: "黄", orange: "橙" }, reserve: "予備率", vs_ly: "前年同期比", updated: "データ更新" },
-  ko: { power: (v) => `${fmt(v, ",.0f")}<small>만 kW</small>`, pt: "%p", lights: { green: "초록", yellow: "노랑", orange: "주황" }, reserve: "운영예비율", vs_ly: "전년 동기 대비", updated: "데이터 업데이트" },
+  zh: { pt: " 個百分點", vs_ly: "比去年同期", updated: "資料更新" },
+  en: { pt: " pts", vs_ly: "vs. a year ago", updated: "Updated" },
+  ja: { pt: "ポイント", vs_ly: "前年同期比", updated: "データ更新" },
+  ko: { pt: "%p", vs_ly: "전년 동기 대비", updated: "데이터 업데이트" },
 };
 // datetime.fromisoformat(iso) 再照各語言格式寫（不換時區）
 export function dt(lang, iso) {
@@ -79,23 +77,11 @@ export function reservoirData(latestText, historyText) {
     generated_at: lat.generated_at,
   };
 }
-export function powerData(latestText, reserveText, hourlyText) {
-  const pw = JSON.parse(latestText);
-  const rvAll = readCSV(reserveText);
-  const rv = rvAll[rvAll.length - 1];
-  const today = pw.time.slice(0, 10);
-  const curve = hourlyText ? readCSV(hourlyText).filter((r) => r.time.startsWith(today)).map((r) => pysum(FUELS.map((f) => pf(r[f] || 0))) / 10) : [];
-  const rate = Number(rv.rate);
-  return { now: pysum(pw.units.map((u) => u.mw || 0)) / 10, when: pw.time, rate, light: rate >= 10 ? "green" : rate >= 6 ? "yellow" : "orange", spark: curve };
-}
-// 回傳兩列的 .fig 裡的 .num／.chg、.viz 的圖、.when 文字，以及頂端「資料更新」
+// 回傳水庫那一列的 .fig 裡的 .num／.chg、.viz 的圖、.when 文字，以及頂端「資料更新」
 export function rows(lang, r, p) {
   const t = T[lang];
   return {
     reservoir: { num: `${fmt(r.pct, ".1f")}<small>%</small>`, chg: chip(r.last_year !== null ? r.pct - r.last_year : null, t.vs_ly, t.pt), chart: lineChart(r.spark), when: dt(lang, r.when) },
-    // 電力頁 2026-11-27 拿掉（Shane：「我不想要電力那一頁」），首頁沒有電力那一列了
-    power: p ? { num: t.power(p.now), chg: `<span class="chg"><b class="chip ok"><i class="lamp ${p.light}"></i>${t.lights[p.light]}</b>${e(t.reserve)} ${fmt(p.rate, ".1f")}%</span>`,
-      chart: lineChart(p.spark), when: dt(lang, p.when) } : null,
     updated: r.generated_at ? `${t.updated} ${e(dt(lang, r.generated_at))}` : null,
   };
 }

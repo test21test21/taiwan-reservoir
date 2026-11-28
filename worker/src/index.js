@@ -1,6 +1,6 @@
 // taiwandata-updater：Cloudflare Worker（免費方案），只用 Cloudflare，不經過任何第三方。
-// 排程（UTC）：每小時 10 分 水庫；每小時 40 分 台電即時發電；25 分（每 6 小時）台電每日表格；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜備份。
-// Cloudflare 排程設定：10,40 * * * *、25 1,2,7,8,13,14,19,20 * * * 、55 * * * * 和 * * * * *（每 5 分鐘那次做大檔案分段處理，其他分鐘預先畫頁）
+// 排程（UTC）：每小時 10 分 水庫；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜 00:40 備份。
+// Cloudflare 排程設定：10,40 * * * *、55 * * * * 和 * * * * *（每 5 分鐘那次做大檔案分段處理，其他分鐘預先畫頁）。電力 2026-11-28 全部拿掉。
 // 網站讀 /data/... 時回傳 R2 裡最新的檔案，R2 沒有就交給 Cloudflare Pages 原本的檔案。
 // 首頁、各水庫小頁、出生死亡、航班、旅客頁：排程每分鐘用最新資料預先畫好一頁存進 R2（pages/），有人開網頁時直接送出。
 // 還沒畫好的頁面才退回舊做法：在 Pages 的靜態頁尾端加一行 <script>，由瀏覽器重畫。
@@ -47,12 +47,12 @@ export default {
       else ctx.waitUntil(updateTravel(env).then((s) => (s === "觀光署：今天都檢查過了" ? updateFlights(env, rd) : s)).then(...log("觀光/航班")));
       return;
     }
-    if (m < 20) ctx.waitUntil(update(env).then(...log("水庫")));
+    if (m < 20) ctx.waitUntil(reservoirRun(env));
     else if (m >= 50) {
       ctx.waitUntil(updateBirths(env, rd).then(...log("出生死亡")));
       ctx.waitUntil(updateAlert(env, rd, h % 3 === 0).then(...log("水情燈號")));
     }
-    // 電力頁 2026-11-27 拿掉（Shane：「我不想要電力那一頁」），不再抓台電；40 分那次只剩台灣半夜的備份
+    // 電力 2026-11-27／28 全部拿掉（Shane：「我不想要電力那一頁」「電力把全部都拉掉」）；40 分那次只剩台灣半夜的備份
     else if (m >= 35 && h === 16) ctx.waitUntil(backup(env).then(...log("備份")));
   },
   async fetch(request, env, ctx) {
@@ -65,6 +65,23 @@ export default {
   },
 };
 
+// 水庫：抓不到就沿用上一次的數字，並把每次結果記在 data/status/reservoir.json（最後成功時間、最後錯誤），方便查是哪裡停了
+async function reservoirRun(env) {
+  const key = "data/status/reservoir.json";
+  const o = await env.SITE.get(key);
+  const st = o ? await o.json() : {};
+  st.last_try = new Date().toISOString();
+  try {
+    const s = await update(env);
+    st.last_ok = st.last_try; st.data_time = s.generated_at; st.fails = 0; delete st.last_error;
+    console.log("水庫", "ok", JSON.stringify(s));
+  } catch (e) {
+    st.last_error = String(e).slice(0, 300); st.fails = (st.fails || 0) + 1;
+    console.log("水庫", "失敗（沿用上一次）：", st.last_error);
+  }
+  await env.SITE.put(key, JSON.stringify(st), { httpMetadata: { contentType: TYPES.json } });
+}
+
 async function serve(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -75,6 +92,8 @@ async function serve(request, env, ctx) {
       const to = pw[1] && await env.SITE.head(shellKey(pw[1] + "/housing/")) ? "/" + pw[1] + "/housing/" : "/housing/";
       return Response.redirect(url.origin + to, 301);
     }
+    // 電力資料也拿掉了：舊的檔案（含 Pages 上 11/13 的舊版）一律回 410，不再送出
+    if (path.startsWith("/data/power/")) return new Response("gone", { status: 410, headers: { "cache-control": "public, max-age=86400" } });
     if (request.method === "GET" && path.startsWith("/data/")) {
       const key = path.slice(1);
       const ext = key.slice(key.lastIndexOf(".") + 1);
@@ -141,6 +160,18 @@ async function upload(request, env, key) {
     return new Response("ok " + key);
   }
   if (request.method === "DELETE") { await env.SITE.delete("shell/" + key); return new Response("deleted " + key); }
+  if (request.method === "POST" && key === "_purge_power") {  // 一次清掉 R2 裡所有電力的資料和頁面
+    let n = 0;
+    for (const pre of ["data/power/", "pages/power/", "pages/en/power/", "pages/jp/power/", "pages/kr/power/", "shell/power/", "shell/en/power/", "shell/jp/power/", "shell/kr/power/"]) {
+      let cur;
+      do {
+        const l = await env.SITE.list({ prefix: pre, cursor: cur, limit: 1000 });
+        if (l.objects.length) { await env.SITE.delete(l.objects.map((x) => x.key)); n += l.objects.length; }
+        cur = l.truncated ? l.cursor : undefined;
+      } while (cur);
+    }
+    return new Response("purged " + n);
+  }
   if (request.method === "POST" && key === "_version") {  // 一批上傳完：所有頁面照新的靜態頁重畫一次
     await env.SITE.put(SHELL_VER, new Date().toISOString());
     return new Response("version");

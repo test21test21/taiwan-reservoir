@@ -22,8 +22,6 @@ def wanted():
     today = datetime.now(TW).date()
     for i in range(46):  # 近 45 天的每日快照（網頁畫趨勢用）
         paths.add(f"data/snapshots/{today - timedelta(days=i)}.json")
-    for m in {today.strftime("%Y-%m"), (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")}:
-        paths.add(f"data/power/hourly/{m}.csv")
     return sorted(paths)
 
 
