@@ -14,10 +14,10 @@ SITE = "https://taiwandata.info"
 DIR = {"zh": "", "en": "en/", "ja": "jp/", "ko": "kr/"}
 HTML_LANG = {"zh": "zh-Hant-TW", "en": "en", "ja": "ja", "ko": "ko"}
 TITLE = {
-    "zh": "台灣房市：住宅交易、房價、預售屋與餘屋｜Taiwan Data 台灣數據",
-    "en": "Taiwan Housing: Home Sales, Prices, Presales and Unsold Homes | Taiwan Data",
-    "ja": "台湾の住宅市場：住宅取引・価格・プレセール・在庫｜Taiwan Data 台湾データ",
-    "ko": "대만 주택시장: 주택 거래·가격·분양·미분양｜Taiwan Data 대만 데이터",
+    "zh": "台灣房市：住宅交易、房價與預售屋｜Taiwan Data 台灣數據",
+    "en": "Taiwan Housing: Home Sales, Prices and Presales | Taiwan Data",
+    "ja": "台湾の住宅市場：住宅取引・価格・プレセール｜Taiwan Data 台湾データ",
+    "ko": "대만 주택시장: 주택 거래·가격·분양｜Taiwan Data 대만 데이터",
 }
 # 窄手機（Shane 2026-11-27「不要斷行」）：數字卡改一欄（卡片裡的小字和「較上期」標籤才放得下），表頭不換行，圖例字小一點
 FIX = ("th{white-space:nowrap}")
@@ -37,15 +37,15 @@ def describe(d, lang):
     if lang == "en":
         return (f"Latest official figures on Taiwan's housing market: {n:,} home sales across Taiwan in {q}, "
                 f"median price NT${u:.1f}0,000 per ping. Existing and presale prices, presale filings and cancellations, "
-                "building permits, unsold new homes, mortgages and housing taxes, by city and county.").replace(f"NT${u:.1f}0,000", f"NT${u * 10000:,.0f}")
+                "building permits, mortgages and housing taxes, by city and county.").replace(f"NT${u:.1f}0,000", f"NT${u * 10000:,.0f}")
     if lang == "ja":
         return (f"台湾の住宅市場の最新公式統計：{q} の全国住宅取引 {n:,} 件、価格の中央値は1坪 {u:.1f} 万台湾ドル。"
-                "既存住宅とプレセールの価格、プレセール届出と解約、建築許可、新築在庫、住宅ローン、住宅関連税収を県市別に表示。")
+                "既存住宅とプレセールの価格、プレセール届出と解約、建築許可、住宅ローン、住宅関連税収を県市別に表示。")
     if lang == "ko":
         return (f"대만 주택시장 최신 공식 통계: {q} 전국 주택 거래 {n:,}건, 평당 가격 중앙값 {u:.1f}만 NT$. "
-                "기존 주택과 분양 가격, 분양 신고와 해약, 건축 허가, 신축 미분양, 주택담보대출, 주택 관련 세수를 시·현별로 볼 수 있습니다.")
+                "기존 주택과 분양 가격, 분양 신고와 해약, 건축 허가, 주택담보대출, 주택 관련 세수를 시·현별로 볼 수 있습니다.")
     return (f"台灣房市最新官方數字：{q} 全國住宅交易 {n:,} 件，單價中位數每坪 {u:.1f} 萬元。"
-            "成屋與預售屋單價、預售備查與解約、建照開工使照、新建餘屋、房貸與房屋稅收，各縣市都能切換。")
+            "成屋與預售屋單價、預售備查與解約、建照開工使照、房貸與房屋稅收，各縣市都能切換。")
 
 
 def page(lang, meta, nav, d):

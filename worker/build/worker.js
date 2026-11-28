@@ -3407,8 +3407,6 @@ var HOUSING_HOSTS = /* @__PURE__ */ new Set([
   // 財政部新聞稿附件
   "www.cbc.gov.tw",
   // 中央銀行
-  "www.jcic.org.tw",
-  // 金融聯合徵信中心（金管會；data.gov.tw 21944、170262 的官方下載點）
   "pip.moi.gov.tw"
   // 內政部不動產資訊平台（目前擋外部主機）
 ]);
@@ -3681,6 +3679,98 @@ function deedParse(rows3) {
   throw new Error("\u8CA1\u653F\u90E8 6820\uFF1A\u627E\u4E0D\u5230\u5951\u7A05");
 }
 
+// src/housing_permit.js
+var PERMIT = { "2.4.1": "c0850101", "2.3.2": "c0850401", "2.4.3": "c0850201" };
+var PING = 3.30579;
+var CBC_URL = "https://www.cbc.gov.tw/public/data/OpenData/%E7%B6%93%E7%A0%94%E8%99%95/EF99M01.csv";
+var roc = (y, m) => y - 1911 + String(m).padStart(2, "0");
+function permitURL(k, now) {
+  const d = new Date(now + 8 * 36e5);
+  let y = d.getUTCFullYear(), q = Math.floor(d.getUTCMonth() / 3) - 10;
+  while (q < 0) {
+    q += 4;
+    y--;
+  }
+  return "https://statis.moi.gov.tw/micst/webMain.aspx?sys=220&kind=21&type=1&funid=" + PERMIT[k] + "&cycle=41&outmode=12&utf=1&compmode=0&outkind=3&fldspc=0,36,&codspc0=0,2,3,2,6,1,9,1,12,1,15,18,&ym=" + roc(y, q * 3 + 1) + "&ymt=" + roc(d.getUTCFullYear(), d.getUTCMonth() + 1);
+}
+function cells3(line) {
+  const out = [];
+  let i = 0;
+  while (i <= line.length) {
+    if (line[i] === '"') {
+      const j2 = line.indexOf('"', i + 1);
+      out.push(line.slice(i + 1, j2));
+      i = j2 + 2;
+    } else {
+      let j2 = line.indexOf(",", i);
+      if (j2 < 0) j2 = line.length;
+      out.push(line.slice(i, j2));
+      i = j2 + 1;
+    }
+  }
+  return out;
+}
+function permitParse(text) {
+  const lines = text.replace(/^﻿/, "").split("\n");
+  const h = cells3(lines[0].trim());
+  const ai = h.findIndex((x) => /^總樓(地)?板面積/.test(x));
+  const col = h.findIndex((x, i) => i > ai && x === "\u4F4F\u5BBF\u985E(H\u985E)/\u4F4F\u5B85");
+  if (ai < 0 || col < 0) throw new Error("\u5167\u653F\u7D71\u8A08\u5EFA\u7167\uFF1A\u627E\u4E0D\u5230\u4F4F\u5B85\u6A13\u5730\u677F\u9762\u7A4D\u6B04");
+  const q = {}, mo = {};
+  for (const line of lines.slice(1)) {
+    const m = /^"(\d+)年 (\d+)月\/ ([^"]+)"/.exec(line);
+    if (!m) continue;
+    const r = cells3(line.trim());
+    const y = +m[1] + 1911, n4 = +m[2], lb = y + " Q" + (Math.floor((n4 - 1) / 3) + 1);
+    const c = m[3].trim() === "\u5340\u57DF\u5225\u7E3D\u8A08" ? "\u5168\u570B" : m[3].trim();
+    const v = r[col] === "-" || r[col] === "" ? 0 : +r[col];
+    if (!Number.isFinite(v)) throw new Error("\u5167\u653F\u7D71\u8A08\u5EFA\u7167\uFF1A\u6578\u5B57\u770B\u4E0D\u61C2 " + line.slice(0, 60));
+    const o = q[lb] ||= {};
+    o[c] = (o[c] || 0) + v;
+    if (c === "\u5168\u570B") (mo[lb] ||= /* @__PURE__ */ new Set()).add(n4);
+  }
+  return { q, n: Object.fromEntries(Object.entries(mo).map(([k, s]) => [k, s.size])) };
+}
+function cbcParse(text) {
+  const lines = text.replace(/^﻿/, "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const h = lines[0].split(",").map((x) => x.replace(/"/g, ""));
+  const a = h.indexOf("\u6D88\u8CBB\u8005\u8CB8\u6B3E-\u8CFC\u7F6E\u4F4F\u5B85\u8CB8\u6B3E-\u539F\u59CB\u503C"), b = h.indexOf("\u5EFA\u7BC9\u8CB8\u6B3E-\u539F\u59CB\u503C");
+  if (a < 0 || b < 0) throw new Error("\u592E\u884C\uFF1A\u627E\u4E0D\u5230\u8CFC\u7F6E\u4F4F\u5B85\u8CB8\u6B3E\u6216\u5EFA\u7BC9\u8CB8\u6B3E\u6B04");
+  const out = {};
+  for (const l of lines.slice(1)) {
+    const r = l.split(",").map((x2) => x2.replace(/"/g, ""));
+    const m = /^(\d{4})M(\d{2})$/.exec(r[0]);
+    if (!m || r[a] === "-" || r[b] === "-") continue;
+    const x = +r[a], y = +r[b];
+    if (Number.isFinite(x) && Number.isFinite(y)) out[m[1] + "-" + m[2]] = [x, y];
+  }
+  return out;
+}
+function permitAssemble(D2, P, C4, cs) {
+  if (P && Object.keys(PERMIT).every((k) => P[k])) {
+    const full = (k) => Object.keys(P[k].q).filter((q) => P[k].n[q] === 3);
+    const qs = full("2.4.1").filter((q) => full("2.3.2").includes(q) && full("2.4.3").includes(q)).sort().slice(-9);
+    if (qs.length === 9) {
+      D2.pip = { ...D2.pip };
+      for (const k of Object.keys(PERMIT)) D2.pip[k] = Object.fromEntries(["\u5168\u570B", ...cs].map((c) => [c, qs.map((q) => Math.round((P[k].q[q][c] || 0) / PING))]));
+      D2.pipQ = qs;
+    }
+  }
+  if (C4) {
+    const ms = Object.keys(C4).filter((ym2) => /-(03|06|09|12)$/.test(ym2)).sort().slice(-9);
+    if (ms.length === 9) {
+      D2.pip = { ...D2.pip };
+      D2.pip["5.2.2"] = { "\u5168\u570B": ms.map((ym2) => C4[ym2][0]) };
+      D2.pip["5.1.2"] = { "\u5168\u570B": ms.map((ym2) => C4[ym2][1]) };
+      D2.loanQ = ms.map((ym2) => ym2.slice(0, 4) + " Q" + +ym2.slice(5) / 3);
+      D2.loanYM = ms[8];
+    }
+  }
+  delete D2.inv;
+  delete D2.invQ;
+  return D2;
+}
+
 // src/housing_update.js
 var S2 = "state/housing/";
 var JOB = S2 + "job.json";
@@ -3779,7 +3869,7 @@ function plan(st, now, prevSeasons) {
   const todo = [];
   for (const k of KINDS) for (const cc of CODES) todo.push({ t: "dl", s: latest, c: cc, k });
   todo.push({ t: "sum", s: latest, k: "a" }, { t: "sum", s: latest, k: "b" });
-  todo.push({ t: "mof" }, { t: "reg" });
+  todo.push({ t: "mof" }, { t: "reg" }, ...Object.keys(PERMIT).map((k) => ({ t: "perm", k })), { t: "cbc" });
   if (full || !st.bcEtag) todo.push({ t: "bc" });
   todo.push({ t: "build" });
   for (const s of seasons.slice(0, -1)) {
@@ -3856,6 +3946,10 @@ async function run(env, st, t) {
       return mofr(env, t);
     case "ods":
       return ods(env, t);
+    case "perm":
+      return perm(env, t);
+    case "cbc":
+      return cbc(env);
     case "build":
       return build2(env, st);
     case "render":
@@ -4010,6 +4104,28 @@ async function ods(env, t) {
   await putJSON2(env, S2 + "tax.json", T5);
   return { msg: `\u8CA1\u653F\u90E8 ${t.ym} ${t.kind === "hl" ? "\u623F\u5730\u5408\u4E00" : "\u5951\u7A05"}` };
 }
+async function perm(env, t) {
+  const p = permitParse(await getText(permitURL(t.k, Date.now())));
+  const full = Object.keys(p.q).filter((q) => p.n[q] === 3).sort();
+  if (full.length < 9) throw new Error(`\u5167\u653F\u7D71\u8A08 ${t.k}\uFF1A\u5B8C\u6574\u7684\u5B63\u53EA\u6709 ${full.length} \u5B63\uFF0C\u4E0D\u63A1\u7528`);
+  for (const q of full) {
+    if (!(p.q[q]["\u5168\u570B"] > 1e5)) throw new Error(`\u5167\u653F\u7D71\u8A08 ${t.k} ${q}\uFF1A\u5168\u570B\u4F4F\u5B85\u9762\u7A4D\u4E0D\u5408\u7406\uFF0C\u4E0D\u63A1\u7528`);
+    if (Object.keys(p.q[q]).length < 23) throw new Error(`\u5167\u653F\u7D71\u8A08 ${t.k} ${q}\uFF1A\u7E23\u5E02\u4E0D\u9F4A\uFF08${Object.keys(p.q[q]).length}\uFF09`);
+  }
+  const P = await getJSON2(env, S2 + "permit.json") || {};
+  P[t.k] = p;
+  await putJSON2(env, S2 + "permit.json", P);
+  return { msg: `\u5167\u653F\u7D71\u8A08 ${t.k} \u5230 ${full[full.length - 1]}` };
+}
+async function cbc(env) {
+  const C4 = cbcParse(await getText(CBC_URL));
+  const ms = Object.keys(C4).sort(), last = ms[ms.length - 1];
+  if (!last || !(C4[last][0] > 5e6 && C4[last][1] > 1e6)) throw new Error("\u592E\u884C\uFF1A\u6700\u65B0\u6708\u4EFD\u7684\u623F\u8CB8\u6216\u5EFA\u7BC9\u8CB8\u6B3E\u4E0D\u5408\u7406\uFF0C\u4E0D\u63A1\u7528");
+  const prev = await getJSON2(env, S2 + "cbc.json");
+  if (prev && prev[last] && Math.abs(C4[last][0] / prev[last][0] - 1) > 0.1) throw new Error(`\u592E\u884C ${last}\uFF1A\u623F\u8CB8\u548C\u4E0A\u4E00\u7248\u5DEE\u592A\u591A\uFF0C\u4E0D\u63A1\u7528`);
+  await putJSON2(env, S2 + "cbc.json", C4);
+  return { msg: "\u592E\u884C\u623F\u8CB8\u5230 " + last };
+}
 function seedTax(T5, base, html) {
   const m = /id="asof-tax">(\d{4})\D+(\d{1,2})\D/.exec(html || "");
   if (!m || !base.taxM || !base.hl) return;
@@ -4024,7 +4140,7 @@ function seedTax(T5, base, html) {
     }
   }
 }
-function assemble(base, sums, seasons, bcR, R3, T5) {
+function assemble(base, sums, seasons, bcR, R3, T5, P, C4) {
   const D2 = { ...base };
   delete D2.dist;
   delete D2.bcNat;
@@ -4068,7 +4184,7 @@ function assemble(base, sums, seasons, bcR, R3, T5) {
     D2.deed = ms.map((ym2) => T5.months[ym2].deed);
     D2.taxYM = ms[6];
   }
-  return D2;
+  return permitAssemble(D2, P, C4, cs);
 }
 async function build2(env, st) {
   const html = await template(env, "");
@@ -4092,8 +4208,8 @@ async function build2(env, st) {
   const T5 = await getJSON2(env, S2 + "tax.json") || { months: {} };
   seedTax(T5, base, html);
   await putJSON2(env, S2 + "tax.json", T5);
-  const [bcR, R3] = await Promise.all([getJSON2(env, S2 + "bc.json"), getJSON2(env, S2 + "reg.json")]);
-  const D2 = assemble(base, sums, seasons, bcR, R3, T5);
+  const [bcR, R3, P, C4] = await Promise.all(["bc.json", "reg.json", "permit.json", "cbc.json"].map((k) => getJSON2(env, S2 + k)));
+  const D2 = assemble(base, sums, seasons, bcR, R3, T5, P, C4);
   const prev = await getJSON2(env, S2 + "out/data.json");
   if (prev && prev.tx && prev.txSeasons) for (const [i, lb] of D2.txSeasons.entries()) {
     const j2 = prev.txSeasons.indexOf(lb);
@@ -4115,14 +4231,14 @@ function describe(D2, L4) {
   const t = D2.tx["\u5168\u570B"], q = D2.txSeasons[D2.txSeasons.length - 1];
   const a = t.A[t.A.length - 1], b = t.B[t.B.length - 1], n4 = a + b;
   const u = (t.Au[t.Au.length - 1] * a + t.Bu[t.Bu.length - 1] * b) / n4, u1 = fmt(u, ".1f"), comma = (x) => fmt(x, ",d");
-  if (L4 === "en/") return `Latest official figures on Taiwan's housing market: ${comma(n4)} home sales across Taiwan in ${q}, median price NT$${fmt(u * 1e4, ",.0f")} per ping. Existing and presale prices, presale filings and cancellations, building permits, unsold new homes, mortgages and housing taxes, by city and county.`;
-  if (L4 === "jp/") return `\u53F0\u6E7E\u306E\u4F4F\u5B85\u5E02\u5834\u306E\u6700\u65B0\u516C\u5F0F\u7D71\u8A08\uFF1A${q} \u306E\u5168\u56FD\u4F4F\u5B85\u53D6\u5F15 ${comma(n4)} \u4EF6\u3001\u4FA1\u683C\u306E\u4E2D\u592E\u5024\u306F1\u576A ${u1} \u4E07\u53F0\u6E7E\u30C9\u30EB\u3002\u65E2\u5B58\u4F4F\u5B85\u3068\u30D7\u30EC\u30BB\u30FC\u30EB\u306E\u4FA1\u683C\u3001\u30D7\u30EC\u30BB\u30FC\u30EB\u5C4A\u51FA\u3068\u89E3\u7D04\u3001\u5EFA\u7BC9\u8A31\u53EF\u3001\u65B0\u7BC9\u5728\u5EAB\u3001\u4F4F\u5B85\u30ED\u30FC\u30F3\u3001\u4F4F\u5B85\u95A2\u9023\u7A0E\u53CE\u3092\u770C\u5E02\u5225\u306B\u8868\u793A\u3002`;
-  if (L4 === "kr/") return `\uB300\uB9CC \uC8FC\uD0DD\uC2DC\uC7A5 \uCD5C\uC2E0 \uACF5\uC2DD \uD1B5\uACC4: ${q} \uC804\uAD6D \uC8FC\uD0DD \uAC70\uB798 ${comma(n4)}\uAC74, \uD3C9\uB2F9 \uAC00\uACA9 \uC911\uC559\uAC12 ${u1}\uB9CC NT$. \uAE30\uC874 \uC8FC\uD0DD\uACFC \uBD84\uC591 \uAC00\uACA9, \uBD84\uC591 \uC2E0\uACE0\uC640 \uD574\uC57D, \uAC74\uCD95 \uD5C8\uAC00, \uC2E0\uCD95 \uBBF8\uBD84\uC591, \uC8FC\uD0DD\uB2F4\uBCF4\uB300\uCD9C, \uC8FC\uD0DD \uAD00\uB828 \uC138\uC218\uB97C \uC2DC\xB7\uD604\uBCC4\uB85C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4.`;
-  return `\u53F0\u7063\u623F\u5E02\u6700\u65B0\u5B98\u65B9\u6578\u5B57\uFF1A${q} \u5168\u570B\u4F4F\u5B85\u4EA4\u6613 ${comma(n4)} \u4EF6\uFF0C\u55AE\u50F9\u4E2D\u4F4D\u6578\u6BCF\u576A ${u1} \u842C\u5143\u3002\u6210\u5C4B\u8207\u9810\u552E\u5C4B\u55AE\u50F9\u3001\u9810\u552E\u5099\u67E5\u8207\u89E3\u7D04\u3001\u5EFA\u7167\u958B\u5DE5\u4F7F\u7167\u3001\u65B0\u5EFA\u9918\u5C4B\u3001\u623F\u8CB8\u8207\u623F\u5C4B\u7A05\u6536\uFF0C\u5404\u7E23\u5E02\u90FD\u80FD\u5207\u63DB\u3002`;
+  if (L4 === "en/") return `Latest official figures on Taiwan's housing market: ${comma(n4)} home sales across Taiwan in ${q}, median price NT$${fmt(u * 1e4, ",.0f")} per ping. Existing and presale prices, presale filings and cancellations, building permits, mortgages and housing taxes, by city and county.`;
+  if (L4 === "jp/") return `\u53F0\u6E7E\u306E\u4F4F\u5B85\u5E02\u5834\u306E\u6700\u65B0\u516C\u5F0F\u7D71\u8A08\uFF1A${q} \u306E\u5168\u56FD\u4F4F\u5B85\u53D6\u5F15 ${comma(n4)} \u4EF6\u3001\u4FA1\u683C\u306E\u4E2D\u592E\u5024\u306F1\u576A ${u1} \u4E07\u53F0\u6E7E\u30C9\u30EB\u3002\u65E2\u5B58\u4F4F\u5B85\u3068\u30D7\u30EC\u30BB\u30FC\u30EB\u306E\u4FA1\u683C\u3001\u30D7\u30EC\u30BB\u30FC\u30EB\u5C4A\u51FA\u3068\u89E3\u7D04\u3001\u5EFA\u7BC9\u8A31\u53EF\u3001\u4F4F\u5B85\u30ED\u30FC\u30F3\u3001\u4F4F\u5B85\u95A2\u9023\u7A0E\u53CE\u3092\u770C\u5E02\u5225\u306B\u8868\u793A\u3002`;
+  if (L4 === "kr/") return `\uB300\uB9CC \uC8FC\uD0DD\uC2DC\uC7A5 \uCD5C\uC2E0 \uACF5\uC2DD \uD1B5\uACC4: ${q} \uC804\uAD6D \uC8FC\uD0DD \uAC70\uB798 ${comma(n4)}\uAC74, \uD3C9\uB2F9 \uAC00\uACA9 \uC911\uC559\uAC12 ${u1}\uB9CC NT$. \uAE30\uC874 \uC8FC\uD0DD\uACFC \uBD84\uC591 \uAC00\uACA9, \uBD84\uC591 \uC2E0\uACE0\uC640 \uD574\uC57D, \uAC74\uCD95 \uD5C8\uAC00, \uC8FC\uD0DD\uB2F4\uBCF4\uB300\uCD9C, \uC8FC\uD0DD \uAD00\uB828 \uC138\uC218\uB97C \uC2DC\xB7\uD604\uBCC4\uB85C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4.`;
+  return `\u53F0\u7063\u623F\u5E02\u6700\u65B0\u5B98\u65B9\u6578\u5B57\uFF1A${q} \u5168\u570B\u4F4F\u5B85\u4EA4\u6613 ${comma(n4)} \u4EF6\uFF0C\u55AE\u50F9\u4E2D\u4F4D\u6578\u6BCF\u576A ${u1} \u842C\u5143\u3002\u6210\u5C4B\u8207\u9810\u552E\u5C4B\u55AE\u50F9\u3001\u9810\u552E\u5099\u67E5\u8207\u89E3\u7D04\u3001\u5EFA\u7167\u958B\u5DE5\u4F7F\u7167\u3001\u623F\u8CB8\u8207\u623F\u5C4B\u7A05\u6536\uFF0C\u5404\u7E23\u5E02\u90FD\u80FD\u5207\u63DB\u3002`;
 }
 function renderPage(html, D2, L4) {
   const f = ASOF[L4], ym2 = (s) => f.ym(+s.slice(0, 4), +s.slice(5, 7));
-  const { taxYM, ...pub } = D2;
+  const { taxYM, loanYM, ...pub } = D2;
   if (!D_LINE.test(html)) throw new Error("\u6A21\u677F\u88E1\u627E\u4E0D\u5230 const D=");
   let out = html.replace(D_LINE, () => "const D=" + JSON.stringify(pub).replace(/</g, "\\u003c") + ";");
   const cell = (id, text) => {
@@ -4132,6 +4248,8 @@ function renderPage(html, D2, L4) {
   if (D2.bcMonths) cell("bc", ym2(D2.bcMonths[D2.bcMonths.length - 1]));
   if (D2.regQ) cell("reg", D2.regQ[D2.regQ.length - 1]);
   if (taxYM) cell("tax", ym2(taxYM));
+  if (D2.pipQ) cell("permit", D2.pipQ[D2.pipQ.length - 1]);
+  if (loanYM) cell("loan", ym2(loanYM));
   const desc = esc2(describe(D2, L4));
   out = out.replace(/(<meta (?:name="description"|property="og:description") content=")[^"]*(")/g, (m, a, b) => a + desc + b);
   return out;
@@ -4188,6 +4306,8 @@ async function status(env, st) {
     bc: D2 && D2.bcMonths ? D2.bcMonths[D2.bcMonths.length - 1] : null,
     reg: D2 && D2.regQ ? D2.regQ[D2.regQ.length - 1] : null,
     tax: D2 ? D2.taxYM || null : null,
+    permit: D2 && D2.pipQ ? D2.pipQ[D2.pipQ.length - 1] : null,
+    loan: D2 ? D2.loanYM || null : null,
     errors: (st.err || []).slice(0, 5).map((e) => e.at + " " + e.m)
   }, true);
 }

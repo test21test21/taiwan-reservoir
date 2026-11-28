@@ -4,7 +4,9 @@
 // - 內政部實價登錄 預售屋建案 ZIP：各縣市逐月備查戶數
 // - 內政部統計處 內政統計查詢網：建物所有權第一次登記、買賣、繼承、贈與（逐月加總成季）
 // - 財政部 賦稅收入初步統計：房地合一稅、契稅（逐月）
-// 不動產資訊平台（建照、開工、使照、房貸、餘屋）擋外部主機，不繞過：沿用頁面現有的數字。
+// - 內政部統計處 內政統計查詢網：建照、開工、使照的住宅類樓地板面積（逐月加總成季，換算成坪）
+// - 中央銀行：購置住宅貸款、建築貸款餘額（全國，逐月，取季底）
+// 不動產資訊平台擋外部主機，不繞過；新建餘屋只有它有，所以頁面拿掉（Shane 2026-11-28 說好）。
 // 抓不到、格式變了、數字突然少很多：一律不採用，網站維持上一版。
 // 頁面：拿目前的房市頁（R2 shell/，或 state/housing/tpl/ 的新版）當模板，只換 const D=… 那一行和「資料時間」幾格。
 // 還沒上線（沒有 state/housing/live）時只寫到 state/housing/out/，網站看不到。
@@ -13,6 +15,7 @@ import { zipList, unzipText, bcCount, bcEntries, bcBuild } from "./housing_bc.js
 import { statisURL, statisParse, REG } from "./housing_statis.js";
 import { MOF_LIST, mofList, mofRelease, odsRows, hlParse, deedParse } from "./housing_mof.js";
 import { grab, RAW, HOUSING_HOSTS } from "./housing_grab.js";
+import { PERMIT, permitURL, permitParse, CBC_URL, cbcParse, permitAssemble } from "./housing_permit.js";
 import { fmt } from "./py.js";
 
 export const S = "state/housing/";
@@ -99,7 +102,7 @@ function plan(st, now, prevSeasons) {
   // 最新一季先做完、先更新頁面；較舊的季再補
   for (const k of KINDS) for (const cc of CODES) todo.push({ t: "dl", s: latest, c: cc, k });
   todo.push({ t: "sum", s: latest, k: "a" }, { t: "sum", s: latest, k: "b" });
-  todo.push({ t: "mof" }, { t: "reg" });
+  todo.push({ t: "mof" }, { t: "reg" }, ...Object.keys(PERMIT).map((k) => ({ t: "perm", k })), { t: "cbc" });
   if (full || !st.bcEtag) todo.push({ t: "bc" });
   todo.push({ t: "build" });
   for (const s of seasons.slice(0, -1)) {
@@ -171,6 +174,8 @@ async function run(env, st, t) {
     case "mof": return mof(env);
     case "mofr": return mofr(env, t);
     case "ods": return ods(env, t);
+    case "perm": return perm(env, t);
+    case "cbc": return cbc(env);
     case "build": return build(env, st);
     case "render": return render(env, t);
     case "clean": return clean(env, st);
@@ -316,6 +321,31 @@ async function ods(env, t) {
   return { msg: `財政部 ${t.ym} ${t.kind === "hl" ? "房地合一" : "契稅"}` };
 }
 
+// 建照、開工、使照：一次抓最近 11 季的逐月資料（約 130 KB）
+async function perm(env, t) {
+  const p = permitParse(await getText(permitURL(t.k, Date.now())));
+  const full = Object.keys(p.q).filter((q) => p.n[q] === 3).sort();
+  if (full.length < 9) throw new Error(`內政統計 ${t.k}：完整的季只有 ${full.length} 季，不採用`);
+  for (const q of full) {
+    if (!(p.q[q]["全國"] > 1e5)) throw new Error(`內政統計 ${t.k} ${q}：全國住宅面積不合理，不採用`);
+    if (Object.keys(p.q[q]).length < 23) throw new Error(`內政統計 ${t.k} ${q}：縣市不齊（${Object.keys(p.q[q]).length}）`);
+  }
+  const P = (await getJSON(env, S + "permit.json")) || {};
+  P[t.k] = p;
+  await putJSON(env, S + "permit.json", P);
+  return { msg: `內政統計 ${t.k} 到 ${full[full.length - 1]}` };
+}
+// 房貸、建築貸款：中央銀行逐月（百萬元）
+async function cbc(env) {
+  const C = cbcParse(await getText(CBC_URL));
+  const ms = Object.keys(C).sort(), last = ms[ms.length - 1];
+  if (!last || !(C[last][0] > 5e6 && C[last][1] > 1e6)) throw new Error("央行：最新月份的房貸或建築貸款不合理，不採用");
+  const prev = await getJSON(env, S + "cbc.json");
+  if (prev && prev[last] && Math.abs(C[last][0] / prev[last][0] - 1) > 0.1) throw new Error(`央行 ${last}：房貸和上一版差太多，不採用`);
+  await putJSON(env, S + "cbc.json", C);
+  return { msg: "央行房貸到 " + last };
+}
+
 // ---------- 組 data.json ----------
 // 從模板的 D 補上第一次執行前就有的稅收月份（之後每月往後接）
 function seedTax(T, base, html) {
@@ -329,7 +359,7 @@ function seedTax(T, base, html) {
     if (--mo === 0) { mo = 12; y--; }
   }
 }
-export function assemble(base, sums, seasons, bcR, R, T) {
+export function assemble(base, sums, seasons, bcR, R, T, P, C) {
   const D = { ...base };
   delete D.dist; delete D.bcNat; delete D.bc;
   const cs = base.counties;
@@ -363,7 +393,7 @@ export function assemble(base, sums, seasons, bcR, R, T) {
     D.deed = ms.map((ym) => T.months[ym].deed);
     D.taxYM = ms[6];
   }
-  return D;
+  return permitAssemble(D, P, C, cs);
 }
 
 async function build(env, st) {
@@ -384,8 +414,8 @@ async function build(env, st) {
   const T = (await getJSON(env, S + "tax.json")) || { months: {} };
   seedTax(T, base, html);
   await putJSON(env, S + "tax.json", T);
-  const [bcR, R] = await Promise.all([getJSON(env, S + "bc.json"), getJSON(env, S + "reg.json")]);
-  const D = assemble(base, sums, seasons, bcR, R, T);
+  const [bcR, R, P, C] = await Promise.all(["bc.json", "reg.json", "permit.json", "cbc.json"].map((k) => getJSON(env, S + k)));
+  const D = assemble(base, sums, seasons, bcR, R, T, P, C);
   // 防呆：和上一版比，同一季全國成屋件數少 3 成以上就不採用
   const prev = await getJSON(env, S + "out/data.json");
   if (prev && prev.tx && prev.txSeasons) for (const [i, lb] of D.txSeasons.entries()) {
@@ -411,15 +441,15 @@ export function describe(D, L) {
   const t = D.tx["全國"], q = D.txSeasons[D.txSeasons.length - 1];
   const a = t.A[t.A.length - 1], b = t.B[t.B.length - 1], n = a + b;
   const u = (t.Au[t.Au.length - 1] * a + t.Bu[t.Bu.length - 1] * b) / n, u1 = fmt(u, ".1f"), comma = (x) => fmt(x, ",d");
-  if (L === "en/") return `Latest official figures on Taiwan's housing market: ${comma(n)} home sales across Taiwan in ${q}, median price NT$${fmt(u * 10000, ",.0f")} per ping. Existing and presale prices, presale filings and cancellations, building permits, unsold new homes, mortgages and housing taxes, by city and county.`;
-  if (L === "jp/") return `台湾の住宅市場の最新公式統計：${q} の全国住宅取引 ${comma(n)} 件、価格の中央値は1坪 ${u1} 万台湾ドル。既存住宅とプレセールの価格、プレセール届出と解約、建築許可、新築在庫、住宅ローン、住宅関連税収を県市別に表示。`;
-  if (L === "kr/") return `대만 주택시장 최신 공식 통계: ${q} 전국 주택 거래 ${comma(n)}건, 평당 가격 중앙값 ${u1}만 NT$. 기존 주택과 분양 가격, 분양 신고와 해약, 건축 허가, 신축 미분양, 주택담보대출, 주택 관련 세수를 시·현별로 볼 수 있습니다.`;
-  return `台灣房市最新官方數字：${q} 全國住宅交易 ${comma(n)} 件，單價中位數每坪 ${u1} 萬元。成屋與預售屋單價、預售備查與解約、建照開工使照、新建餘屋、房貸與房屋稅收，各縣市都能切換。`;
+  if (L === "en/") return `Latest official figures on Taiwan's housing market: ${comma(n)} home sales across Taiwan in ${q}, median price NT$${fmt(u * 10000, ",.0f")} per ping. Existing and presale prices, presale filings and cancellations, building permits, mortgages and housing taxes, by city and county.`;
+  if (L === "jp/") return `台湾の住宅市場の最新公式統計：${q} の全国住宅取引 ${comma(n)} 件、価格の中央値は1坪 ${u1} 万台湾ドル。既存住宅とプレセールの価格、プレセール届出と解約、建築許可、住宅ローン、住宅関連税収を県市別に表示。`;
+  if (L === "kr/") return `대만 주택시장 최신 공식 통계: ${q} 전국 주택 거래 ${comma(n)}건, 평당 가격 중앙값 ${u1}만 NT$. 기존 주택과 분양 가격, 분양 신고와 해약, 건축 허가, 주택담보대출, 주택 관련 세수를 시·현별로 볼 수 있습니다.`;
+  return `台灣房市最新官方數字：${q} 全國住宅交易 ${comma(n)} 件，單價中位數每坪 ${u1} 萬元。成屋與預售屋單價、預售備查與解約、建照開工使照、房貸與房屋稅收，各縣市都能切換。`;
 }
 
 export function renderPage(html, D, L) {
   const f = ASOF[L], ym = (s) => f.ym(+s.slice(0, 4), +s.slice(5, 7));
-  const { taxYM, ...pub } = D;
+  const { taxYM, loanYM, ...pub } = D;
   if (!D_LINE.test(html)) throw new Error("模板裡找不到 const D=");
   let out = html.replace(D_LINE, () => "const D=" + JSON.stringify(pub).replace(/</g, "\\u003c") + ";");
   const cell = (id, text) => { out = out.replace(new RegExp(`(<td id="asof-${id}">)[^<]*(</td>)`), (m, a, b) => a + text + b); };
@@ -427,6 +457,8 @@ export function renderPage(html, D, L) {
   if (D.bcMonths) cell("bc", ym(D.bcMonths[D.bcMonths.length - 1]));
   if (D.regQ) cell("reg", D.regQ[D.regQ.length - 1]);
   if (taxYM) cell("tax", ym(taxYM));
+  if (D.pipQ) cell("permit", D.pipQ[D.pipQ.length - 1]);
+  if (loanYM) cell("loan", ym(loanYM));
   const desc = esc(describe(D, L));
   out = out.replace(/(<meta (?:name="description"|property="og:description") content=")[^"]*(")/g, (m, a, b) => a + desc + b);
   return out;
@@ -478,7 +510,7 @@ async function status(env, st) {
   await putJSON(env, STATUS, {
     cycle: st.cycle, built: st.built || null, seasons: D ? D.txSeasons : null,
     bc: D && D.bcMonths ? D.bcMonths[D.bcMonths.length - 1] : null, reg: D && D.regQ ? D.regQ[D.regQ.length - 1] : null,
-    tax: D ? D.taxYM || null : null, errors: (st.err || []).slice(0, 5).map((e) => e.at + " " + e.m),
+    tax: D ? D.taxYM || null : null, permit: D && D.pipQ ? D.pipQ[D.pipQ.length - 1] : null, loan: D ? D.loanYM || null : null, errors: (st.err || []).slice(0, 5).map((e) => e.at + " " + e.m),
   }, true);
 }
 

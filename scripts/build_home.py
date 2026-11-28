@@ -100,7 +100,7 @@ T = {
         km="公里",
         rows={
             "reservoir": ("台灣水庫水情", "蓄水率與水情燈號地圖", "主要水庫蓄水率", "近 30 天"),
-            "housing": ("台灣房市", "交易、房價、預售屋與餘屋", "全國住宅交易", "各季"),
+            "housing": ("台灣房市", "交易、房價與預售屋", "全國住宅交易", "各季"),
             "births": ("台灣出生與死亡", "各縣市比較與歷年趨勢", "出生人數", "近 24 個月"),
             "flights": ("台灣航班", "航線、航空公司與載客率", "國際及兩岸載客率", "今年各月"),
             "travel": ("台灣旅客人次", "來台旅客、出國人次與機場", "來台旅客", "2010 年起"),
@@ -128,7 +128,7 @@ T = {
         km="km",
         rows={
             "reservoir": ("Taiwan Reservoirs", "Storage levels and water alert map", "Major reservoirs, storage", "Last 30 days"),
-            "housing": ("Taiwan Housing", "Sales, prices, presales and unsold homes", "Home sales, all Taiwan", "Quarterly"),
+            "housing": ("Taiwan Housing", "Sales, prices and presales", "Home sales, all Taiwan", "Quarterly"),
             "births": ("Taiwan Births & Deaths", "By county and over time", "Births", "Last 24 months"),
             "flights": ("Taiwan Flights", "Routes, airlines and load factors", "Intl. & Mainland China load factor", "This year"),
             "travel": ("Taiwan Tourism", "Visitors, trips abroad and airports", "Visitor arrivals", "Since 2010"),
@@ -155,7 +155,7 @@ T = {
         km="km",
         rows={
             "reservoir": ("台湾のダム貯水率", "貯水率と水情信号マップ", "主要ダムの貯水率", "直近30日"),
-            "housing": ("台湾の住宅市場", "取引・価格・プレセール・在庫", "住宅取引件数", "四半期ごと"),
+            "housing": ("台湾の住宅市場", "取引・価格・プレセール", "住宅取引件数", "四半期ごと"),
             "births": ("台湾の出生と死亡", "県市別の比較と長期推移", "出生数", "直近24か月"),
             "flights": ("台湾の航空便", "路線・航空会社・搭乗率", "国際線・中国大陸線の搭乗率", "今年の各月"),
             "travel": ("台湾の旅客数", "訪台客・出国者・空港", "訪台客数", "2010年以降"),
@@ -182,7 +182,7 @@ T = {
         km="km",
         rows={
             "reservoir": ("대만 저수지 저수율", "저수율과 물 수급 신호 지도", "주요 저수지 저수율", "최근 30일"),
-            "housing": ("대만 주택시장", "거래·가격·분양·미분양", "주택 거래 건수", "분기별"),
+            "housing": ("대만 주택시장", "거래·가격·분양", "주택 거래 건수", "분기별"),
             "births": ("대만 출생·사망", "현·시별 비교와 연도별 추이", "출생아 수", "최근 24개월"),
             "flights": ("대만 항공편", "노선, 항공사, 탑승률", "국제선·중국 본토 노선 탑승률", "올해 월별"),
             "travel": ("대만 여객 수", "대만 방문객, 출국자, 공항", "대만 방문객", "2010년부터"),

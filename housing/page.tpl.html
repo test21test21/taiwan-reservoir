@@ -48,7 +48,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f);font-siz
 .lg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;font-size:13px;margin-top:2px}
 .lg i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .lg i.ln{width:26px;height:3px;vertical-align:3px;position:relative}
-.foot{white-space:nowrap;overflow:hidden;font-size:12px;color:var(--muted);text-align:right;margin-top:auto;padding-top:4px}
+.foot{margin:auto 0 0;padding:0;height:0}
 svg{display:block;width:100%;height:auto}
 svg text{font-family:var(--f);font-size:11.5px;fill:var(--muted)}
 svg .ax{fill:var(--fg);font-weight:700;font-size:11px}
@@ -60,12 +60,13 @@ svg .in{font-size:11px;font-weight:700;fill:#fff}
 .rows{display:grid;gap:6px}
 .row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center}
 .row>span{background:var(--band);border-radius:8px;padding:4px 6px;font-size:14px;font-weight:800;text-align:center}
+@media(min-width:641px){.rows{grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:6px 8px;align-items:center}.row{display:contents}.row>span{white-space:nowrap}}
 details{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
 details summary{font-weight:800;font-size:17px;cursor:pointer}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:5px 6px;border-top:1px solid var(--line)}th{color:var(--muted);font-weight:600}.tw{overflow-x:auto}
 #tip{position:fixed;z-index:99;pointer-events:none;background:var(--fg);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;display:none;line-height:1.45}
 @media(max-width:1340px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:780px){.kpi{grid-template-columns:minmax(0,1fr) auto}.kpi .ic{display:none}}
-@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+.box.wide{grid-column:1/-1}@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.top-in{gap:8px;padding:8px 12px}.brand{font-size:15px}.brand .sec{font-size:16px;padding-left:10px}.brand i{width:20px;height:20px}
 .lang{margin-left:auto;order:2;padding:3px 7px}.lang span{display:none}.top-in{flex-wrap:wrap}.brand{min-width:0}.chips{margin-left:0;flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .kpis{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.kpi{grid-template-columns:minmax(0,1fr);padding:10px;gap:2px}.kpi .ic{display:none}.kpi .yo{order:3;grid-row:auto;border-left:0;padding-left:0;text-align:left;display:flex;gap:6px;align-items:center}.kpi .yo>span{margin:0}.kpi .yo b{font-size:15px}.kpi .t{font-size:15px}.kpi .t small{display:block;margin:0}.kpi .v{font-size:22px}
@@ -77,33 +78,31 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 <div class="chips" id="chips"></div>
 </div></header>
 <main class="wrap">
-<div class="hd"><h1 id="h1">房市總覽</h1><span class="pill">2026 Q3</span><span class="note">各指標依官方發布頻率，最新期別標示於各圖</span></div>
+<div class="hd"><h1 id="h1">房市總覽</h1><span class="pill" id="pill">2026 Q3</span><span class="note">各指標依官方發布頻率，最新期別標示於各圖</span></div>
 <section class="kpis" id="kpis"></section>
 <section class="grid">
-<article class="box"><div class="bh"><h2>價量走勢</h2></div><div class="bb"><p class="concl" id="q1"></p><div id="c1"></div><div class="lg"><span><i style="background:var(--g2);opacity:.45"></i>交易件數（左軸）</span><span><i class="ln" style="background:var(--p1)"></i>單價（右軸）</span></div><p class="foot">實價登錄，依申報季</p></div></article>
-<article class="box"><div class="bh"><h2>成屋與預售單價</h2><div class="tags"><span class="tag">預售價差<b id="g2"></b></span></div></div><div class="bb"><p class="concl" id="q2"></p><div id="c2"></div><div class="lg"><span><i class="ln" style="background:var(--g1)"></i>成屋</span><span><i class="ln" style="background:var(--p1)"></i>預售屋</span></div><p class="foot">單價中位數，萬元／坪，不含車位</p></div></article>
+<article class="box"><div class="bh"><h2>價量走勢</h2></div><div class="bb"><p class="concl" id="q1"></p><div id="c1"></div><div class="lg"><span><i style="background:var(--g2);opacity:.45"></i>交易件數（左軸）</span><span><i class="ln" style="background:var(--p1)"></i>單價（右軸）</span></div><p class="foot"></p></div></article>
+<article class="box"><div class="bh"><h2>成屋與預售單價</h2><div class="tags"><span class="tag">預售價差<b id="g2"></b></span></div></div><div class="bb"><p class="concl" id="q2"></p><div id="c2"></div><div class="lg"><span><i class="ln" style="background:var(--g1)"></i>成屋</span><span><i class="ln" style="background:var(--p1)"></i>預售屋</span></div><p class="foot"></p></div></article>
 <article class="box"><div class="bh"><h2>預售備查戶數</h2><div class="tags"><span class="tag">較去年同期<b id="g3"></b></span></div></div><div class="bb"><p class="concl" id="q3"></p><div id="c3"></div><div class="lg"><span><i style="background:var(--y0)"></i>今年</span><span><i style="background:var(--p2)"></i>去年</span></div><p class="foot" id="f3"></p></div></article>
-<article class="box"><div class="bh"><h2>預售解約率</h2><div class="tags"><span class="tag">解約件數<b id="g4a"></b></span><span class="tag">預售交易<b id="g4b"></b></span><span class="tag">解約率<b id="g4c"></b></span></div></div><div class="bb"><p class="concl" id="q4"></p><div id="c4"></div><p class="foot">解約會陸續補登，近幾季偏低；不列建案</p></div></article>
-<article class="box"><div class="bh"><h2>建照／開工／使照</h2></div><div class="bb"><p class="concl" id="q5"></p><div id="c5"></div><div class="lg"><span><i class="ln" style="background:var(--g1)"></i>建照</span><span><i class="ln" style="background:var(--p1)"></i>開工</span><span><i class="ln" style="background:var(--t1)"></i>使照</span></div><p class="foot">住宅宅數，每季</p></div></article>
-<article class="box"><div class="bh"><h2>新建餘屋</h2></div><div class="bb"><p class="concl" id="q6"></p><div class="split"><div id="c6"></div><div class="side"><b id="s6a"></b><span>較前一年</span><b id="s6b"></b></div></div><p class="foot">已完工未售出的新成屋，每半年公布</p></div></article>
-<article class="box"><div class="bh"><h2>移轉結構</h2><div class="tags"><span class="tag">繼承＋贈與<b id="g7"></b></span></div></div><div class="bb"><p class="concl" id="q7"></p><div id="c7"></div><div class="lg"><span><i style="background:var(--g1)"></i>買賣</span><span><i style="background:var(--t1)"></i>第一次登記</span><span><i style="background:var(--p1)"></i>繼承</span><span><i style="background:var(--o1)"></i>贈與</span></div><p class="foot">建物移轉登記棟數占比，每季</p></div></article>
+<article class="box"><div class="bh"><h2>預售解約率</h2><div class="tags"><span class="tag">解約件數<b id="g4a"></b></span><span class="tag">預售交易<b id="g4b"></b></span><span class="tag">解約率<b id="g4c"></b></span></div></div><div class="bb"><p class="concl" id="q4"></p><div id="c4"></div><div class="lg"><span><i style="background:var(--g2);opacity:.45"></i>解約件數（左軸）</span><span><i class="ln" style="background:var(--p1)"></i>解約率（右軸）</span></div><p class="foot"></p></div></article>
+<article class="box wide"><div class="bh"><h2>建照／開工／使照</h2></div><div class="bb"><p class="concl" id="q5"></p><div id="c5"></div><div class="lg"><span><i class="ln" style="background:var(--g1)"></i>建照</span><span><i class="ln" style="background:var(--p1)"></i>開工</span><span><i class="ln" style="background:var(--t1)"></i>使照</span></div><p class="foot"></p></div></article>
+<article class="box"><div class="bh"><h2>移轉結構</h2><div class="tags"><span class="tag">繼承＋贈與<b id="g7"></b></span></div></div><div class="bb"><p class="concl" id="q7"></p><div id="c7"></div><div class="lg"><span><i style="background:var(--g1)"></i>買賣</span><span><i style="background:var(--t1)"></i>第一次登記</span><span><i style="background:var(--p1)"></i>繼承</span><span><i style="background:var(--o1)"></i>贈與</span></div><p class="foot"></p></div></article>
 <article class="box"><div class="bh"><h2>房貸與稅收</h2><div class="tags"><span class="tag">房地合一稅<b id="g8a"></b></span><span class="tag">契稅<b id="g8b"></b></span></div></div><div class="bb"><p class="concl" id="q8"></p><div class="rows">
-<div class="row"><span>房貸餘額</span><div id="c8a"></div></div>
-<div class="row"><span>建築貸款</span><div id="c8b"></div></div>
+<div class="row"><span id="r8a">房貸餘額</span><div id="c8a"></div></div>
+<div class="row"><span id="r8b">建築貸款</span><div id="c8b"></div></div>
 <div class="row"><span>房地合一稅</span><div id="c8c"></div></div>
-<div class="row"><span>契稅</span><div id="c8d"></div></div></div>
+<div class="row"><span id="r8d">契稅</span><div id="c8d"></div></div></div>
 <div class="lg"><span><i style="background:var(--y0)"></i>今年</span><span><i style="background:var(--p2)"></i>去年</span></div>
 <p class="foot" id="f8"></p></div></article>
 </section>
 <details><summary>資料來源與更新時間</summary><div class="tw"><table>
 <tr><th>項目</th><th>官方來源</th><th>更新頻率</th><th>本頁最新</th></tr>
-<tr><td>住宅交易、單價、預售屋解約</td><td>內政部地政司 實價登錄開放資料</td><td>每月 1、11、21 日</td><td>2026 Q3 申報</td></tr>
-<tr><td>預售屋建案備查</td><td>內政部地政司 開放資料</td><td>每月 1 日</td><td>2026 年 10 月</td></tr>
-<tr><td>買賣移轉、第一次登記、繼承、贈與</td><td>內政部不動產資訊平台</td><td>每季</td><td>2026 Q2</td></tr>
-<tr><td>建照、開工、使照</td><td>內政部國土管理署</td><td>每季</td><td>2026 Q2</td></tr>
-<tr><td>新建餘屋</td><td>內政部 住宅資訊統計彙報</td><td>每半年</td><td>2025 Q4</td></tr>
-<tr><td>房貸餘額、建築貸款餘額</td><td>中央銀行、金管會</td><td>每季</td><td>2026 Q1</td></tr>
-<tr><td>房地合一稅、契稅</td><td>財政部 全國賦稅收入初步統計</td><td>每月</td><td>2026 年 10 月</td></tr>
+<tr><td>住宅交易、單價、預售屋解約</td><td>內政部地政司 實價登錄開放資料</td><td>每月 1、11、21 日</td><td id="asof-tx">2026 Q3 申報</td></tr>
+<tr><td>預售屋建案備查</td><td>內政部地政司 開放資料</td><td>每月 1 日</td><td id="asof-bc">2026 年 10 月</td></tr>
+<tr><td>買賣移轉、第一次登記、繼承、贈與</td><td>內政部統計處 內政統計查詢網</td><td>每季</td><td id="asof-reg">2026 Q2</td></tr>
+<tr><td>建照、開工、使照</td><td>內政部統計處 內政統計查詢網</td><td>每月</td><td id="asof-permit">2026 Q3</td></tr>
+<tr><td>房貸餘額、建築貸款餘額</td><td>中央銀行 金融統計</td><td>每月</td><td id="asof-loan">2026 年 9 月</td></tr>
+<tr><td>房地合一稅、契稅</td><td>財政部 全國賦稅收入初步統計</td><td>每月</td><td id="asof-tax">2026 年 10 月</td></tr>
 </table></div></details>
 </main><div id="tip"></div>
 <script>
@@ -124,7 +123,7 @@ function chart(el,o){const w=W(el),H=(o.h||220)+12+(EX[el]||0),L=o.L||52,R=w-(o.
  const ax=(vals,zero)=>{const f=vals.flat().filter(v=>v!=null);let mn=zero?0:Math.min(...f),mx=Math.max(...f);if(!zero){const pad=(mx-mn)*.15||1;mn-=pad;mx+=pad}return nice(mn,mx,4)};
  let A=ax([...(o.bars||[]).map(b=>b.v),...(o.lines||[]).filter(l=>!l.r).map(l=>l.v)],o.zero!==false);const sy=v=>B-(v-A[0])/(A[1]-A[0])*(B-T);
  for(let t=A[0];t<=A[1]+1e-9;t+=A[2])h+=`<line class="g" x1="${L}" x2="${R}" y1="${sy(t)}" y2="${sy(t)}"/><text x="${L-6}" y="${sy(t)+4}" text-anchor="end">${o.fy?o.fy(t):fmt(t)}</text>`;
- let sr;const rl=(o.lines||[]).filter(l=>l.r);if(rl.length){const A2=ax(rl.map(l=>l.v),false);sr=v=>B-(v-A2[0])/(A2[1]-A2[0])*(B-T);for(let t=A2[0];t<=A2[1]+1e-9;t+=A2[2])h+=`<text x="${R+6}" y="${sr(t)+4}">${fmt(t,1)}</text>`}
+ let sr;const rl=(o.lines||[]).filter(l=>l.r);if(rl.length){const A2=ax(rl.map(l=>l.v),!!o.zR);sr=v=>B-(v-A2[0])/(A2[1]-A2[0])*(B-T);for(let t=A2[0];t<=A2[1]+1e-9;t+=A2[2])h+=`<text x="${R+6}" y="${sr(t)+4}">${fmt(t,1)}</text>`}
  if(o.uL)h+=`<text x="${L-6}" y="11" text-anchor="end" class="ax">${o.uL}</text>`;if(o.uR)h+=`<text x="${R+6}" y="11" class="ax">${o.uR}</text>`;
  const nb=(o.bars||[]).length,bw=gw*(nb>1?.34:.56);
  o.x.forEach((q,i)=>{(o.bars||[]).forEach((b,j)=>{const v=b.v[i];if(v==null)return;const x=cx(i)-nb*bw/2+j*bw+(nb>1?(j?1:-1):0);h+=`<rect x="${x}" y="${sy(v)}" width="${bw}" height="${B-sy(v)}" fill="var(${b.c})" ${b.op?`fill-opacity="${b.op}"`:""} rx="2"/>`});
@@ -142,59 +141,56 @@ $('#more').onchange=e=>{if(e.target.value){S.c=e.target.value;render()}};
 const pip=(k,c)=>D.pip[k][c]||D.pip[k]['全國'];
 // 申報季 → 6 格（2025 Q4 缺）
 const Q6=D.txSeasons;const to6=a=>a;
+const py=q=>{const m=/^(\d{4}) Q(\d)$/.exec(q);return m?(m[1]-1)+' Q'+m[2]:''};const yi=(L,i)=>L.indexOf(py(L[i]));
+const TI=Q6.length-1,TY=yi(Q6,TI),TXL=Q6[TI];const PI=D.pipQ.length-1;const LI=D.loanQ.length-1,LY=yi(D.loanQ,LI);
+const LB={ym:(a,b)=>`${a.slice(0,4)} 年 ${+a.slice(5)}–${+b.slice(5)} 月`,ym2:(a,b)=>`${a.slice(0,4)} 年 ${+a.slice(5)} 至 ${+b.slice(5)} 月`,mo:k=>+k.slice(5)+' 月',h2:(a,b)=>/Q2$/.test(b)?b.slice(0,4)+' 上半年':/Q4$/.test(b)?b.slice(0,4)+' 下半年':a+'–'+b,ye:q=>/Q4$/.test(q)?q.slice(0,4)+' 年底':/Q2$/.test(q)?q.slice(0,4)+' 年中':q};
 const IC={home:'<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>',coin:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v4c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 10v4c0 1.7 3.1 3 7 3s7-1.3 7-3v-4"/><path d="M5 14v4c0 1.7 3.1 3 7 3s7-1.3 7-3v-4"/>',doc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',hand:'<path d="M3 12l4-4 4 2 3-2 4 4-6 6-3-2-2 1z"/><path d="M14 8l3-1 4 4"/>'};
 function render(){const c=S.c,t=D.tx[c]||D.tx['全國'];
  $('#chips').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==c));
- $('#h1').textContent=(c=='全國'?'':c)+'房市總覽';
+ $('#pill').textContent=TXL;$('#h1').textContent=(c=='全國'?'':c)+'房市總覽';
  const N=t.A.map((a,i)=>a+t.B[i]),U=t.Au.map((a,i)=>(a*t.A[i]+t.Bu[i]*t.B[i])/(t.A[i]+t.B[i]));
- const ms=['04','05','06','07','08','09'];let bN,bL;if(c=='全國'){bN=ms.reduce((s,m)=>s+D.bcNat['2026-'+m][1],0);bL=ms.reduce((s,m)=>s+D.bcNat['2025-'+m][1],0)}else{bN=D.bc[c][0][1];bL=D.bc[c][1][1]}
- const cx=D.cancel[c]||[0,0,0,0,0];const cr=cx.map((v,i)=>t.B[i]?v/t.B[i]*100:null);
- const K=[['home','住宅交易','2026 Q3',fmt(N[4]),'件','年增率',sp(pct(N[4],N[1]))],['coin','單價中位數','2026 Q3',fmt(U[4],1),'萬／坪','年增率',sp(pct(U[4],U[1]))],['doc','預售備查','2026 年 4–9 月',fmt(bN),'戶','年增率',sp(pct(bN,bL))],['hand','預售解約率','2026 Q3',fmt(cr[4],2),'%','較上季',(()=>{const d=cr[4]-cr[3];return `<span class="${d>=0?'up':'down'}">${d>=0?'+':'−'}${fmt(Math.abs(d),2)}<small class="pu">點</small></span>`})()]];
+ const bm=D.bcM[c]||D.bcM['全國'],BF=D.bcMonths.indexOf(D.bcFrom),BT=D.bcMonths.indexOf(D.bcTo),BE=Math.min(D.bcMonths.length-1,BF+6);let bN=0,bL=0;for(let i=BF;i<=BT;i++){bN+=bm[i];bL+=bm[i-12]||0}const BLB=LB.ym(D.bcFrom,D.bcTo);
+ const cx=D.cancel[c]||Q6.map(()=>0);const cr=cx.map((v,i)=>t.B[i]?v/t.B[i]*100:null);
+ const K=[['home','住宅交易',TXL,fmt(N[TI]),'件','年增率',sp(pct(N[TI],N[TY]))],['coin','單價中位數',TXL,fmt(U[TI],1),'萬／坪','年增率',sp(pct(U[TI],U[TY]))],['doc','預售備查',BLB,fmt(bN),'戶','年增率',sp(pct(bN,bL))],['hand','預售解約率',TXL,fmt(cr[TI],2),'%','較上季',(()=>{const d=cr[TI]-cr[TI-1];return `<span class="${d>=0?'up':'down'}">${d>=0?'+':'−'}${fmt(Math.abs(d),2)}<small class="pu">點</small></span>`})()]];
  $('#kpis').innerHTML=K.map((k,i)=>`<div class="kpi"><div class="ic ${i>1?'p':''}"><svg viewBox="0 0 24 24">${IC[k[0]]}</svg></div><div class="t">${k[1]}<small>${k[2]}</small></div><div class="yo"><span>${k[5]}</span><b>${k[6]}</b></div><div class="v">${k[3]}<small>${k[4]}</small></div></div>`).join('');
  // 1 價量
- C('#q1',[`2026 Q3 交易 <b>${fmt(N[4])} 件</b>（${sp(pct(N[4],N[1]))}）`,`單價 <b>${fmt(U[4],1)} 萬元／坪</b>（${sp(pct(U[4],U[1]))}）`,'均與去年同季比較']);
+ C('#q1',[`${TXL} 交易 <b>${fmt(N[TI])} 件</b>（${sp(pct(N[TI],N[TY]))}）`,`單價 <b>${fmt(U[TI],1)} 萬元／坪</b>（${sp(pct(U[TI],U[TY]))}）`,'均與去年同季比較']);
  chart('#c1',{x:Q6,bars:[{n:'交易件數',c:'--g2',v:to6(N),u:' 件',op:.45}],lines:[{n:'單價中位數',c:'--p1',v:to6(U),r:1,u:' 萬元／坪',f:v=>fmt(v,1)}],uL:'件',uR:'萬／坪',R:48});
  // 2 成屋預售
- const gp=pct(t.Bu[4],t.Au[4]);$('#g2').textContent=(gp==null?'—':fmt(gp,0)+'%');
- C('#q2',[`2026 Q3 預售屋每坪 <b>${fmt(t.Bu[4],1)} 萬元</b>`,`成屋每坪 <b>${fmt(t.Au[4],1)} 萬元</b>`]);
+ const gp=pct(t.Bu[TI],t.Au[TI]);$('#g2').textContent=(gp==null?'—':fmt(gp,0)+'%');
+ C('#q2',[`${TXL} 預售屋每坪 <b>${fmt(t.Bu[TI],1)} 萬元</b>`,`成屋每坪 <b>${fmt(t.Au[TI],1)} 萬元</b>`]);
  chart('#c2',{x:Q6,lines:[{n:'成屋',c:'--g1',v:to6(t.Au),u:' 萬元／坪',f:v=>fmt(v,1)},{n:'預售屋',c:'--p1',v:to6(t.Bu),u:' 萬元／坪',f:v=>fmt(v,1)}],zero:false,uL:'萬／坪',fy:v=>fmt(v,0)});
  // 3 備查
  $('#g3').innerHTML=sp(pct(bN,bL),0);
- if(c=='全國'){const M=['04','05','06','07','08','09','10'];C('#q3',[`2026 年 4 至 9 月 <b>${fmt(bN)} 戶</b>`,`去年同期 ${fmt(bL)} 戶`]);
-  chart('#c3',{x:M.map(m=>+m+' 月'),bars:[{n:'今年',c:'--y0',v:M.map(m=>D.bcNat['2026-'+m][1]),u:' 戶'},{n:'去年',c:'--p2',v:M.map(m=>D.bcNat['2025-'+m][1]),u:' 戶'}],uL:'戶'});$('#f3').textContent='依備查月份，9、10 月仍在補登';}
- else{C('#q3',[`2026 年 4 至 9 月 <b>${fmt(bN)} 戶</b>`,`去年同期 ${fmt(bL)} 戶`]);
-  chart('#c3',{x:['2025 年 4–9 月','2026 年 4–9 月'],bars:[{n:'戶數',c:'--y0',v:[bL,bN],u:' 戶'}],uL:'戶',h:200});$('#f3').textContent='縣市僅有半年合計';}
+ {const M=[];for(let i=BF;i<=BE;i++)M.push(i);C('#q3',[`${LB.ym2(D.bcFrom,D.bcTo)} <b>${fmt(bN)} 戶</b>`,`去年同期 ${fmt(bL)} 戶`]);
+  chart('#c3',{x:M.map(i=>LB.mo(D.bcMonths[i])),bars:[{n:'今年',c:'--y0',v:M.map(i=>bm[i]),u:' 戶'},{n:'去年',c:'--p2',v:M.map(i=>bm[i-12]),u:' 戶'}],uL:'戶'});}
  // 4 解約
  const sx=cx.reduce((a,b)=>a+b,0),sb=t.B.reduce((a,b)=>a+b,0);$('#g4a').textContent=fmt(sx);$('#g4b').textContent=fmt(sb);$('#g4c').textContent=fmt(sx/sb*100,2)+'%';
- C('#q4',[`最新一季解約率 <b>${fmt(cr[4],2)}%</b>`,`最高為 ${Q6[cr.indexOf(Math.max(...cr))]}（${fmt(Math.max(...cr),2)}%）`]);
- chart('#c4',{x:Q6,lines:[{n:'解約率',c:'--p1',v:to6(cr),area:1,u:'%',f:v=>fmt(v,2)}],uL:'%',fy:v=>fmt(v,1)+'%'});
+ C('#q4',[`最新一季解約率 <b>${fmt(cr[TI],2)}%</b>`,`最高為 ${Q6[cr.indexOf(Math.max(...cr))]}（${fmt(Math.max(...cr),2)}%）`]);
+ chart('#c4',{x:Q6,bars:[{n:'解約件數',c:'--g2',v:to6(cx),u:' 件',op:.45}],lines:[{n:'解約率',c:'--p1',v:to6(cr),r:1,u:'%',f:v=>fmt(v,2)}],uL:'件',uR:'%',R:48,zR:1});
  // 5 建照
- const pm=pip('2.4.1',c),st=pip('2.3.2',c),us=pip('2.4.3',c);const s2=a=>a[7]+a[8],s1=a=>a[3]+a[4];
- C('#q5',['2026 上半年較去年同期',`建照 ${sp(pct(s2(pm),s1(pm)))}`,`開工 ${sp(pct(s2(st),s1(st)))}`,`使照 ${sp(pct(s2(us),s1(us)))}`]);
- chart('#c5',{x:D.pipQ,lines:[{n:'建照',c:'--g1',v:pm,u:' 宅'},{n:'開工',c:'--p1',v:st,u:' 宅'},{n:'使照',c:'--t1',v:us,u:' 宅'}],uL:'宅'});
- // 6 餘屋
- const iv=D.inv[c]||D.inv['全國'];$('#s6a').textContent=fmt(iv[5])+' 宅';$('#s6b').innerHTML=sp(pct(iv[5],iv[1]));
- C('#q6',[`2025 年底 <b>${fmt(iv[5])} 宅</b>`,`較前一年 ${sp(pct(iv[5],iv[1]))}`]);
- chart('#c6',{x:D.invQ,lines:[{n:'新建餘屋',c:'--g1',v:iv,area:1,u:' 宅'}],zero:false,uL:'宅',h:200});
+ const pm=pip('2.4.1',c),st=pip('2.3.2',c),us=pip('2.4.3',c);
+ C('#q5',[D.pipQ[PI]+' 住宅面積較去年同期',`建照 ${sp(pct(pm[PI],pm[PI-4]))}`,`開工 ${sp(pct(st[PI],st[PI-4]))}`,`使照 ${sp(pct(us[PI],us[PI-4]))}`]);
+ {const big=Math.max(...pm,...st,...us)>=1e5,k=big?1e4:1,un=big?'萬坪':'坪',f1=v=>fmt(v,big?1:0),sc=a=>a.map(x=>x/k);chart('#c5',{x:D.pipQ,lines:[{n:'建照',c:'--g1',v:sc(pm),u:' '+un,f:f1},{n:'開工',c:'--p1',v:sc(st),u:' '+un,f:f1},{n:'使照',c:'--t1',v:sc(us),u:' '+un,f:f1}],uL:un});}
  // 7 移轉結構
- const MV=[['4.1.3','--g1','買賣'],['4.1.1','--t1','第一次登記'],['4.1.7','--p1','繼承'],['4.1.9','--o1','贈與']];const vals=MV.map(k=>pip(k[0],c));const tot=D.pipQ.map((_,i)=>vals.reduce((s,v)=>s+v[i],0));
- const ih=i=>(vals[2][i]+vals[3][i])/tot[i]*100;$('#g7').textContent=fmt(ih(8),0)+'%';
- C('#q7',[`2026 Q2 移轉 <b>${fmt(tot[8])} 棟</b>`,`買賣 <b>${fmt(vals[0][8])} 棟</b>`,`繼承＋贈與 ${fmt(vals[2][8]+vals[3][8])} 棟`]);
- {const el='#c7',w=W(el),H=(w<520?300:420)+(EX[el]||0),L=40,R=w-6,T=8,B=H-24,n=D.pipQ.length,gw=(R-L)/n,bw=gw*.72;const sy=v=>B-v/100*(B-T);let h=`<svg viewBox="0 0 ${w} ${H}">`;
-  for(let k=0;k<=100;k+=20)h+=`<line class="g" x1="${L}" x2="${R}" y1="${sy(k)}" y2="${sy(k)}"/><text x="${L-6}" y="${sy(k)+4}" text-anchor="end">${k}%</text>`;
-  D.pipQ.forEach((q,i)=>{const x=L+gw*i+(gw-bw)/2;let acc=0;h+=`<g data-tip="<b>${q}</b>${MV.map((k,j)=>`<br>${k[2]} ${fmt(vals[j][i])} 棟（${fmt(vals[j][i]/tot[i]*100,0)}%）`).join('')}">`;
-   MV.forEach((k,j)=>{const v=vals[j][i]/tot[i]*100;const y=sy(acc+v),hh=sy(acc)-sy(acc+v);h+=`<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(0,hh-1)}" fill="var(${k[1]})"/>`;if(hh>13&&bw>26)h+=`<text x="${x+bw/2}" y="${y+hh/2+4}" text-anchor="middle" class="in">${fmt(v,0)}%</text>`;acc+=v});
+ const RQ=D.regQ||D.pipQ,RI=RQ.length-1;const MV=[['4.1.3','--g1','買賣'],['4.1.1','--t1','第一次登記'],['4.1.7','--p1','繼承'],['4.1.9','--o1','贈與']];const vals=MV.map(k=>pip(k[0],c));const tot=RQ.map((_,i)=>vals.reduce((s,v)=>s+v[i],0));
+ const ih=i=>(vals[2][i]+vals[3][i])/tot[i]*100;$('#g7').textContent=fmt(ih(RI),0)+'%';
+ C('#q7',[`${RQ[RI]} 移轉 <b>${fmt(tot[RI])} 棟</b>`,`買賣 <b>${fmt(vals[0][RI])} 棟</b>`,`繼承＋贈與 ${fmt(vals[2][RI]+vals[3][RI])} 棟`]);
+ {const el='#c7',w=W(el),H=(w<520?300:420)+(EX[el]||0),L=56,R=w-6,T=24,B=H-24,n=RQ.length,gw=(R-L)/n,bw=gw*.72;const AX=nice(0,Math.max(...tot),6);const sy=v=>B-v/AX[1]*(B-T);let h=`<svg viewBox="0 0 ${w} ${H}">`;
+  for(let k=0;k<=AX[1]+1e-9;k+=AX[2])h+=`<line class="g" x1="${L}" x2="${R}" y1="${sy(k)}" y2="${sy(k)}"/><text x="${L-6}" y="${sy(k)+4}" text-anchor="end">${fmt(k)}</text>`;h+=`<text x="2" y="11" class="ax">棟</text>`;
+  RQ.forEach((q,i)=>{const x=L+gw*i+(gw-bw)/2;let acc=0;h+=`<g data-tip="<b>${q}</b>${MV.map((k,j)=>`<br>${k[2]} ${fmt(vals[j][i])} 棟（${fmt(vals[j][i]/tot[i]*100,0)}%）`).join('')}">`;
+   MV.forEach((k,j)=>{const v=vals[j][i]/tot[i]*100,cv=vals[j][i];const y=sy(acc+cv),hh=sy(acc)-sy(acc+cv);h+=`<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(0,hh-1)}" fill="var(${k[1]})"/>`;if(hh>13&&bw>26)h+=`<text x="${x+bw/2}" y="${y+hh/2+4}" text-anchor="middle" class="in">${fmt(v,0)}%</text>`;acc+=cv});
    h+=`</g>`;if(w>=520||i%2==0||i==n-1)h+=`<text x="${x+bw/2}" y="${H-8}" text-anchor="middle">${short(q,w)}</text>`});
   $(el).innerHTML=h+'</svg>';tips($(el))}
  // 8 房貸與稅收
- const mo=pip('5.2.2',c),cl=pip('5.1.2',c),r=D.pip['5.3.2']['全國'];const hl=D.hl[c]||D.hl['全國'];const sum=a=>a.slice(1).reduce((s,x)=>s+(x||0),0);
+ const mo=pip('5.2.2','全國'),cl=pip('5.1.2','全國'),NT=c!='全國',r=D.pip['5.3.2']['全國'];const hl=D.hl[c]||D.hl['全國'];const sum=a=>a.slice(1).reduce((s,x)=>s+(x||0),0);
  const hn=hl.map(x=>x[0]),hy=hl.map(x=>x[1]),dn=D.deed.map(x=>x[0]),dy=D.deed.map(x=>x[1]);
- C('#q8',[`房貸 <b>${fmt(mo[8]/1e6,2)} 兆元</b>（${sp(pct(mo[8],mo[4]))}）`,`建築貸款 <b>${fmt(cl[8]/1e6,2)} 兆元</b>（${sp(pct(cl[8],cl[4]))}）`,`新承做利率 ${r[8]}%`]);$('#g8a').innerHTML=sp(pct(sum(hn),sum(hy)));$('#g8b').innerHTML=sp(pct(sum(dn),sum(dy)));
- const LQ=D.loanQ;chart('#c8a',{x:LQ,lines:[{n:'房貸餘額',c:'--g1',v:mo.map(x=>x/1e6),u:' 兆元',f:v=>fmt(v,2)}],zero:false,h:130,uL:'兆元',fy:v=>fmt(v,1)});
+ C('#q8',[`${NT?'全國':''}房貸 <b>${fmt(mo[LI]/1e6,2)} 兆元</b>（${sp(pct(mo[LI],mo[LY]))}）`,`${NT?'全國':''}建築貸款 <b>${fmt(cl[LI]/1e6,2)} 兆元</b>（${sp(pct(cl[LI],cl[LY]))}）`]);$('#g8a').innerHTML=sp(pct(sum(hn),sum(hy)));$('#g8b').innerHTML=sp(pct(sum(dn),sum(dy)));
+ const LQ=D.loanQ;chart('#c8a',{x:LQ,lines:[{n:'房貸餘額',c:'--g1',v:mo.map(x=>x/1e6),u:' 兆元',f:v=>fmt(v,2)}],zero:false,h:130,uL:'兆元',fy:v=>fmt(v,2)});
  chart('#c8b',{x:LQ,lines:[{n:'建築貸款',c:'--p1',v:cl.map(x=>x==null?null:x/1e6),u:' 兆元',f:v=>fmt(v,2)}],zero:false,h:130,uL:'兆元',fy:v=>fmt(v,2)});
  chart('#c8c',{x:D.taxM,bars:[{n:'今年',c:'--y0',v:hn,u:' 億元',f:v=>fmt(v,1)},{n:'去年',c:'--p2',v:hy,u:' 億元',f:v=>fmt(v,1)}],h:130,uL:'億元'});
  chart('#c8d',{x:D.taxM,bars:[{n:'今年',c:'--y0',v:dn,u:' 億元',f:v=>fmt(v,1)},{n:'去年',c:'--p2',v:dy,u:' 億元',f:v=>fmt(v,1)}],h:130,uL:'億元'});
- $('#f8').textContent=c=='全國'?'稅收為 5 至 10 月，房地合一稅為個人部分':'契稅與利率為全國數字';
+ $('#r8d').textContent=c=='全國'?'契稅':'全國契稅';$('#r8a').textContent=NT?'全國房貸餘額':'房貸餘額';$('#r8b').textContent=NT?'全國建築貸款':'建築貸款';
 }
 function fill(){EX={};render();const M={};document.querySelectorAll('.grid>.box').forEach(b=>{const f=b.querySelector('.foot');const prev=f.previousElementSibling;const gap=Math.floor(f.getBoundingClientRect().top-prev.getBoundingClientRect().bottom-6);if(gap<=4)return;
  const id=b.querySelector('.rows')?['#c8a','#c8b','#c8c','#c8d']:[ '#'+[...b.querySelectorAll('.bb [id^=c]')].sort((x,y)=>y.clientHeight-x.clientHeight)[0].id];id.forEach(i=>EX[i]=Math.floor(gap/id.length))});render()}

@@ -7,7 +7,6 @@ export const HOUSING_HOSTS = new Set([
   "www.mof.gov.tw",         // 財政部新聞稿
   "service.mof.gov.tw",     // 財政部新聞稿附件
   "www.cbc.gov.tw",         // 中央銀行
-  "www.jcic.org.tw",        // 金融聯合徵信中心（金管會；data.gov.tw 21944、170262 的官方下載點）
   "pip.moi.gov.tw",         // 內政部不動產資訊平台（目前擋外部主機）
 ]);
 export const RAW = "raw/housing/";
