@@ -175,8 +175,8 @@ h2 { font-size:17px; margin:0 0 8px; }
 .pct small { font-size:20px; color:var(--muted); margin-left:2px; }
 .pct.low { color:var(--low); }
 .delta { font-size:15px; font-weight:500; color:var(--muted); }
-.delta .up { color:#1f8a4c; }
-.delta .down { color:#d13c3c; }
+.delta .up { color:#59a14f; }
+.delta .down { color:#e15759; }
 .pct.none { font-size:22px; color:var(--muted); font-weight:500; }
 .hero.has-tank { display:grid; grid-template-columns:1fr 150px; padding:0; overflow:hidden; }
 .hero.has-tank .info { padding:16px; min-width:0; }

@@ -144,7 +144,7 @@ html[lang="en"] .hbars li { grid-template-columns:9em 1fr auto; }
 .hbars .fill { display:block; height:100%; background:var(--intl); border-radius:4px; }
 .hbars .val { text-align:right; white-space:nowrap; min-width:8.5em; }
 .hbars .val small { color:var(--muted); margin-left:6px; display:inline-block; min-width:4.6em; text-align:right; }
-.hbars .up { color:#1f8a4c; } .hbars .down { color:#d13c3c; }
+.hbars .up { color:#59a14f; } .hbars .down { color:#e15759; }
 .rt { margin-top:4px; }
 .rt th, .rt td { white-space:nowrap; }
 .rt td:nth-child(2) { white-space:normal; }

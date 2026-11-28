@@ -58,10 +58,10 @@ MAP = ROOT / "reservoir/taiwan-map.json"  # 本島縣市界（scripts/build_map.
 ISLANDS = [("連江縣", 24), ("金門縣", 134), ("澎湖縣", 244)]  # 離島畫成左上海面的小方塊（y 座標）
 
 CSS = """
-/* Tableau 10（scripts/theme.py）：出生紅、死亡青綠、男藍女粉、自然增減藍（橘色跟出生的紅線在深色模式太像，Shane 2026-11-03）；比年份的兩張圖同一年同一色：今年藍、去年橘、前年綠 */
-:root { --birth:#e15759; --birth-ln:#e15759; --death:#76b7b2; --male:#4e79a7; --female:#ff9da7; --ni:#4e79a7; --ni-op:.42; --y0:#4e79a7; --y1:#f28e2b; --y2:#59a14f; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --birth:#ee7a7c; --birth-ln:#ee7a7c; --death:#8ccbc6; --male:#7aa6d6; --female:#ffb3bb; --ni:#7aa6d6; --ni-op:.55; --y0:#7aa6d6; --y1:#f5a05a; --y2:#7cc26f; } }
-:root[data-theme="dark"] { --birth:#ee7a7c; --birth-ln:#ee7a7c; --death:#8ccbc6; --male:#7aa6d6; --female:#ffb3bb; --ni:#7aa6d6; --ni-op:.55; --y0:#7aa6d6; --y1:#f5a05a; --y2:#7cc26f; }
+/* Tableau 10（scripts/theme.py）：出生紅、死亡青綠、男藍女粉、自然增減藍（橘色跟出生的紅線在深色模式太像，Shane 2026-11-03）；跟前兩年比：今年用該圖的顏色、去年灰、前年灰色虛線 */
+:root { --birth:#e15759; --birth-ln:#e15759; --death:#76b7b2; --male:#4e79a7; --female:#ff9da7; --ni:#4e79a7; --ni-op:.42; --y0:#e15759; --y1:#bab0ac; --y2:#bab0ac; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --birth:#ee7a7c; --birth-ln:#ee7a7c; --death:#8ccbc6; --male:#7aa6d6; --female:#ffb3bb; --ni:#7aa6d6; --ni-op:.55; --y0:#ee7a7c; --y1:#bab0ac; --y2:#bab0ac; } }
+:root[data-theme="dark"] { --birth:#ee7a7c; --birth-ln:#ee7a7c; --death:#8ccbc6; --male:#7aa6d6; --female:#ffb3bb; --ni:#7aa6d6; --ni-op:.55; --y0:#ee7a7c; --y1:#bab0ac; --y2:#bab0ac; }
 .wrap { max-width:1840px; padding-inline:max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
 .top, .grid { display:grid; gap:12px; align-items:start; }
 .top > .box, .grid > .box { margin-top:12px; min-width:0; }
@@ -100,10 +100,10 @@ html[lang="en"] .pickpanel a { font-size:14px; padding:8px 4px; }
 @container (min-width:560px) { .duo { grid-template-columns:1fr 1fr 1fr; } .duo > .j-ni { grid-column:auto; border-top:0; padding-top:0; display:block; } .duo > .j-ni .yoy { padding-bottom:0; } .duo .v { font-size:clamp(24px,6.2cqi,52px); } }
 .bd .line.b { stroke:var(--birth-ln); stroke-width:3; }
 .bd .line.d { stroke:var(--death); stroke-width:3; }
-/* 跟前兩年比：今年藍（粗）、去年橘、前年綠（細），出生、死亡兩張圖一樣 */
+/* 跟前兩年比：今年該圖的顏色（粗）、去年灰、前年灰色虛線（細） */
 .bd .line.y0 { stroke:var(--y0); stroke-width:3; }
 .bd .line.y1 { stroke:var(--y1); stroke-width:2; }
-.bd .line.y2 { stroke:var(--y2); stroke-width:2; }
+.bd .line.y2 { stroke:var(--y2); stroke-width:2; stroke-dasharray:6 4; }
 .bd .dot.y0 { fill:var(--y0); }
 .bd .dot.b { fill:var(--birth-ln); }
 .bd .dot.d { fill:var(--death); }
@@ -122,7 +122,7 @@ html[lang="en"] .pickpanel a { font-size:14px; padding:8px 4px; }
 .legend .k.d { border-color:var(--death); }
 .legend .k.y0 { border-color:var(--y0); }
 .legend .k.y1 { border-color:var(--y1); }
-.legend .k.y2 { border-color:var(--y2); }
+.legend .k.y2 { border-color:var(--y2); border-top-style:dashed; }
 .legend .sq { width:12px; height:12px; border-radius:3px; display:inline-block; margin-left:8px; }
 .legend .sq:first-child { margin-left:0; }
 .tw .neg { color:var(--muted); }
@@ -400,6 +400,9 @@ def xlabels(X, labels):
     return out
 
 
+Y0 = {"b": "birth-ln", "d": "death", "g": "ni"}  # 跟前兩年比：今年那條線用這張圖的顏色，去年灰、前年灰色虛線（Shane 2026-11-27「我不要橘藍」）
+
+
 def box(title, legend, svg, aria, default_tip, extra=""):
     return (f'<section class="box"><h2>{title}</h2>{legend}<p class="tip">{e(default_tip)}</p>'
             f'<svg class="chart bd" viewBox="0 0 {W} {H}" role="img" aria-label="{e(aria)}">{svg}</svg>{extra}</section>')
@@ -547,7 +550,8 @@ def page_body(name, d):
             tips.append(tr(f"{i} 月{word}：", f"{MON[i - 1]} {word}: ", f"{i}月の{word}：", f"{i}월 {word}: ") + tr("、", ", ", "、", ", ").join(parts))
         labels = [(i - 1, tr(f"{i}月", MON[i - 1], f"{i}月", f"{i}월"), tr(str(i), MON[i - 1][0], str(i), str(i))) for i in range(1, 13)]  # 每個月都標；手機只標數字
         return box(title, (f'<p class="lead">{lead}</p>' if lead else "") + legend, lines_chart(12, series[::-1], labels, tips, with0=zero), tr(f"{where}{title}折線圖", f"{where}{title}", f"{where}{title}の折れ線グラフ", f"{where}{title} 꺾은선 그래프"),
-                   tr("滑過或點圖看每月數字", "Hover or tap the chart to see each month", "グラフにカーソルを合わせるかタップすると、各月の数値を表示", "그래프에 마우스를 올리거나 탭하면 월별 수치를 볼 수 있습니다"))
+                   tr("滑過或點圖看每月數字", "Hover or tap the chart to see each month", "グラフにカーソルを合わせるかタップすると、各月の数値を表示", "그래프에 마우스를 올리거나 탭하면 월별 수치를 볼 수 있습니다")).replace(
+                       '<section class="box">', f'<section class="box" style="--y0:var(--{Y0[cls]})">', 1)
 
     out = []
     # 1. 最近 12 個月出生 vs 死亡，自然增減（出生減死亡）是疊在後面的長條、看右軸
