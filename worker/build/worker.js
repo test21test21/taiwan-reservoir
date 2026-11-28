@@ -89,10 +89,10 @@ function build(dailyRows, hourlyRows, info) {
     let storage = reading(h.effectivewaterstoragecapacity);
     storage = storage !== null && storage >= 0 ? storage : null;
     const percent = storage !== null && capacity ? round2(storage / capacity * 100) : null;
-    const name = String(d.reservoirname || (info[id] || {})["\u6C34\u5EAB\u540D\u7A31"] || "").trim();
+    const name3 = String(d.reservoirname || (info[id] || {})["\u6C34\u5EAB\u540D\u7A31"] || "").trim();
     return {
       id,
-      name: name || null,
+      name: name3 || null,
       region: regionOf(id, info),
       purpose: (info[id] || {})["\u529F\u80FD"] || null,
       observed_at: ht ? ht.iso : null,
@@ -257,8 +257,8 @@ function header(text, key) {
   return m ? m[1] : "";
 }
 async function updateBirths(env, read2) {
-  const tw = new Date(Date.now() + 8 * 36e5);
-  const today = tw.toISOString().slice(0, 10);
+  const tw2 = new Date(Date.now() + 8 * 36e5);
+  const today = tw2.toISOString().slice(0, 10);
   let st = null;
   const so = await env.SITE.get(STATE);
   if (so) st = await so.json();
@@ -271,7 +271,7 @@ async function updateBirths(env, read2) {
       y++;
       m = 1;
     }
-    if (y * 100 + m > tw.getUTCFullYear() * 100 + tw.getUTCMonth() + 1) return "\u5DF2\u662F\u6700\u65B0\uFF1A" + last;
+    if (y * 100 + m > tw2.getUTCFullYear() * 100 + tw2.getUTCMonth() + 1) return "\u5DF2\u662F\u6700\u65B0\uFF1A" + last;
     st = { y, m, page: 1, pages: 1, agg: {}, tried: "" };
   }
   if (st.page === 1 && st.tried === today) return `${st.y}-${st.m} \u4ECA\u5929\u5DF2\u8A66\u904E\uFF0C\u660E\u5929\u518D\u8A66`;
@@ -415,8 +415,8 @@ async function pngPixels(data, maxY = Infinity) {
 function hue(r, g, b) {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
   if (mx === mn) return 0;
-  const d = mx - mn, rc = (mx - r) / d, gc = (mx - g) / d, bc = (mx - b) / d;
-  let h = r === mx ? bc - gc : g === mx ? 2 + rc - bc : 4 + gc - rc;
+  const d = mx - mn, rc = (mx - r) / d, gc = (mx - g) / d, bc2 = (mx - b) / d;
+  let h = r === mx ? bc2 - gc : g === mx ? 2 + rc - bc2 : 4 + gc - rc;
   h = h / 6;
   return h - Math.floor(h);
 }
@@ -434,7 +434,7 @@ async function countyLights(img) {
   const p = await pngPixels(img, maxY);
   if (!p || p[0] !== MAP_SIZE[0] || p[1] !== MAP_SIZE[1]) return null;
   const px = p[2], out = {};
-  for (const [name, [x, y]] of Object.entries(COUNTY_SEEDS)) {
+  for (const [name3, [x, y]] of Object.entries(COUNTY_SEEDS)) {
     const votes = {};
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const [r, g, b, a] = px(y + dy, x + dx);
@@ -444,7 +444,7 @@ async function countyLights(img) {
     }
     let best = null;
     for (const k in votes) if (best === null || votes[k] > votes[best]) best = k;
-    out[name] = best;
+    out[name3] = best;
   }
   return out;
 }
@@ -543,19 +543,19 @@ function fixed() {
   return FIXED;
 }
 function inflateSome(src, pos, win, budget) {
-  let ip = 0, bb2 = 0, bc = 0;
+  let ip = 0, bb2 = 0, bc2 = 0;
   const need = (n4) => {
-    while (bc < n4) {
-      bb2 |= (ip < src.length ? src[ip] : 0) << bc;
+    while (bc2 < n4) {
+      bb2 |= (ip < src.length ? src[ip] : 0) << bc2;
       ip++;
-      bc += 8;
+      bc2 += 8;
     }
   };
   const bits = (n4) => {
     need(n4);
     const v = bb2 & (1 << n4) - 1;
     bb2 >>>= n4;
-    bc -= n4;
+    bc2 -= n4;
     return v;
   };
   const sym = (h) => {
@@ -564,24 +564,24 @@ function inflateSome(src, pos, win, budget) {
     const L4 = e & 15;
     if (!L4) throw new Error("inflate: \u58DE\u6389\u7684\u8CC7\u6599");
     bb2 >>>= L4;
-    bc -= L4;
+    bc2 -= L4;
     return e >> 4;
   };
   const seek = (b) => {
     ip = b >>> 3;
     bb2 = 0;
-    bc = 0;
+    bc2 = 0;
     if (b & 7) bits(b & 7);
   };
-  const at = () => ip * 8 - bc;
+  const at = () => ip * 8 - bc2;
   const header2 = () => {
     const last = bits(1), type = bits(2);
     if (type === 0) {
-      bb2 >>>= bc & 7;
-      bc -= bc & 7;
-      ip -= bc >> 3;
+      bb2 >>>= bc2 & 7;
+      bc2 -= bc2 & 7;
+      ip -= bc2 >> 3;
       bb2 = 0;
-      bc = 0;
+      bc2 = 0;
       const left = src[ip] | src[ip + 1] << 8;
       ip += 4;
       return { last, type, left };
@@ -673,7 +673,7 @@ function inflateSome(src, pos, win, budget) {
   const np = blk && !done ? { bit: at(), hdr, left: blk.left || 0 } : { bit: at(), hdr: -1, left: 0 };
   return { out: out.slice(w0, op), pos: np, win: out.slice(Math.max(0, op - 32768), op), done };
 }
-function zipEntry(buf, name) {
+function zipEntry(buf, name3) {
   const u = new Uint8Array(buf), dv = new DataView(buf);
   let e = u.length - 22;
   while (e >= 0 && dv.getUint32(e, true) !== 101010256) e--;
@@ -683,20 +683,20 @@ function zipEntry(buf, name) {
   for (let i = 0; i < n4; i++) {
     const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
     const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
-    if (td.decode(u.subarray(p + 46, p + 46 + nl)) === name) {
+    if (td.decode(u.subarray(p + 46, p + 46 + nl)) === name3) {
       const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
       return { method, start, csize, usize };
     }
     p += 46 + nl + xl + cl;
   }
-  throw new Error("zip: \u6C92\u6709 " + name);
+  throw new Error("zip: \u6C92\u6709 " + name3);
 }
 
 // src/ods_rows.js
 var ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 var unent = (s) => s.indexOf("&") < 0 ? s : s.replace(/&(#x[0-9a-fA-F]+|#\d+|\w+);/g, (m, e) => e[0] === "#" ? String.fromCodePoint(e[1] === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENT[e] ?? m);
-var attr = (a, name) => {
-  const m = a.match(new RegExp("(?:^|\\s)" + name + '\\s*=\\s*"([^"]*)"'));
+var attr = (a, name3) => {
+  const m = a.match(new RegExp("(?:^|\\s)" + name3 + '\\s*=\\s*"([^"]*)"'));
   return m ? unent(m[1]) : null;
 };
 var strip = (s) => s.replace(/^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g, "");
@@ -710,7 +710,7 @@ function cells(inner) {
       if (cur && depth > 0) cur.text += m[5];
       continue;
     }
-    const close = m[1] === "/", name = m[2], self = m[4] === "/";
+    const close = m[1] === "/", name3 = m[2], self = m[4] === "/";
     if (close) {
       depth--;
       if (depth === 0 && cur) {
@@ -720,7 +720,7 @@ function cells(inner) {
       continue;
     }
     if (depth === 0) {
-      if (name === "table:table-cell" || name === "table:covered-table-cell") {
+      if (name3 === "table:table-cell" || name3 === "table:covered-table-cell") {
         cur = { a: m[3], text: "" };
         if (self) {
           push(row, cur);
@@ -810,27 +810,27 @@ function fmt(x, spec) {
     if (!m) throw new Error("fmt spec " + spec);
     SPECS.set(spec, m);
   }
-  const [, zero, width, comma, prec, type] = m;
+  const [, zero, width, comma2, prec, type] = m;
   let s, neg = x < 0 || Object.is(x, -0);
   if (type === "f" || type === "%") {
     const v = type === "%" ? x * 100 : x;
     s = fixed2(v, prec === void 0 ? 6 : Number(prec));
     neg = v > 0 || v === 0 && !Object.is(v, -0) ? false : v < 0 && Number(s.replace(/[^1-9]/g, "")) !== 0 ? true : Object.is(v, -0) || v < 0;
-    if (comma) {
+    if (comma2) {
       const [a, b] = s.split(".");
       s = group(a) + (b !== void 0 ? "." + b : "");
     }
     if (type === "%") s += "%";
   } else if (type === "g") {
     s = gfmt(Math.abs(x), prec === void 0 ? 6 : Math.max(1, Number(prec)));
-    if (comma) {
+    if (comma2) {
       const [a, b] = s.split(".");
       s = (a.includes("e") ? a : group(a)) + (b !== void 0 ? "." + b : "");
     }
   } else {
     if (!Number.isInteger(x)) throw new Error("fmt int " + x + " " + spec);
     s = String(Math.abs(x));
-    if (comma) s = group(s);
+    if (comma2) s = group(s);
   }
   if (neg) s = "-" + s;
   if (width && s.length < Number(width)) s = zero ? neg ? "-" + s.slice(1).padStart(Number(width) - 1, "0") : s.padStart(Number(width), "0") : s.padStart(Number(width));
@@ -1006,9 +1006,9 @@ function parseAirports(sheets) {
   const head = rows3.find((r) => r.length && r.some((c) => c.includes("\u81FA\u7063\u6843\u5712\u570B\u969B\u6A5F\u5834")));
   const cols = [];
   head.forEach((c, i) => {
-    const name = clean(c).replace(/^\d+\./, "");
-    if (name === "\u7E3D\u8A08") cols.push(["ALL", i]);
-    else if (name in AIRPORTS) cols.push([AIRPORTS[name], i]);
+    const name3 = clean(c).replace(/^\d+\./, "");
+    if (name3 === "\u7E3D\u8A08") cols.push(["ALL", i]);
+    else if (name3 in AIRPORTS) cols.push([AIRPORTS[name3], i]);
   });
   if (!rows3.some((r) => r.includes("\u5408\u8A08"))) throw new Error("\u88683 \u683C\u5F0F\u8B8A\u4E86\uFF08\u627E\u4E0D\u5230\u300C\u5408\u8A08\u300D\uFF09");
   const out = [];
@@ -1044,8 +1044,8 @@ function rocYear(rows3) {
 }
 function parseLoadfactor(sheets) {
   const out = [];
-  for (const [name, scope] of LF_SHEETS) {
-    const rows3 = sheets.get(name);
+  for (const [name3, scope] of LF_SHEETS) {
+    const rows3 = sheets.get(name3);
     if (!rows3 || !rows3.length) continue;
     const y = rocYear(rows3);
     let block = -1;
@@ -1116,8 +1116,8 @@ function periodOf(rows3) {
 }
 function parseRoutes(sheets) {
   const out = /* @__PURE__ */ new Map(), through = /* @__PURE__ */ new Map();
-  for (const [name, rows3] of sheets) {
-    const m = name.match(/^(\d+)(-\d)?(_\d)?$/);
+  for (const [name3, rows3] of sheets) {
+    const m = name3.match(/^(\d+)(-\d)?(_\d)?$/);
     if (!m || m[3]) continue;
     const scope = ROUTE_SCOPES[m[2] || ""];
     if (!scope) continue;
@@ -1260,8 +1260,8 @@ async function updateFlights(env, read2) {
       if (!version || !url) throw new Error(`\u6C11\u822A\u5C40 ${kind} \u7248\u672C\u8868\u770B\u4E0D\u61C2`);
       const raw = await env.SITE.head(`data/flights/raw/${kind}.ods`);
       const rawVer = raw && raw.customMetadata ? decodeURIComponent(raw.customMetadata.version || "") : "";
-      const parse2 = seen[kind] !== version || !(st.done || []).includes(kind);
-      if (parse2 || rawVer !== version) queue.push({ kind, version, url, parse: parse2, downloaded: rawVer === version });
+      const parse3 = seen[kind] !== version || !(st.done || []).includes(kind);
+      if (parse3 || rawVer !== version) queue.push({ kind, version, url, parse: parse3, downloaded: rawVer === version });
     }
     st.checked = today;
     const prev = st.queue || [];
@@ -1840,24 +1840,24 @@ var STATS = [
 function page(r, info, hist, alert, peers, updated, lang) {
   const en3 = lang === "en", ja3 = lang === "ja", ko3 = lang === "ko";
   const rid = r.id;
-  const name = trName(lang, r);
+  const name3 = trName(lang, r);
   const region = lang === "zh" ? r.region : T2(lang).REGIONS[r.region] !== void 0 ? T2(lang).REGIONS[r.region] : r.region;
   const when = en3 ? enTime(r.observed_at) || enDate(r.daily_date) : twTime(r.observed_at) || (r.daily_date || "").slice(5).replace(/-/g, "/");
   let title, desc, big, tank;
   if (ok(r)) {
     const p = r.percent, ps = fmt(p, ".1f");
     if (en3) {
-      title = `${name} Storage ${ps}% (${when}) | Taiwan Reservoir Levels`;
-      desc = `${name}, Taiwan, is at ${ps}% of capacity: ${volM(r.storage)} of ${volM(r.capacity)} million m\xB3 effective storage (observed ${when}). Updated hourly from Water Resources Agency open data.`;
+      title = `${name3} Storage ${ps}% (${when}) | Taiwan Reservoir Levels`;
+      desc = `${name3}, Taiwan, is at ${ps}% of capacity: ${volM(r.storage)} of ${volM(r.capacity)} million m\xB3 effective storage (observed ${when}). Updated hourly from Water Resources Agency open data.`;
     } else if (ja3) {
-      title = `${name}\u306E\u8CAF\u6C34\u7387 ${ps}%\uFF08${when} \u66F4\u65B0\uFF09\uFF5C\u53F0\u6E7E\u30C0\u30E0\u8CAF\u6C34\u7387`;
-      desc = `\u53F0\u6E7E\u30FB${name}\u306E\u73FE\u5728\u306E\u8CAF\u6C34\u7387\u306F ${ps}%\u3001\u6709\u52B9\u8CAF\u6C34\u91CF ${vol(r.storage)} \u4E07m\xB3\u3001\u6709\u52B9\u8CAF\u6C34\u5BB9\u91CF ${vol(r.capacity)} \u4E07m\xB3\uFF08${when} \u89B3\u6E2C\uFF09\u3002\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u304B\u3089\u6BCE\u6642\u66F4\u65B0\u3002`;
+      title = `${name3}\u306E\u8CAF\u6C34\u7387 ${ps}%\uFF08${when} \u66F4\u65B0\uFF09\uFF5C\u53F0\u6E7E\u30C0\u30E0\u8CAF\u6C34\u7387`;
+      desc = `\u53F0\u6E7E\u30FB${name3}\u306E\u73FE\u5728\u306E\u8CAF\u6C34\u7387\u306F ${ps}%\u3001\u6709\u52B9\u8CAF\u6C34\u91CF ${vol(r.storage)} \u4E07m\xB3\u3001\u6709\u52B9\u8CAF\u6C34\u5BB9\u91CF ${vol(r.capacity)} \u4E07m\xB3\uFF08${when} \u89B3\u6E2C\uFF09\u3002\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u304B\u3089\u6BCE\u6642\u66F4\u65B0\u3002`;
     } else if (ko3) {
-      title = `${name} \uC800\uC218\uC728 ${ps}% (${when} \uC5C5\uB370\uC774\uD2B8) | \uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728`;
-      desc = `\uB300\uB9CC ${name}\uC758 \uD604\uC7AC \uC800\uC218\uC728\uC740 ${ps}%, \uC720\uD6A8\uC800\uC218\uB7C9 ${vol(r.storage)}\uB9CC m\xB3, \uC720\uD6A8\uC800\uC218\uC6A9\uB7C9 ${vol(r.capacity)}\uB9CC m\xB3(${when} \uAD00\uCE21). \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130\uB85C \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8.`;
+      title = `${name3} \uC800\uC218\uC728 ${ps}% (${when} \uC5C5\uB370\uC774\uD2B8) | \uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728`;
+      desc = `\uB300\uB9CC ${name3}\uC758 \uD604\uC7AC \uC800\uC218\uC728\uC740 ${ps}%, \uC720\uD6A8\uC800\uC218\uB7C9 ${vol(r.storage)}\uB9CC m\xB3, \uC720\uD6A8\uC800\uC218\uC6A9\uB7C9 ${vol(r.capacity)}\uB9CC m\xB3(${when} \uAD00\uCE21). \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130\uB85C \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8.`;
     } else {
-      title = `${name}\u84C4\u6C34\u7387 ${ps}%\uFF08${when} \u66F4\u65B0\uFF09\uFF5C\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5`;
-      desc = `${name}\u76EE\u524D\u84C4\u6C34\u7387 ${ps}%\uFF0C\u6709\u6548\u84C4\u6C34\u91CF ${vol(r.storage)} \u842C\u7ACB\u65B9\u516C\u5C3A\uFF0C\u6709\u6548\u5BB9\u91CF ${vol(r.capacity)} \u842C\u7ACB\u65B9\u516C\u5C3A\uFF08${when} \u89C0\u6E2C\uFF09\u3002\u6BCF\u5C0F\u6642\u66F4\u65B0\uFF0C\u8CC7\u6599\u4F86\u81EA\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u3002`;
+      title = `${name3}\u84C4\u6C34\u7387 ${ps}%\uFF08${when} \u66F4\u65B0\uFF09\uFF5C\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5`;
+      desc = `${name3}\u76EE\u524D\u84C4\u6C34\u7387 ${ps}%\uFF0C\u6709\u6548\u84C4\u6C34\u91CF ${vol(r.storage)} \u842C\u7ACB\u65B9\u516C\u5C3A\uFF0C\u6709\u6548\u5BB9\u91CF ${vol(r.capacity)} \u842C\u7ACB\u65B9\u516C\u5C3A\uFF08${when} \u89C0\u6E2C\uFF09\u3002\u6BCF\u5C0F\u6642\u66F4\u65B0\uFF0C\u8CC7\u6599\u4F86\u81EA\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u3002`;
     }
     const today = (r.observed_at || "").slice(0, 10);
     const prev = hist.filter((x) => x.percent && x.date < today);
@@ -1874,20 +1874,20 @@ function page(r, info, hist, alert, peers, updated, lang) {
   } else {
     let msg;
     if (en3) {
-      title = `${name} Live Conditions | Taiwan Reservoir Levels`;
-      desc = `Water level, inflow and facts for ${name}, Taiwan. Updated hourly from Water Resources Agency open data.`;
+      title = `${name3} Live Conditions | Taiwan Reservoir Levels`;
+      desc = `Water level, inflow and facts for ${name3}, Taiwan. Updated hourly from Water Resources Agency open data.`;
       msg = r.suspect ? "The official figure looks wrong, so storage % is hidden for now" : "The Water Resources Agency doesn't publish a storage % for this reservoir";
     } else if (ja3) {
-      title = `${name}\u306E\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u6C34\u60C5\uFF5C\u53F0\u6E7E\u30C0\u30E0\u8CAF\u6C34\u7387`;
-      desc = `\u53F0\u6E7E\u30FB${name}\u306E\u6C34\u4F4D\u3001\u6D41\u5165\u91CF\u3001\u57FA\u672C\u30C7\u30FC\u30BF\u3002\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u304B\u3089\u6BCE\u6642\u66F4\u65B0\u3002`;
+      title = `${name3}\u306E\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u6C34\u60C5\uFF5C\u53F0\u6E7E\u30C0\u30E0\u8CAF\u6C34\u7387`;
+      desc = `\u53F0\u6E7E\u30FB${name3}\u306E\u6C34\u4F4D\u3001\u6D41\u5165\u91CF\u3001\u57FA\u672C\u30C7\u30FC\u30BF\u3002\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u306E\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u304B\u3089\u6BCE\u6642\u66F4\u65B0\u3002`;
       msg = r.suspect ? "\u516C\u5F0F\u5024\u306B\u8AA4\u308A\u306E\u53EF\u80FD\u6027\u304C\u3042\u308B\u305F\u3081\u3001\u8CAF\u6C34\u7387\u3092\u4E00\u6642\u7684\u306B\u8868\u793A\u3057\u3066\u3044\u307E\u305B\u3093" : "\u6C34\u5229\u7F72\u306F\u3053\u306E\u30C0\u30E0\u306E\u8CAF\u6C34\u7387\u3092\u516C\u8868\u3057\u3066\u3044\u307E\u305B\u3093";
     } else if (ko3) {
-      title = `${name} \uC2E4\uC2DC\uAC04 \uC218\uBB38 \uD604\uD669 | \uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728`;
-      desc = `\uB300\uB9CC ${name}\uC758 \uC218\uC704, \uC720\uC785\uB7C9, \uAE30\uBCF8 \uC815\uBCF4. \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130\uB85C \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8.`;
+      title = `${name3} \uC2E4\uC2DC\uAC04 \uC218\uBB38 \uD604\uD669 | \uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728`;
+      desc = `\uB300\uB9CC ${name3}\uC758 \uC218\uC704, \uC720\uC785\uB7C9, \uAE30\uBCF8 \uC815\uBCF4. \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130\uB85C \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8.`;
       msg = r.suspect ? "\uACF5\uC2DD \uC218\uCE58\uC5D0 \uC624\uB958 \uAC00\uB2A5\uC131\uC774 \uC788\uC5B4 \uC800\uC218\uC728\uC744 \uC7A0\uC2DC \uD45C\uC2DC\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4" : "\uC218\uB9AC\uC11C\uB294 \uC774 \uC800\uC218\uC9C0\uC758 \uC800\uC218\uC728\uC744 \uACF5\uAC1C\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4";
     } else {
-      title = `${name}\u5373\u6642\u6C34\u60C5\uFF5C\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5`;
-      desc = `${name}\u7684\u6C34\u4F4D\u3001\u9032\u51FA\u6C34\u91CF\u8207\u57FA\u672C\u8CC7\u6599\uFF0C\u6BCF\u5C0F\u6642\u66F4\u65B0\uFF0C\u8CC7\u6599\u4F86\u81EA\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u3002`;
+      title = `${name3}\u5373\u6642\u6C34\u60C5\uFF5C\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5`;
+      desc = `${name3}\u7684\u6C34\u4F4D\u3001\u9032\u51FA\u6C34\u91CF\u8207\u57FA\u672C\u8CC7\u6599\uFF0C\u6BCF\u5C0F\u6642\u66F4\u65B0\uFF0C\u8CC7\u6599\u4F86\u81EA\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u3002`;
       msg = r.suspect ? "\u5B98\u65B9\u6578\u5B57\u7591\u4F3C\u6709\u8AA4\uFF0C\u66AB\u4E0D\u986F\u793A\u84C4\u6C34\u7387" : "\u6C34\u5229\u7F72\u76EE\u524D\u6C92\u6709\u63D0\u4F9B\u9019\u5EA7\u6C34\u5EAB\u7684\u84C4\u6C34\u7387";
     }
     big = `<div class="pct none">${msg}</div>`;
@@ -1930,13 +1930,13 @@ function page(r, info, hist, alert, peers, updated, lang) {
     if (info && !["", "\u2026"].includes(sv("\u58E9\u5830\u9AD8"))) rows3 += `<tr><th>${L(lang, "", "Dam height", "\u5824\u9AD8", "\uB310 \uB192\uC774")}</th><td>${esc(sv("\u58E9\u5830\u9AD8"))} m</td></tr>`;
     const purpose = truthy((info || {})["\u529F\u80FD"]) ? info["\u529F\u80FD"] : r.purpose;
     if (truthy(purpose)) rows3 += `<tr><th>${L(lang, "", "Purpose", "\u76EE\u7684", "\uC6A9\uB3C4")}</th><td>${esc(purposes(lang, purpose))}</td></tr>`;
-    if (rows3) facts = `<section class="box"><h2>${L(lang, "", `About ${esc(name)}`, `${esc(name)}\u306E\u57FA\u672C\u30C7\u30FC\u30BF`, `${esc(name)} \uAE30\uBCF8 \uC815\uBCF4`)}</h2><table>${rows3}</table></section>`;
+    if (rows3) facts = `<section class="box"><h2>${L(lang, "", `About ${esc(name3)}`, `${esc(name3)}\u306E\u57FA\u672C\u30C7\u30FC\u30BF`, `${esc(name3)} \uAE30\uBCF8 \uC815\uBCF4`)}</h2><table>${rows3}</table></section>`;
   } else if (info && Object.keys(info).length) {
     let rows3 = INFO_FIELDS.filter(([k]) => !["", "\u2026"].includes(sv(k))).map(([k, lbl]) => `<tr><th>${lbl}</th><td>${esc(sv(k))}</td></tr>`).join("");
     if (truthy(r.purpose) && !("\u529F\u80FD" in info)) rows3 += `<tr><th>\u7528\u9014</th><td>${esc(r.purpose)}</td></tr>`;
-    facts = `<section class="box"><h2>${esc(name)}\u57FA\u672C\u8CC7\u6599</h2><table>${rows3}</table></section>`;
+    facts = `<section class="box"><h2>${esc(name3)}\u57FA\u672C\u8CC7\u6599</h2><table>${rows3}</table></section>`;
   } else if (truthy(r.purpose)) {
-    facts = `<section class="box"><h2>${esc(name)}\u57FA\u672C\u8CC7\u6599</h2><table><tr><th>\u7528\u9014</th><td>${esc(r.purpose)}</td></tr></table></section>`;
+    facts = `<section class="box"><h2>${esc(name3)}\u57FA\u672C\u8CC7\u6599</h2><table><tr><th>\u7528\u9014</th><td>${esc(r.purpose)}</td></tr></table></section>`;
   }
   let others = peers.filter((x) => x.id !== rid).map((x) => `<li><a href="../${x.id}/">${esc(trName(lang, x))}</a>` + (ok(x) ? `<span>${fmt(x.percent, ".1f")}%</span>` : "") + "</li>").join("");
   if (others) {
@@ -1946,28 +1946,28 @@ function page(r, info, hist, alert, peers, updated, lang) {
   let top, cta, foot;
   if (en3) {
     top = `<nav class="crumb"><a href="../">Taiwan reservoirs</a> \u203A ${esc(region)}</nav>
-  <h1>${esc(name)}</h1>
+  <h1>${esc(name3)}</h1>
   <p class="lead">${esc(region)} \xB7 observed ${esc(when)} \xB7 updated ${esc(updated)}</p>`;
     cta = "See all reservoirs on the map";
     foot = `<div>Source: Water Resources Agency (WRA), Ministry of Economic Affairs, open data (hourly reservoir conditions, daily operations, reservoir facts); updated hourly. Storage % = effective storage \xF7 effective capacity. 1 million m\xB3 = 1 billion litres.</div>
     <div>${FOOT[lang]}</div>`;
   } else if (ja3) {
     top = `<nav class="crumb"><a href="../../">Taiwan Data \u53F0\u6E7E\u30C7\u30FC\u30BF</a> \u203A <a href="../">\u53F0\u6E7E\u306E\u30C0\u30E0\u8CAF\u6C34\u7387</a> \u203A ${esc(region)}</nav>
-  <h1>${esc(name)}\u306E\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u8CAF\u6C34\u7387</h1>
+  <h1>${esc(name3)}\u306E\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u8CAF\u6C34\u7387</h1>
   <p class="lead">${esc(region)}\u30FB${esc(when)} \u89B3\u6E2C\u30FB\u66F4\u65B0 ${esc(updated)}</p>`;
     cta = "\u53F0\u6E7E\u5168\u4F53\u306E\u30C0\u30E0\u5730\u56F3\u3092\u898B\u308B";
     foot = `<div>\u51FA\u5178\uFF1A\u7D4C\u6E08\u90E8\u6C34\u5229\u7F72\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\uFF08\u30C0\u30E0\u6C34\u60C5\u30C7\u30FC\u30BF\u3001\u30C0\u30E0\u65E5\u5831\u3001\u30C0\u30E0\u57FA\u672C\u30C7\u30FC\u30BF\uFF09\u3001\u6BCE\u6642\u66F4\u65B0\u3002\u8CAF\u6C34\u7387\uFF1D\u6709\u52B9\u8CAF\u6C34\u91CF \xF7 \u6709\u52B9\u8CAF\u6C34\u5BB9\u91CF\u30021\u4E07m\xB3\u306F\u7D041\u4E07\u30C8\u30F3\u306E\u6C34\u3067\u3059\u3002</div>
     <div>${FOOT[lang]}</div>`;
   } else if (ko3) {
     top = `<nav class="crumb"><a href="../../">Taiwan Data \uB300\uB9CC \uB370\uC774\uD130</a> \u203A <a href="../">\uB300\uB9CC \uC800\uC218\uC9C0 \uC800\uC218\uC728</a> \u203A ${esc(region)}</nav>
-  <h1>${esc(name)} \uC2E4\uC2DC\uAC04 \uC800\uC218\uC728</h1>
+  <h1>${esc(name3)} \uC2E4\uC2DC\uAC04 \uC800\uC218\uC728</h1>
   <p class="lead">${esc(region)} \xB7 ${esc(when)} \uAD00\uCE21 \xB7 \uC5C5\uB370\uC774\uD2B8 ${esc(updated)}</p>`;
     cta = "\uB300\uB9CC \uC804\uCCB4 \uC800\uC218\uC9C0 \uC9C0\uB3C4 \uBCF4\uAE30";
     foot = `<div>\uCD9C\uCC98: \uACBD\uC81C\uBD80 \uC218\uB9AC\uC11C \uACF5\uACF5\uB370\uC774\uD130(\uC800\uC218\uC9C0 \uC218\uBB38 \uB370\uC774\uD130, \uC800\uC218\uC9C0 \uC77C\uC77C \uC6B4\uC601 \uD604\uD669, \uC800\uC218\uC9C0 \uAE30\uBCF8 \uB370\uC774\uD130), \uB9E4\uC2DC\uAC04 \uC5C5\uB370\uC774\uD2B8. \uC800\uC218\uC728 = \uC720\uD6A8\uC800\uC218\uB7C9 \xF7 \uC720\uD6A8\uC800\uC218\uC6A9\uB7C9. 1\uB9CC m\xB3\uB294 \uBB3C \uC57D 1\uB9CC \uD1A4\uC785\uB2C8\uB2E4.</div>
     <div>${FOOT[lang]}</div>`;
   } else {
     top = `<nav class="crumb"><a href="../../">Taiwan Data \u53F0\u7063\u6578\u64DA</a> \u203A <a href="../">\u53F0\u7063\u6C34\u5EAB\u6C34\u60C5</a> \u203A ${esc(region)}</nav>
-  <h1>${esc(name)}\u5373\u6642\u84C4\u6C34\u7387</h1>
+  <h1>${esc(name3)}\u5373\u6642\u84C4\u6C34\u7387</h1>
   <p class="lead">${esc(region)}\u30FB${esc(when)} \u89C0\u6E2C\u30FB\u8CC7\u6599\u66F4\u65B0 ${esc(updated)}</p>`;
     cta = "\u770B\u5168\u53F0\u6C34\u5EAB\u5730\u5716";
     foot = `<div>\u8CC7\u6599\u4F86\u6E90\uFF1A\u7D93\u6FDF\u90E8\u6C34\u5229\u7F72\u958B\u653E\u8CC7\u6599\uFF08\u6C34\u5EAB\u6C34\u60C5\u8CC7\u6599\u3001\u6C34\u5EAB\u6BCF\u65E5\u71DF\u904B\u72C0\u6CC1\u3001\u6C34\u5EAB\u57FA\u672C\u8CC7\u6599\uFF09\uFF0C\u6BCF\u5C0F\u6642\u66F4\u65B0\u3002\u84C4\u6C34\u7387\uFF1D\u6709\u6548\u84C4\u6C34\u91CF \xF7 \u6709\u6548\u5BB9\u91CF\uFF0C1 \u842C\u7ACB\u65B9\u516C\u5C3A\u7D04\u7B49\u65BC 1 \u842C\u5678\u6C34\u3002</div>
@@ -2342,7 +2342,7 @@ function bdChart(months, b, d, labels, tips) {
   svg += tips.map((t, i) => `<rect x="${f1(X(i) - slot / 2)}" y="${T3}" width="${f1(slot)}" height="${H - T3 - B}" class="hit" tabindex="0" data-tip="${esc(t)}"/>`).join("");
   return svg;
 }
-function pageBody(name, d) {
+function pageBody(name3, d) {
   const months = Object.keys(d).sort();
   const last = months[months.length - 1];
   const y = parseInt(last.slice(0, 4), 10), m = parseInt(last.slice(5), 10);
@@ -2362,7 +2362,7 @@ function pageBody(name, d) {
     const ni = `<div class="j-ni"><div class="k"><i style="background:var(--ni)"></i>${tr("\u81EA\u7136\u589E\u6E1B", "Natural change", "\u81EA\u7136\u5897\u6E1B", "\uC790\uC5F0 \uC99D\uAC10")}</div><div class="v"><span class="j-v">${signed(v)}</span><small>${tr("\u4EBA", "", "\u4EBA", "\uBA85")}</small></div><div class="sex">${tr("\u51FA\u751F\u6E1B\u6B7B\u4EA1", "Births \u2212 deaths", "\u51FA\u751F\uFF0D\u6B7B\u4EA1", "\uCD9C\uC0DD\u2212\uC0AC\uB9DD")}</div><div class="yoy"${pv !== null ? "" : " hidden"}>${cmpNi} <b class="j-yoy">${pv !== null ? signed(pv) : ""}</b></div></div>`;
     return `<div class="duo">${one2(tr("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD"), "birth", births(a2), la2 && births(la2), a2.slice(0, 2))}${one2(tr("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD"), "death", deaths(a2), la2 && deaths(la2), a2.slice(2, 4))}${ni}</div>`;
   }
-  const where2 = name === "\u5168\u53F0" ? "" : cname(name) + (S.JA ? "\u306E" : " ");
+  const where2 = name3 === "\u5168\u53F0" ? "" : cname(name3) + (S.JA ? "\u306E" : " ");
   const pick = months.slice(-36).reverse();
   const opts = pick.map((mm) => `<option value="${mm}"${mm === last ? " selected" : ""}>${ymLabel(mm)}</option>`).join("");
   const hero = duo(a, la, tr("\u53BB\u5E74\u540C\u6708", "YoY", "\u524D\u5E74\u540C\u6708\u6BD4", "\uC804\uB144 \uB3D9\uC6D4 \uB300\uBE44"), tr("\u53BB\u5E74\u540C\u6708", "Same month last year", "\u524D\u5E74\u540C\u6708", "\uC804\uB144 \uB3D9\uC6D4"));
@@ -2481,55 +2481,55 @@ function picker(current, prefix) {
   const groups = `<div class="g">${a("\u5168\u53F0", prefix || "./")}</div>` + REGIONS.map(([r, cs]) => `<h4>${tr(r, REGIONS_EN[r], r, REGIONS_KO[r])}</h4><div class="g">` + cs.map((c) => a(c, `${prefix}${SLUG[c]}/`)).join("") + "</div>").join("");
   return `<div class="pick"><button type="button" id="pickbtn" aria-expanded="false" aria-controls="pickpanel">${cname(current)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><small>${tr("\u63DB\u7E23\u5E02", "Change county", "\u770C\u30FB\u5E02\u3092\u5909\u66F4", "\uC2DC\xB7\uD604 \uBCC0\uACBD")}</small></button><nav class="pickpanel" id="pickpanel" aria-label="${tr("\u9078\u7E23\u5E02", "Choose county", "\u770C\u30FB\u5E02\u3092\u9078\u629E", "\uC2DC\xB7\uD604 \uC120\uD0DD")}" hidden>${groups}</nav></div>`;
 }
-function pageData(data, pop, name) {
+function pageData(data, pop, name3) {
   const months = Object.keys(data["\u5168\u53F0"]).sort().slice(-48);
   const pack = (dd) => months.map((mm) => dd[mm] === void 0 ? null : dd[mm]);
   const c = {}, p = {};
   for (const [k] of COUNTIES) c[k] = pack(data[k] || {});
   for (const [k] of COUNTIES) p[k] = months.map((mm) => pop[k] && pop[k][mm] !== void 0 ? pop[k][mm] : null);
-  return JSON.stringify({ m: months, t: pack(data[name]), c, p });
+  return JSON.stringify({ m: months, t: pack(data[name3]), c, p });
 }
-function page2(shapes, data, pop, name, slug) {
-  const { top, out: blocks, last, a, cy } = pageBody(name, data[name]);
+function page2(shapes, data, pop, name3, slug) {
+  const { top, out: blocks, last, a, cy } = pageBody(name3, data[name3]);
   const y = parseInt(last.slice(0, 4), 10), m = parseInt(last.slice(5), 10);
   const path = `births/${slug ? slug + "/" : ""}`;
   const url = `${SITE}/${PREFIX2[S.LANG]}${path}`;
   const L_ = ymLabel(last);
   let title, desc, foot, where2;
   if (S.EN) {
-    where2 = name === "\u5168\u53F0" ? "Taiwan" : `${cname(name)}, Taiwan`;
+    where2 = name3 === "\u5168\u53F0" ? "Taiwan" : `${cname(name3)}, Taiwan`;
     title = `${where2} Births and Deaths, ${L_}: ${n2(births(a))} Births, ${n2(deaths(a))} Deaths | Taiwan Vital Statistics`;
     desc = `Taiwan vital statistics from the Ministry of the Interior: ${where2} recorded ${n2(births(a))} births and ${n2(deaths(a))} deaths in ${L_}.` + (cy ? ` Jan\u2013${MON4[m - 1]} ${y}: ${n2(births(cy))} births, ${n2(deaths(cy))} deaths.` : "") + " Natural change (births minus deaths), comparison with the past two years, and a county map.";
     foot = "<div>Source: Department of Household Registration, Ministry of the Interior, open data (monthly births and deaths by village, added up here by county and for all of Taiwan). Figures are by month of registration, not the month of birth or death. Checked daily; usually published early in the following month.</div>\n    <div>An independent site, not affiliated with the government. All figures come from government open data.</div>";
   } else if (S.JA) {
-    where2 = name === "\u5168\u53F0" ? "\u53F0\u6E7E" : `\u53F0\u6E7E\u30FB${cname(name)}`;
+    where2 = name3 === "\u5168\u53F0" ? "\u53F0\u6E7E" : `\u53F0\u6E7E\u30FB${cname(name3)}`;
     title = `${where2}\u306E\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\uFF1A${L_}\u306F\u51FA\u751F ${n2(births(a))}\u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(a))}\u4EBA\uFF5C\u53F0\u6E7E\u306E\u4EBA\u53E3\u52D5\u614B\u7D71\u8A08`;
     desc = `\u5185\u653F\u90E8\u6238\u653F\u53F8\u306E\u6700\u65B0\u7D71\u8A08\uFF1A${L_}\u306E${where2}\u306E\u51FA\u751F\u6570\u306F ${n2(births(a))}\u4EBA\u3001\u6B7B\u4EA1\u6570\u306F ${n2(deaths(a))}\u4EBA\u3002` + (cy ? `${y}\u5E741\uFF5E${m}\u6708\u306E\u7D2F\u8A08\u306F\u51FA\u751F ${n2(births(cy))}\u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(cy))}\u4EBA\u3002` : "") + "\u81EA\u7136\u5897\u6E1B\uFF08\u51FA\u751F\uFF0D\u6B7B\u4EA1\uFF09\u3001\u904E\u53BB2\u5E74\u3068\u306E\u6BD4\u8F03\u3001\u770C\u30FB\u5E02\u5225\u306E\u5730\u56F3\u3002";
     foot = `<div>\u51FA\u5178\uFF1A\u5185\u653F\u90E8\u6238\u653F\u53F8\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u300C\u52D5\u614B\u8CC7\u6599\u7D71\u8A08\u8868\u300D\uFF08\u6751\u91CC\u5225\u306E\u6BCE\u6708\u306E\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\u3092\u3001\u672C\u30B5\u30A4\u30C8\u3067\u770C\u30FB\u5E02\u5225\u3068\u53F0\u6E7E\u5168\u4F53\u306B\u96C6\u8A08\uFF09\u3002\u6570\u5024\u306F\u6238\u7C4D\u767B\u9332\u306E\u6708\u306B\u3088\u308B\u3082\u306E\u3067\u3001\u5B9F\u969B\u306B\u51FA\u751F\u30FB\u6B7B\u4EA1\u3057\u305F\u6708\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002\u6BCE\u65E5\u78BA\u8A8D\u3057\u3066\u304A\u308A\u3001\u901A\u5E38\u306F\u7FCC\u6708\u4E0A\u65EC\u306B\u524D\u6708\u5206\u304C\u767A\u8868\u3055\u308C\u307E\u3059\u3002</div>
     <div>${C2.ja.FOOT}</div>`;
   } else if (S.KO) {
-    where2 = name === "\u5168\u53F0" ? "\uB300\uB9CC" : `\uB300\uB9CC ${cname(name)}`;
+    where2 = name3 === "\u5168\u53F0" ? "\uB300\uB9CC" : `\uB300\uB9CC ${cname(name3)}`;
     title = `${where2} \uCD9C\uC0DD\xB7\uC0AC\uB9DD\uC790 \uC218: ${L_} \uCD9C\uC0DD ${n2(births(a))}\uBA85, \uC0AC\uB9DD ${n2(deaths(a))}\uBA85 | \uB300\uB9CC \uC778\uAD6C \uB3D9\uD0DC \uD1B5\uACC4`;
     desc = `\uB0B4\uC815\uBD80 \uD638\uC815\uC0AC \uCD5C\uC2E0 \uD1B5\uACC4: ${L_} ${where2}\uC758 \uCD9C\uC0DD\uC544 \uC218\uB294 ${n2(births(a))}\uBA85, \uC0AC\uB9DD\uC790 \uC218\uB294 ${n2(deaths(a))}\uBA85.` + (cy ? ` ${y}\uB144 1~${m}\uC6D4 \uB204\uACC4\uB294 \uCD9C\uC0DD ${n2(births(cy))}\uBA85, \uC0AC\uB9DD ${n2(deaths(cy))}\uBA85.` : "") + " \uC790\uC5F0 \uC99D\uAC10(\uCD9C\uC0DD\u2212\uC0AC\uB9DD), \uCD5C\uADFC 2\uB144\uACFC\uC758 \uBE44\uAD50, \uC2DC\xB7\uD604\uBCC4 \uC9C0\uB3C4.";
     foot = `<div>\uCD9C\uCC98: \uB0B4\uC815\uBD80 \uD638\uC815\uC0AC \uACF5\uACF5\uB370\uC774\uD130 \u300C\uB3D9\uD0DC\uC790\uB8CC\uD1B5\uACC4\uD45C\u300D(\uCD0C\uB9AC\uBCC4 \uC6D4\uAC04 \uCD9C\uC0DD\xB7\uC0AC\uB9DD\uC790 \uC218\uB97C \uC774 \uC0AC\uC774\uD2B8\uC5D0\uC11C \uC2DC\xB7\uD604\uBCC4\uACFC \uB300\uB9CC \uC804\uCCB4\uB85C \uD569\uC0B0). \uC218\uCE58\uB294 \uD638\uC801 \uB4F1\uB85D \uC6D4 \uAE30\uC900\uC774\uBA70 \uC2E4\uC81C \uCD9C\uC0DD\xB7\uC0AC\uB9DD \uC6D4\uC774 \uC544\uB2D9\uB2C8\uB2E4. \uB9E4\uC77C \uD655\uC778\uD558\uBA70, \uBCF4\uD1B5 \uB2E4\uC74C \uB2EC \uCD08\uC5D0 \uC804\uC6D4\uBD84\uC774 \uBC1C\uD45C\uB429\uB2C8\uB2E4.</div>
     <div>${C2.ko.FOOT}</div>`;
   } else {
-    where2 = name === "\u5168\u53F0" ? "\u53F0\u7063" : name;
+    where2 = name3 === "\u5168\u53F0" ? "\u53F0\u7063" : name3;
     title = `${where2}\u51FA\u751F\u8207\u6B7B\u4EA1\u4EBA\u6578\uFF1A${L_}\u51FA\u751F ${n2(births(a))} \u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(a))} \u4EBA\uFF5CTaiwan Data \u53F0\u7063\u6578\u64DA`;
-    desc = `\u5167\u653F\u90E8\u6236\u653F\u53F8\u6700\u65B0\u7D71\u8A08\uFF1A${L_}${name === "\u5168\u53F0" ? "\u5168\u53F0" : name}\u51FA\u751F ${n2(births(a))} \u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(a))} \u4EBA\u3002` + (cy ? `${y} \u5E74 1\uFF5E${m} \u6708\u7D2F\u8A08\u51FA\u751F ${n2(births(cy))} \u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(cy))} \u4EBA\u3002` : "") + "\u81EA\u7136\u589E\u6E1B\uFF08\u51FA\u751F\u6E1B\u6B7B\u4EA1\uFF09\u3001\u8DDF\u524D\u5169\u5E74\u6BD4\u8F03\u3001\u5404\u7E23\u5E02\u5730\u5716\u3002";
+    desc = `\u5167\u653F\u90E8\u6236\u653F\u53F8\u6700\u65B0\u7D71\u8A08\uFF1A${L_}${name3 === "\u5168\u53F0" ? "\u5168\u53F0" : name3}\u51FA\u751F ${n2(births(a))} \u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(a))} \u4EBA\u3002` + (cy ? `${y} \u5E74 1\uFF5E${m} \u6708\u7D2F\u8A08\u51FA\u751F ${n2(births(cy))} \u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(cy))} \u4EBA\u3002` : "") + "\u81EA\u7136\u589E\u6E1B\uFF08\u51FA\u751F\u6E1B\u6B7B\u4EA1\uFF09\u3001\u8DDF\u524D\u5169\u5E74\u6BD4\u8F03\u3001\u5404\u7E23\u5E02\u5730\u5716\u3002";
     foot = "<div>\u8CC7\u6599\u4F86\u6E90\uFF1A\u5167\u653F\u90E8\u6236\u653F\u53F8\u958B\u653E\u8CC7\u6599\u300C\u52D5\u614B\u8CC7\u6599\u7D71\u8A08\u8868\u300D\uFF08\u5404\u6751\u91CC\u6BCF\u6708\u51FA\u751F\u3001\u6B7B\u4EA1\u6578\uFF0C\u672C\u7AD9\u52A0\u7E3D\u6210\u7E23\u5E02\u8207\u5168\u53F0\uFF09\u3002\u6578\u5B57\u4F9D\u6236\u7C4D\u767B\u8A18\u6708\u4EFD\u8A08\u7B97\uFF0C\u4E0D\u662F\u5BE6\u969B\u51FA\u751F\u6216\u6B7B\u4EA1\u7684\u6708\u4EFD\uFF1B\u6BCF\u5929\u6AA2\u67E5\u4E00\u6B21\uFF0C\u901A\u5E38\u6BCF\u6708\u4E0A\u65EC\u516C\u5E03\u4E0A\u500B\u6708\u3002</div>\n    <div>\u672C\u7AD9\u70BA\u500B\u4EBA\u7D93\u71DF\uFF0C\u975E\u653F\u5E9C\u7DB2\u7AD9\uFF1B\u6240\u6709\u6578\u64DA\u7686\u4F86\u81EA\u653F\u5E9C\u958B\u653E\u8CC7\u6599\u3002</div>";
   }
   const prefix = slug ? "../" : "";
-  const extra = mapBox(shapes, data, last, name, prefix);
+  const extra = mapBox(shapes, data, last, name3, prefix);
   const wrap = `<div class="wrap">
-  ${picker(name, prefix)}
+  ${picker(name3, prefix)}
   <div class="top">${top.join("")}</div>
   <div class="grid">${extra}${blocks.join("")}</div>
   <footer>
     ${foot}
   </footer>
 </div>`;
-  return { title, desc, url, wrap, json: pageData(data, pop, name) };
+  return { title, desc, url, wrap, json: pageData(data, pop, name3) };
 }
 var SLUGS = SLUG;
 var JS = C2.bb.JS;
@@ -3255,12 +3255,12 @@ function histRows(head, ls, id) {
 }
 async function births2(env, R3, lang, pre, slug) {
   const csv = await R3.text("data/births/monthly.csv");
-  const name = slug ? Object.keys(SLUGS).find((c) => SLUGS[c] === slug) : "\u5168\u53F0";
+  const name3 = slug ? Object.keys(SLUGS).find((c) => SLUGS[c] === slug) : "\u5168\u53F0";
   const { data, pop } = load2(csv);
-  if (!data[name]) return;
+  if (!data[name3]) return;
   const shapes = JSON.parse(await R3.text("reservoir/taiwan-map.json"));
   setLang(lang);
-  const o = page2(shapes, data, pop, name, slug);
+  const o = page2(shapes, data, pop, name3, slug);
   const path = `${pre}births/${slug ? slug + "/" : ""}`;
   await save(env, path, swap(new HTMLRewriter(), o, "bd-data").transform(await shell(path, env)));
 }
@@ -3341,12 +3341,12 @@ async function where() {
 }
 async function housingProbe(env, via) {
   const [w, ...res] = await Promise.all([where(), ...TARGETS.map(([, u]) => one(u))]);
-  const run = { t: (/* @__PURE__ */ new Date()).toISOString(), via, ...w, r: Object.fromEntries(TARGETS.map(([k], i) => [k, res[i]])) };
+  const run2 = { t: (/* @__PURE__ */ new Date()).toISOString(), via, ...w, r: Object.fromEntries(TARGETS.map(([k], i) => [k, res[i]])) };
   const o = await env.SITE.get(KEY2);
   const st = o ? await o.json() : { runs: [] };
-  st.runs = [run, ...st.runs || []].slice(0, 72);
+  st.runs = [run2, ...st.runs || []].slice(0, 72);
   await env.SITE.put(KEY2, JSON.stringify(st), { httpMetadata: { contentType: "application/json; charset=utf-8" } });
-  return run;
+  return run2;
 }
 
 // src/housing_grab.js
@@ -3387,9 +3387,766 @@ async function grab(env, url, key, maxBytes = 4e7) {
   if (buf.byteLength > maxBytes) throw new Error("\u6A94\u6848\u592A\u5927\uFF1A" + buf.byteLength);
   const head = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(300, buf.byteLength)));
   const rejected = /Request Rejected/.test(head);
-  if (r.ok && !rejected) await env.SITE.put(RAW + key, buf, { customMetadata: { url, ct, at: (/* @__PURE__ */ new Date()).toISOString() } });
-  return { key, status: r.status, ok: r.ok && !rejected, rejected, ct: ct.slice(0, 60), bytes: buf.byteLength, ms: Date.now() - t0, head: rejected || !r.ok ? head.slice(0, 200) : void 0 };
+  const obj = r.ok && !rejected ? await env.SITE.put(RAW + key, buf, { customMetadata: { url, ct, at: (/* @__PURE__ */ new Date()).toISOString() } }) : null;
+  return { key, status: r.status, ok: r.ok && !rejected, rejected, ct: ct.slice(0, 60), bytes: buf.byteLength, ms: Date.now() - t0, etag: obj ? obj.etag : void 0, head: rejected || !r.ok ? head.slice(0, 200) : void 0 };
 }
+
+// src/housing_plvr.js
+var CO = { a: "\u81FA\u5317\u5E02", b: "\u81FA\u4E2D\u5E02", c: "\u57FA\u9686\u5E02", d: "\u81FA\u5357\u5E02", e: "\u9AD8\u96C4\u5E02", f: "\u65B0\u5317\u5E02", g: "\u5B9C\u862D\u7E23", h: "\u6843\u5712\u5E02", i: "\u5609\u7FA9\u5E02", j: "\u65B0\u7AF9\u7E23", k: "\u82D7\u6817\u7E23", m: "\u5357\u6295\u7E23", n: "\u5F70\u5316\u7E23", o: "\u65B0\u7AF9\u5E02", p: "\u96F2\u6797\u7E23", q: "\u5609\u7FA9\u7E23", t: "\u5C4F\u6771\u7E23", u: "\u82B1\u84EE\u7E23", v: "\u81FA\u6771\u7E23", w: "\u91D1\u9580\u7E23", x: "\u6F8E\u6E56\u7E23", z: "\u9023\u6C5F\u7E23" };
+var EXCL = /親友|員工|特殊關係|瑕疵|急買急賣|債權|二親等|共有人|政府機關|法拍|含增建|頂樓加蓋/;
+var RES = /住宅|華廈|公寓|透天|套房/;
+var COLS = { tg: "\u4EA4\u6613\u6A19\u7684", ty: "\u5EFA\u7269\u578B\u614B", use: "\u4E3B\u8981\u7528\u9014", area: "\u5EFA\u7269\u79FB\u8F49\u7E3D\u9762\u7A4D\u5E73\u65B9\u516C\u5C3A", tp: "\u7E3D\u50F9\u5143", pa: "\u8ECA\u4F4D\u79FB\u8F49\u7E3D\u9762\u7A4D\u5E73\u65B9\u516C\u5C3A", pp: "\u8ECA\u4F4D\u7E3D\u50F9\u5143", note: "\u5099\u8A3B", cx: "\u89E3\u7D04\u60C5\u5F62" };
+function newPart() {
+  return { line: 0, I: null, n: 0, sum: 0, h: {}, cancel: 0 };
+}
+function cells2(line) {
+  if (!line.includes('"')) return line.split(",");
+  const out = [];
+  let f = "", q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) {
+      if (c === '"') {
+        if (line[i + 1] === '"') {
+          f += '"';
+          i++;
+        } else q = false;
+      } else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") {
+      out.push(f);
+      f = "";
+    } else f += c;
+  }
+  out.push(f);
+  return out;
+}
+function feed(P, text, kind) {
+  const lines = text.split("\n");
+  for (let raw of lines) {
+    const ln = P.line++;
+    if (raw.endsWith("\r")) raw = raw.slice(0, -1);
+    if (ln === 0) {
+      const h = cells2(raw);
+      P.I = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [k, h.indexOf(v)]));
+      continue;
+    }
+    if (ln === 1) continue;
+    if (raw.length < 9 || !raw.includes("\u5EFA\u7269")) continue;
+    const r = cells2(raw);
+    if (r.length < 10) continue;
+    const I = P.I;
+    if (!/建物/.test(r[I.tg] || "")) continue;
+    if (!/住/.test(r[I.use] || "") && !RES.test(r[I.ty] || "")) continue;
+    if (kind === "b" && I.cx >= 0 && (r[I.cx] || "").trim()) P.cancel++;
+    if (EXCL.test(r[I.note] || "")) continue;
+    const area = (+r[I.area] || 0) - (+r[I.pa] || 0), price = (+r[I.tp] || 0) - (+r[I.pp] || 0);
+    P.n++;
+    P.sum += +r[I.tp] || 0;
+    if (area > 5 && price > 0) {
+      const u = price / (area / 3.30579) / 1e4;
+      if (u > 1 && u < 400) {
+        const k = Math.round(u * 100);
+        P.h[k] = (P.h[k] || 0) + 1;
+      }
+    }
+  }
+}
+function flatHist(h) {
+  const ks = Object.keys(h).map(Number).sort((x, y) => x - y), out = [];
+  for (const k of ks) out.push(k, h[k]);
+  return out;
+}
+function median(hists) {
+  const cnt = new Uint32Array(40001);
+  let tot = 0;
+  for (const h of hists) {
+    if (Array.isArray(h)) for (let i = 0; i < h.length; i += 2) {
+      cnt[h[i]] += h[i + 1];
+      tot += h[i + 1];
+    }
+    else for (const k in h) {
+      const c = h[k];
+      cnt[+k] += c;
+      tot += c;
+    }
+  }
+  if (!tot) return null;
+  const m = tot >> 1, want = tot % 2 ? [m] : [m - 1, m], got = [];
+  let s = 0;
+  for (let k = 0; k < cnt.length && got.length < want.length; k++) {
+    if (!cnt[k]) continue;
+    s += cnt[k];
+    while (got.length < want.length && want[got.length] < s) got.push(k / 100);
+  }
+  const v = got.length === 1 ? got[0] : (got[0] + got[1]) / 2;
+  return +v.toFixed(1);
+}
+
+// src/housing_bc.js
+function zipList(buf) {
+  const u = new Uint8Array(buf), dv = new DataView(buf);
+  let e = u.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 101010256) e--;
+  if (e < 0) throw new Error("zip: \u627E\u4E0D\u5230\u76EE\u9304");
+  let p = dv.getUint32(e + 16, true);
+  const n4 = dv.getUint16(e + 10, true), td = new TextDecoder(), out = [];
+  for (let i = 0; i < n4; i++) {
+    if (dv.getUint32(p, true) !== 33639248) throw new Error("zip: \u76EE\u9304\u683C\u5F0F\u4E0D\u5C0D");
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name3 = td.decode(u.subarray(p + 46, p + 46 + nl));
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    out.push({ name: name3, method, start, csize, usize });
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function unzipText(buf, e) {
+  const src = new Uint8Array(buf, e.start, e.csize);
+  if (e.method === 0) return new TextDecoder().decode(src);
+  if (e.method !== 8) throw new Error("zip: \u4E0D\u652F\u63F4\u7684\u58D3\u7E2E\u65B9\u5F0F " + e.method);
+  const ds = new Blob([src]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return await new Response(ds).text();
+}
+function bcCount(text) {
+  const out = {}, seen = /* @__PURE__ */ new Set();
+  const lines = text.split("\n");
+  for (let i = 2; i < lines.length; i++) {
+    let line = lines[i];
+    if (line.endsWith("\r")) line = line.slice(0, -1);
+    if (!line) continue;
+    const r = line.split(",");
+    if (r.length < 6) continue;
+    const id = r[r.length - 1] || line;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    let d = null;
+    for (let j2 = 5; j2 < r.length; j2++) if (/^1\d{6}$/.test(r[j2])) {
+      d = r[j2];
+      break;
+    }
+    if (!d) continue;
+    const ym2 = +d.slice(0, 3) + 1911 + "-" + d.slice(3, 5);
+    out[ym2] = (out[ym2] || 0) + (parseInt(r[4], 10) || 0);
+  }
+  return out;
+}
+var bcEntries = (list) => list.filter((e) => /^[a-z]_lvr_buildcase\.csv$/.test(e.name) && CO[e.name[0]]);
+var addM = (ym2, k) => {
+  const d = new Date(Date.UTC(+ym2.slice(0, 4), +ym2.slice(5) - 1 + k, 1));
+  return d.toISOString().slice(0, 7);
+};
+function bcBuild(byCounty, counties) {
+  let last = null;
+  for (const m of Object.values(byCounty)) for (const ym2 in m) if (!last || ym2 > last) last = ym2;
+  if (!last) throw new Error("\u9810\u552E\u5099\u67E5\uFF1A\u6C92\u6709\u4EFB\u4F55\u6708\u4EFD");
+  const bcTo = addM(last, -1), bcFrom = addM(bcTo, -5), first2 = addM(bcFrom, -12);
+  const months = [];
+  for (let ym2 = first2; ym2 <= last; ym2 = addM(ym2, 1)) months.push(ym2);
+  const bcM = {}, nat = months.map(() => 0);
+  for (const c of counties) {
+    const m = byCounty[c] || {};
+    bcM[c] = months.map((ym2, i) => {
+      const v = m[ym2] || 0;
+      nat[i] += v;
+      return v;
+    });
+  }
+  bcM["\u5168\u570B"] = nat;
+  return { bcMonths: months, bcM, bcFrom, bcTo };
+}
+
+// src/housing_statis.js
+var REG = { "4.1.1": ["\u6240\u6709\u6B0A\u7B2C\u4E00\u6B21\u767B\u8A18"], "4.1.3": ["\u8CB7\u8CE3"], "4.1.7": ["\u7E7C\u627F"], "4.1.9": ["\u8D08\u8207", "\u592B\u59BB\u8D08\u8207"] };
+var ITEM = Object.fromEntries(Object.entries(REG).flatMap(([k, v]) => v.map((x) => [x, k])));
+function statisURL(q) {
+  const y = +q.slice(0, 4) - 1911, m1 = (+q.slice(-1) - 1) * 3 + 1;
+  const ym2 = (m) => y + String(m).padStart(2, "0");
+  return "https://statis.moi.gov.tw/micst/webMain.aspx?sys=220&kind=21&type=1&funid=c0510302&cycle=41&outmode=12&utf=1&compmode=0&outkind=3&fldlst=11&codspc0=0,2,3,2,6,1,9,1,12,1,15,16,&codspc1=0,14,&ym=" + ym2(m1) + "&ymt=" + ym2(m1 + 2);
+}
+function statisParse(text) {
+  const months = /* @__PURE__ */ new Set(), v = {};
+  for (const line of text.replace(/^﻿/, "").split("\n")) {
+    const m = /^"(\d+)年\s*(\d+)月\/\s*([^/]+?)\/\s*([^"]+?)",([^,]*)/.exec(line);
+    if (!m) continue;
+    const k = ITEM[m[4]];
+    months.add(+m[1] + 1911 + "-" + m[2].padStart(2, "0"));
+    if (!k) continue;
+    const c = m[3] === "\u5340\u57DF\u5225\u7E3D\u8A08" ? "\u5168\u570B" : m[3];
+    const n4 = m[5].trim() === "-" ? 0 : +m[5];
+    if (!Number.isFinite(n4)) throw new Error("\u5167\u653F\u7D71\u8A08\uFF1A\u6578\u5B57\u770B\u4E0D\u61C2 " + line.slice(0, 80));
+    const o = v[c] ||= { "4.1.1": 0, "4.1.3": 0, "4.1.7": 0, "4.1.9": 0 };
+    o[k] += n4;
+  }
+  return { months, v };
+}
+
+// src/housing_mof.js
+var MOF_LIST = "https://www.mof.gov.tw/multiplehtml/384fb3077bb349ea973e7fc6f13b6974?categoryCode=STAT";
+function mofList(html) {
+  const out = [];
+  const re = /href="(\/singlehtml\/384fb3077bb349ea973e7fc6f13b6974\?cntId=[0-9a-f]+)"[^>]*title='(\d+)年(\d+)月(?:全國)?賦稅收入初步統計'/g;
+  for (let m; m = re.exec(html); ) out.push({ ym: +m[2] + 1911 + "-" + m[3].padStart(2, "0"), url: "https://www.mof.gov.tw" + m[1] });
+  return out.sort((a, b) => a.ym < b.ym ? 1 : -1);
+}
+function mofRelease(html, ym2) {
+  const r = String(+ym2.slice(0, 4) - 1911) + ym2.slice(5);
+  const find = (id) => {
+    const m = new RegExp('href="(https://service\\.mof\\.gov\\.tw/public/Data/statistic/news/[^"/]+/' + id + "_" + r + '\\.ods)\\s*"').exec(html);
+    if (!m) throw new Error("\u8CA1\u653F\u90E8\uFF1A\u65B0\u805E\u7A3F\u9801\u627E\u4E0D\u5230 " + id + "_" + r + ".ods");
+    return m[1];
+  };
+  return { hl: find("61201"), deed: find("6820") };
+}
+async function odsRows(buf) {
+  const e = zipEntry(buf, "content.xml");
+  const src = new Uint8Array(buf, e.start, e.csize);
+  let txt;
+  if (e.method === 0) txt = new TextDecoder().decode(src);
+  else txt = await new Response(new Blob([src]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+  return scan(txt).items.filter((x) => Array.isArray(x));
+}
+var name = (s) => s.replace(/[\s　]/g, "");
+var num3 = (s) => s === void 0 || s === "" || !Number.isFinite(+s) ? null : +s;
+function hlParse(rows3, counties) {
+  const hr = rows3.find((r) => r.some((x) => name(x) === "\u500B\u4EBA"));
+  if (!hr) throw new Error("\u8CA1\u653F\u90E8 61201\uFF1A\u627E\u4E0D\u5230\u300C\u500B\u4EBA\u300D\u6B04");
+  const p = hr.findIndex((x) => name(x) === "\u500B\u4EBA");
+  const out = {};
+  for (const r of rows3) {
+    const c = name(r[0] || ""), v = num3(r[p]), d = num3(r[p + 1]), rate = num3(r[p + 2]);
+    if (v === null) continue;
+    if (c === "\u7E3D\u8A08") out["\u5168\u570B"] = [v / 1e5, d === null ? null : (v - d) / 1e5];
+    else if (counties.includes(c)) {
+      const m = Math.round(v / 1e3);
+      out[c] = [m / 100, m && rate !== null ? m / (1 + rate / 100) / 100 : null];
+    }
+  }
+  if (!out["\u5168\u570B"] || Object.keys(out).length < counties.length + 1) throw new Error("\u8CA1\u653F\u90E8 61201\uFF1A\u7E23\u5E02\u4E0D\u9F4A\uFF08" + Object.keys(out).length + "\uFF09");
+  return out;
+}
+function deedParse(rows3) {
+  for (const r of rows3) if (name(r[0] || "") === "\u5951\u7A05") {
+    const v = num3(r[2]), d = num3(r[3]);
+    if (v === null || d === null) break;
+    return [v / 100, (v - d) / 100];
+  }
+  throw new Error("\u8CA1\u653F\u90E8 6820\uFF1A\u627E\u4E0D\u5230\u5951\u7A05");
+}
+
+// src/housing_update.js
+var S2 = "state/housing/";
+var JOB = S2 + "job.json";
+var LIVE = S2 + "live";
+var STATUS = "data/status/housing.json";
+var CH = 196608;
+var BC_BUDGET = 45e4;
+var LANGS2 = ["", "en/", "jp/", "kr/"];
+var KINDS = ["a", "b"];
+var CODES = Object.keys(CO);
+var tw = (now) => new Date(now + 8 * 36e5);
+var seasonLabel = (s) => +s.slice(0, 3) + 1911 + " Q" + s.slice(-1);
+var prevSeason = (s) => {
+  const y = +s.slice(0, 3), q = +s.slice(-1);
+  return q > 1 ? y + "S" + (q - 1) : y - 1 + "S4";
+};
+function seasonsFor(now, n4 = 5) {
+  const d = tw(now);
+  let y = d.getUTCFullYear(), q = Math.floor(d.getUTCMonth() / 3) + 1;
+  q--;
+  if (!q) {
+    q = 4;
+    y--;
+  }
+  const ready = new Date(Date.UTC(q === 4 ? y + 1 : y, q === 4 ? 0 : q * 3, 11));
+  let s = y - 1911 + "S" + q;
+  if (d < ready) s = prevSeason(s);
+  const out = [s];
+  while (out.length < n4) out.unshift(prevSeason(out[0]));
+  return out;
+}
+function cycleOf(now) {
+  const d = tw(now);
+  if (d.getUTCHours() < 8) d.setUTCDate(d.getUTCDate() - 1);
+  const day = d.getUTCDate();
+  const start = [22, 21, 12, 11, 2, 1].find((x) => x <= day);
+  return { id: d.toISOString().slice(0, 8) + String(start).padStart(2, "0"), full: start === 1 };
+}
+var qLabel = (y, q) => y + " Q" + q;
+var qPrev = (lb) => {
+  let y = +lb.slice(0, 4), q = +lb.slice(-1) - 1;
+  if (!q) {
+    q = 4;
+    y--;
+  }
+  return qLabel(y, q);
+};
+var qNext = (lb) => {
+  let y = +lb.slice(0, 4), q = +lb.slice(-1) + 1;
+  if (q > 4) {
+    q = 1;
+    y++;
+  }
+  return qLabel(y, q);
+};
+var getJSON2 = async (env, k) => {
+  const o = await env.SITE.get(k);
+  return o ? o.json() : null;
+};
+var putJSON2 = (env, k, v, pub) => env.SITE.put(k, JSON.stringify(v), pub ? { httpMetadata: { contentType: "application/json; charset=utf-8" } } : void 0);
+var rawKey = (s, c, k) => `plvr/${s}/${c}_${k}.csv`;
+var partKey = (s, c, k) => S2 + `p/${s}/${c}_${k}.json`;
+var sumKey = (s, k) => S2 + `s/${s}_${k}.json`;
+async function getText(url) {
+  const u = new URL(url);
+  if (u.protocol !== "https:" || !HOUSING_HOSTS.has(u.hostname)) throw new Error("\u4E0D\u5728\u5141\u8A31\u7684\u7DB2\u7AD9\u6E05\u55AE\uFF1A" + u.hostname);
+  const r = await fetch(url, { signal: AbortSignal.timeout(6e4), redirect: "manual" });
+  const t = await r.text();
+  if (!r.ok) throw new Error(`${u.hostname} HTTP ${r.status}`);
+  if (/Request Rejected/.test(t.slice(0, 500))) throw new Error(u.hostname + " \u64CB\u6389\u4E86");
+  return t;
+}
+async function getBuf(url) {
+  const u = new URL(url);
+  if (u.protocol !== "https:" || !HOUSING_HOSTS.has(u.hostname)) throw new Error("\u4E0D\u5728\u5141\u8A31\u7684\u7DB2\u7AD9\u6E05\u55AE\uFF1A" + u.hostname);
+  const r = await fetch(url, { signal: AbortSignal.timeout(6e4), redirect: "manual" });
+  const b = await r.arrayBuffer();
+  if (!r.ok) throw new Error(`${u.hostname} HTTP ${r.status}`);
+  return b;
+}
+async function template(env, L4) {
+  const o = await env.SITE.get(S2 + "tpl/" + L4 + "index.html") || await env.SITE.get("shell/" + L4 + "housing/index.html");
+  return o ? o.text() : null;
+}
+var D_LINE = /^const D=(.*);\s*$/m;
+function baseD(html) {
+  const m = D_LINE.exec(html || "");
+  if (!m) throw new Error("\u623F\u5E02\u9801\u6A21\u677F\u88E1\u627E\u4E0D\u5230 const D=");
+  return JSON.parse(m[1]);
+}
+function plan(st, now, prevSeasons) {
+  const c = cycleOf(now), seasons = seasonsFor(now);
+  const changed = !prevSeasons || seasons.join() !== prevSeasons.join();
+  const full = c.full || changed || !st.cycle;
+  const latest = seasons[seasons.length - 1];
+  const todo = [];
+  for (const k of KINDS) for (const cc of CODES) todo.push({ t: "dl", s: latest, c: cc, k });
+  todo.push({ t: "sum", s: latest, k: "a" }, { t: "sum", s: latest, k: "b" });
+  todo.push({ t: "mof" }, { t: "reg" });
+  if (full || !st.bcEtag) todo.push({ t: "bc" });
+  todo.push({ t: "build" });
+  for (const s of seasons.slice(0, -1)) {
+    for (const k of full ? KINDS : ["b"]) for (const cc of CODES) todo.push({ t: "dl", s, c: cc, k });
+    for (const k of full ? KINDS : ["b"]) todo.push({ t: "sum", s, k });
+  }
+  todo.push({ t: "build" }, { t: "clean" });
+  return { cycle: c.id, seasons, todo };
+}
+async function housingStep(env, now = Date.now()) {
+  const st = await getJSON2(env, JOB) || { todo: [], err: [] };
+  if (st.busy && now - st.busy < 1e5) return "\u623F\u5E02\uFF1A\u4E0A\u4E00\u6B65\u9084\u5728\u505A";
+  if (!st.todo.length) {
+    const c = cycleOf(now);
+    if (c.id === st.cycle) return await idle(env, st, now) || "\u623F\u5E02\uFF1A\u9019\u4E00\u8F2A\u505A\u5B8C\u4E86\uFF08" + st.cycle + "\uFF09";
+    Object.assign(st, plan(st, now, st.seasons));
+  }
+  let nj = 1;
+  while (nj < 3 && st.todo[0].t === "dl" && st.todo[nj] && st.todo[nj].t === "dl") nj++;
+  if (st.todo[0].t !== "dl") nj = 1;
+  for (const t of st.todo.slice(0, nj)) t.run = (t.run || 0) + 1;
+  const dead = st.todo.slice(0, nj).filter((t) => t.run > 3);
+  if (dead.length) {
+    st.todo = st.todo.filter((t) => !dead.includes(t));
+    st.err = [...dead.map((t) => ({ at: new Date(now).toISOString(), m: name2(t) + "\uFF1A\u4E00\u76F4\u4E2D\u65B7\uFF0C\u653E\u68C4" })), ...st.err || []].slice(0, 20);
+    await putJSON2(env, JOB, st);
+    return "\u623F\u5E02\uFF1A\u653E\u68C4 " + dead.map(name2).join("\u3001");
+  }
+  st.busy = now;
+  await putJSON2(env, JOB, st);
+  const jobs2 = st.todo.splice(0, nj);
+  const msgs = [];
+  for (const t of jobs2) {
+    try {
+      const r = await run(env, st, t);
+      msgs.push(r.msg);
+      delete t.run;
+      if (r.again) st.todo.unshift(t);
+      if (r.next) st.todo.unshift(...r.next);
+    } catch (e) {
+      delete t.run;
+      t.tries = (t.tries || 0) + 1;
+      const m = name2(t) + "\uFF1A" + String(e).slice(0, 160);
+      msgs.push("\u5931\u6557 " + m);
+      if (t.tries < 4) st.todo.push(t);
+      else st.err = [{ at: new Date(now).toISOString(), m }, ...st.err || []].slice(0, 20);
+    }
+  }
+  delete st.busy;
+  await putJSON2(env, JOB, st);
+  if (!st.todo.length) await status(env, st);
+  return "\u623F\u5E02\uFF1A" + msgs.join("\uFF1B") + `\uFF08\u5269 ${st.todo.length} \u6B65\uFF09`;
+}
+var name2 = (t) => [t.t, t.s, t.c, t.k, t.q, t.ym, t.kind].filter(Boolean).join(" ");
+async function run(env, st, t) {
+  switch (t.t) {
+    case "dl":
+      return dl(env, t);
+    case "parse":
+      return parse2(env, t);
+    case "sum":
+      return sum(env, t);
+    case "bc":
+      return bc(env, st);
+    case "bcp":
+      return bcp(env, st, t);
+    case "reg":
+      return reg(env, st);
+    case "regq":
+      return regq(env, t);
+    case "mof":
+      return mof(env);
+    case "mofr":
+      return mofr(env, t);
+    case "ods":
+      return ods(env, t);
+    case "build":
+      return build2(env, st);
+    case "render":
+      return render(env, t);
+    case "clean":
+      return clean2(env, st);
+  }
+  throw new Error("\u4E0D\u8A8D\u5F97\u7684\u5DE5\u4F5C " + t.t);
+}
+async function dl(env, t) {
+  const url = `https://plvr.land.moi.gov.tw/DownloadSeason?season=${t.s}&fileName=${t.c}_lvr_land_${t.k}.csv`;
+  const g = await grab(env, url, rawKey(t.s, t.c, t.k), 3e7);
+  if (!g.ok) throw new Error(`\u5BE6\u50F9\u767B\u9304 HTTP ${g.status}${g.rejected ? "\uFF08\u64CB\u6389\uFF09" : ""}`);
+  if (/html/i.test(g.ct) && g.bytes > 2e3) throw new Error("\u5BE6\u50F9\u767B\u9304\u56DE\u4E86\u7DB2\u9801\u4E0D\u662F CSV\uFF08" + g.bytes + " bytes\uFF09");
+  const ph = await env.SITE.head(partKey(t.s, t.c, t.k));
+  if (ph && ph.customMetadata && ph.customMetadata.etag === g.etag && ph.customMetadata.done === "1")
+    return { msg: `${t.s}${t.c}${t.k} \u6C92\u8B8A` };
+  return { msg: `${t.s}${t.c}${t.k} \u65B0\u6A94 ${g.bytes}`, next: [{ t: "parse", s: t.s, c: t.c, k: t.k }] };
+}
+async function parse2(env, t) {
+  const rk = RAW + rawKey(t.s, t.c, t.k), pk = partKey(t.s, t.c, t.k);
+  const [rh, po] = await Promise.all([env.SITE.head(rk), env.SITE.get(pk)]);
+  if (!rh) throw new Error("\u539F\u6A94\u4E0D\u898B\u4E86");
+  let P = po ? await po.json() : null;
+  if (!P || P.etag !== rh.etag || P.done) P = { ...newPart(), etag: rh.etag, pos: 0, size: rh.size };
+  const len = Math.min(CH, P.size - P.pos);
+  const o = await env.SITE.get(rk, { range: { offset: P.pos, length: len } });
+  if (!o || o.etag !== P.etag) return { msg: "\u539F\u6A94\u525B\u63DB\u65B0\uFF0C\u91CD\u7B97", again: true };
+  const u8 = new Uint8Array(await o.arrayBuffer());
+  const last = P.pos + u8.length >= P.size;
+  let end = u8.length;
+  if (!last) {
+    end = u8.lastIndexOf(10) + 1;
+    if (end <= 0) throw new Error("\u4E00\u5217\u8D85\u904E 192 KB");
+  }
+  const text = new TextDecoder().decode(u8.subarray(0, end));
+  feed(P, last ? text : text.slice(0, -1), t.k);
+  P.pos += end;
+  if (last) {
+    P.done = true;
+    P.u = median([P.h]);
+    P.hs = flatHist(P.h);
+    delete P.h;
+  }
+  await env.SITE.put(pk, JSON.stringify(P), { customMetadata: { etag: P.etag, done: P.done ? "1" : "0" } });
+  return { msg: `${t.s}${t.c}${t.k} ${Math.round(P.pos / P.size * 100)}%`, again: !last };
+}
+async function sum(env, t) {
+  const parts = await Promise.all(CODES.map((c) => getJSON2(env, partKey(t.s, c, t.k))));
+  const miss = CODES.filter((c, i) => !parts[i] || !parts[i].done);
+  if (miss.length) throw new Error("\u9084\u6C92\u7B97\u5B8C\uFF1A" + miss.join(""));
+  const out = { s: t.s, k: t.k, c: {}, nat: null };
+  let n4 = 0, total = 0, cancel = 0;
+  CODES.forEach((c, i) => {
+    const P = parts[i];
+    out.c[CO[c]] = { n: P.n, u: P.u, sum: P.sum, cancel: P.cancel };
+    n4 += P.n;
+    total += P.sum;
+    cancel += P.cancel;
+  });
+  out.nat = { n: n4, u: median(parts.map((P) => P.hs)), sum: total, cancel };
+  const old = await getJSON2(env, sumKey(t.s, t.k));
+  if (old) {
+    if (n4 < old.nat.n * 0.7) throw new Error(`\u4EF6\u6578 ${n4} \u6BD4\u4E0A\u6B21 ${old.nat.n} \u5C11\u592A\u591A\uFF0C\u4E0D\u63A1\u7528`);
+    const zero = Object.keys(out.c).filter((c) => old.c[c] && old.c[c].n >= 30 && out.c[c].n === 0);
+    if (zero.length) throw new Error("\u9019\u4E9B\u7E23\u5E02\u8B8A\u6210 0\uFF0C\u4E0D\u63A1\u7528\uFF1A" + zero.join("\u3001"));
+  }
+  if (t.k === "a" && n4 < 1e3) throw new Error(`\u5168\u570B\u6210\u5C4B\u53EA\u6709 ${n4} \u4EF6\uFF0C\u4E0D\u50CF\u5B8C\u6574\u7684\u4E00\u5B63`);
+  await putJSON2(env, sumKey(t.s, t.k), out);
+  return { msg: `${t.s}${t.k} \u5408\u8A08 ${n4} \u4EF6\u3001\u4E2D\u4F4D\u6578 ${out.nat.u}` };
+}
+async function bc(env, st) {
+  const g = await grab(env, "https://plvr.land.moi.gov.tw/Download?type=zip&PayType=saleremark&fileName=lvr_buildcasecsv.zip", "bc/lvr_buildcasecsv.zip", 3e7);
+  if (!g.ok) throw new Error(`\u9810\u552E\u5EFA\u6848 ZIP HTTP ${g.status}`);
+  if (g.etag === st.bcEtag && await env.SITE.head(S2 + "bc.json")) return { msg: "\u9810\u552E\u5EFA\u6848 ZIP \u6C92\u8B8A" };
+  await putJSON2(env, S2 + "bc_work.json", { etag: g.etag, by: {} });
+  return { msg: "\u9810\u552E\u5EFA\u6848 ZIP \u65B0\u6A94 " + g.bytes, next: [{ t: "bcp", i: 0 }] };
+}
+async function bcp(env, st, t) {
+  const [zo, w] = await Promise.all([env.SITE.get(RAW + "bc/lvr_buildcasecsv.zip"), getJSON2(env, S2 + "bc_work.json")]);
+  if (!zo || !w || zo.etag !== w.etag) throw new Error("ZIP \u63DB\u4E86\uFF0C\u91CD\u4F86");
+  const buf = await zo.arrayBuffer();
+  const list = bcEntries(zipList(buf));
+  if (list.length < 20) throw new Error("ZIP \u88E1\u7E23\u5E02\u4E0D\u9F4A\uFF08" + list.length + "\uFF09");
+  let i = t.i, used = 0;
+  while (i < list.length && (used === 0 || used + list[i].usize <= BC_BUDGET)) {
+    w.by[CO[list[i].name[0]]] = bcCount(await unzipText(buf, list[i]));
+    used += list[i].usize;
+    i++;
+  }
+  if (i < list.length) {
+    await putJSON2(env, S2 + "bc_work.json", w);
+    t.i = i;
+    return { msg: `\u9810\u552E\u5EFA\u6848 ${i}/${list.length}`, again: true };
+  }
+  const base = baseD(await template(env, ""));
+  const r = bcBuild(w.by, base.counties);
+  const nat = r.bcM["\u5168\u570B"], bt = r.bcMonths.indexOf(r.bcTo);
+  if (!(nat[bt] > 0)) throw new Error("\u9810\u552E\u5EFA\u6848\uFF1A\u6700\u8FD1\u4E00\u500B\u6708\u5168\u570B\u662F 0\uFF0C\u4E0D\u63A1\u7528");
+  await putJSON2(env, S2 + "bc.json", r);
+  await env.SITE.delete(S2 + "bc_work.json");
+  st.bcEtag = w.etag;
+  return { msg: `\u9810\u552E\u5EFA\u6848 ${r.bcFrom}\uFF5E${r.bcTo}` };
+}
+async function reg(env) {
+  const R3 = await getJSON2(env, S2 + "reg.json") || {};
+  const done = Object.keys(R3).filter((q) => R3[q].full).sort();
+  const next = [];
+  if (!done.length) {
+    const d = /* @__PURE__ */ new Date();
+    let lb = qLabel(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) + 1);
+    for (let i = 0; i < 11; i++) {
+      next.push({ t: "regq", q: lb });
+      lb = qPrev(lb);
+    }
+  } else {
+    const last = done[done.length - 1];
+    for (const q of [qPrev(last), last, qNext(last)]) next.push({ t: "regq", q });
+    let lb = last;
+    for (let i = 0; i < 9; i++, lb = qPrev(lb)) if (!R3[lb] || !R3[lb].full) next.push({ t: "regq", q: lb });
+  }
+  return { msg: "\u5167\u653F\u7D71\u8A08\uFF1A\u67E5 " + next.length + " \u5B63", next };
+}
+async function regq(env, t) {
+  const p = statisParse(await getText(statisURL(t.q)));
+  const R3 = await getJSON2(env, S2 + "reg.json") || {};
+  if (!p.months.size) return { msg: `\u5167\u653F\u7D71\u8A08 ${t.q} \u9084\u6C92\u6709\u8CC7\u6599` };
+  const full = p.months.size === 3;
+  if (full && !(p.v["\u5168\u570B"] && p.v["\u5168\u570B"]["4.1.3"] > 1e3)) throw new Error(`\u5167\u653F\u7D71\u8A08 ${t.q}\uFF1A\u5168\u570B\u8CB7\u8CE3\u68DF\u6578\u4E0D\u5408\u7406\uFF0C\u4E0D\u63A1\u7528`);
+  if (full && Object.keys(p.v).length < 23) throw new Error(`\u5167\u653F\u7D71\u8A08 ${t.q}\uFF1A\u7E23\u5E02\u4E0D\u9F4A\uFF08${Object.keys(p.v).length}\uFF09`);
+  R3[t.q] = { full, v: p.v };
+  await putJSON2(env, S2 + "reg.json", R3);
+  return { msg: `\u5167\u653F\u7D71\u8A08 ${t.q}${full ? "" : "\uFF08\u9084\u4E0D\u5B8C\u6574\uFF09"}` };
+}
+async function mof(env) {
+  const list = mofList(await getText(MOF_LIST));
+  if (!list.length) throw new Error("\u8CA1\u653F\u90E8\u5217\u8868\u9801\u627E\u4E0D\u5230\u8CE6\u7A05\u6536\u5165\u521D\u6B65\u7D71\u8A08");
+  const T5 = await getJSON2(env, S2 + "tax.json") || { months: {} };
+  const next = list.slice(0, 2).filter((x) => !(T5.months[x.ym] && T5.months[x.ym].hl && T5.months[x.ym].deed)).map((x) => ({ t: "mofr", ym: x.ym, url: x.url }));
+  return { msg: "\u8CA1\u653F\u90E8\u6700\u65B0 " + list[0].ym + (next.length ? "\uFF0C\u8981\u6293 " + next.map((x) => x.ym).join("\u3001") : "\uFF0C\u5DF2\u7D93\u6709\u4E86"), next };
+}
+async function mofr(env, t) {
+  const u = mofRelease(await getText(t.url), t.ym);
+  return { msg: "\u8CA1\u653F\u90E8 " + t.ym + " \u9644\u4EF6", next: [{ t: "ods", ym: t.ym, kind: "hl", url: u.hl }, { t: "ods", ym: t.ym, kind: "deed", url: u.deed }] };
+}
+async function ods(env, t) {
+  const rows3 = await odsRows(await getBuf(t.url));
+  const base = baseD(await template(env, ""));
+  const v = t.kind === "hl" ? hlParse(rows3, base.counties) : deedParse(rows3);
+  const T5 = await getJSON2(env, S2 + "tax.json") || { months: {} };
+  (T5.months[t.ym] ||= {})[t.kind] = v;
+  await putJSON2(env, S2 + "tax.json", T5);
+  return { msg: `\u8CA1\u653F\u90E8 ${t.ym} ${t.kind === "hl" ? "\u623F\u5730\u5408\u4E00" : "\u5951\u7A05"}` };
+}
+function seedTax(T5, base, html) {
+  const m = /id="asof-tax">(\d{4})\D+(\d{1,2})\D/.exec(html || "");
+  if (!m || !base.taxM || !base.hl) return;
+  let y = +m[1], mo = +m[2];
+  for (let i = base.taxM.length - 1; i >= 0; i--) {
+    const ym2 = y + "-" + String(mo).padStart(2, "0");
+    if (+base.taxM[i].replace(/\D/g, "") !== mo) return;
+    if (!T5.months[ym2]) T5.months[ym2] = { hl: Object.fromEntries(Object.entries(base.hl).map(([c, a]) => [c, a[i]])), deed: base.deed[i], seed: true };
+    if (--mo === 0) {
+      mo = 12;
+      y--;
+    }
+  }
+}
+function assemble(base, sums, seasons, bcR, R3, T5) {
+  const D2 = { ...base };
+  delete D2.dist;
+  delete D2.bcNat;
+  delete D2.bc;
+  const cs = base.counties;
+  D2.txSeasons = seasons.map(seasonLabel);
+  D2.tx = {};
+  D2.cancel = {};
+  for (const c of [...cs, "\u5168\u570B"]) {
+    const g = (s, k) => (c === "\u5168\u570B" ? sums[s][k].nat : sums[s][k].c[c]) || { n: 0, u: null, sum: 0, cancel: 0 };
+    const o = { A: [], Au: [], B: [], Bu: [] };
+    if (c === "\u5168\u570B") {
+      o.Atot = [];
+      o.Btot = [];
+    }
+    for (const s of seasons) {
+      const a = g(s, "a"), b = g(s, "b");
+      o.A.push(a.n);
+      o.Au.push(a.u);
+      o.B.push(b.n);
+      o.Bu.push(b.u);
+      if (c === "\u5168\u570B") {
+        o.Atot.push(Math.round(a.sum / 1e8));
+        o.Btot.push(Math.round(b.sum / 1e8));
+      }
+    }
+    D2.tx[c] = o;
+    D2.cancel[c] = seasons.map((s) => g(s, "b").cancel);
+  }
+  if (bcR) Object.assign(D2, bcR);
+  const qs = Object.keys(R3 || {}).filter((q) => R3[q].full).sort().slice(-9);
+  if (qs.length === 9) {
+    D2.pip = { ...base.pip };
+    for (const k of Object.keys(REG)) D2.pip[k] = Object.fromEntries(["\u5168\u570B", ...cs].map((c) => [c, qs.map((q) => R3[q].v[c] ? R3[q].v[c][k] : 0)]));
+    D2.regQ = qs;
+  }
+  const ms = Object.keys(T5 && T5.months || {}).filter((ym2) => T5.months[ym2].hl && T5.months[ym2].deed).sort().slice(-7);
+  if (ms.length === 7) {
+    D2.taxM = ms.map((ym2) => +ym2.slice(5) + "\u6708");
+    D2.hl = Object.fromEntries(Object.keys(T5.months[ms[6]].hl).map((c) => [c, ms.map((ym2) => T5.months[ym2].hl[c] || [0, null])]));
+    D2.deed = ms.map((ym2) => T5.months[ym2].deed);
+    D2.taxYM = ms[6];
+  }
+  return D2;
+}
+async function build2(env, st) {
+  const html = await template(env, "");
+  const base = baseD(html);
+  const all = [...st.seasons];
+  const sums = {};
+  await Promise.all(all.flatMap((s) => KINDS.map(async (k) => {
+    (sums[s] ||= {})[k] = await getJSON2(env, sumKey(s, k));
+  })));
+  let ok2 = all.filter((s) => sums[s].a && sums[s].b);
+  if (ok2.length < 5) {
+    const p = prevSeason(all[0]);
+    const [a, b] = await Promise.all(KINDS.map((k) => getJSON2(env, sumKey(p, k))));
+    if (a && b) {
+      sums[p] = { a, b };
+      ok2 = [p, ...ok2];
+    }
+  }
+  if (ok2.length < 5) throw new Error("\u80FD\u7528\u7684\u5B63\u5225\u4E0D\u5230 5 \u5B63\uFF1A" + ok2.join(","));
+  const seasons = ok2.slice(-5);
+  const T5 = await getJSON2(env, S2 + "tax.json") || { months: {} };
+  seedTax(T5, base, html);
+  await putJSON2(env, S2 + "tax.json", T5);
+  const [bcR, R3] = await Promise.all([getJSON2(env, S2 + "bc.json"), getJSON2(env, S2 + "reg.json")]);
+  const D2 = assemble(base, sums, seasons, bcR, R3, T5);
+  const prev = await getJSON2(env, S2 + "out/data.json");
+  if (prev && prev.tx && prev.txSeasons) for (const [i, lb] of D2.txSeasons.entries()) {
+    const j2 = prev.txSeasons.indexOf(lb);
+    if (j2 >= 0 && D2.tx["\u5168\u570B"].A[i] < prev.tx["\u5168\u570B"].A[j2] * 0.7) throw new Error(`${lb} \u5168\u570B\u4EF6\u6578 ${D2.tx["\u5168\u570B"].A[i]} \u6BD4\u4E0A\u4E00\u7248 ${prev.tx["\u5168\u570B"].A[j2]} \u5C11\u592A\u591A\uFF0C\u4E0D\u63A1\u7528`);
+  }
+  await putJSON2(env, S2 + "out/data.json", D2);
+  st.built = (/* @__PURE__ */ new Date()).toISOString();
+  return { msg: "data.json \u7D44\u597D\uFF08" + D2.txSeasons.join("\u3001") + "\uFF09", next: [{ t: "render" }] };
+}
+var MON7 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+var ASOF = {
+  "": { tx: (q) => q + " \u7533\u5831", ym: (y, m) => `${y} \u5E74 ${m} \u6708` },
+  "en/": { tx: (q) => q + " filings", ym: (y, m) => `${MON7[m - 1]} ${y}` },
+  "jp/": { tx: (q) => q + " \u7533\u544A\u5206", ym: (y, m) => `${y}\u5E74${m}\u6708` },
+  "kr/": { tx: (q) => q + " \uC2E0\uACE0\uBD84", ym: (y, m) => `${y}\uB144 ${m}\uC6D4` }
+};
+var esc2 = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+var comma = (x) => String(x).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+function describe(D2, L4) {
+  const t = D2.tx["\u5168\u570B"], q = D2.txSeasons[D2.txSeasons.length - 1];
+  const a = t.A[t.A.length - 1], b = t.B[t.B.length - 1], n4 = a + b;
+  const u = (t.Au[t.Au.length - 1] * a + t.Bu[t.Bu.length - 1] * b) / n4, u1 = u.toFixed(1);
+  if (L4 === "en/") return `Latest official figures on Taiwan's housing market: ${comma(n4)} home sales across Taiwan in ${q}, median price NT$${comma((u * 1e4).toFixed(0))} per ping. Existing and presale prices, presale filings and cancellations, building permits, unsold new homes, mortgages and housing taxes, by city and county.`;
+  if (L4 === "jp/") return `\u53F0\u6E7E\u306E\u4F4F\u5B85\u5E02\u5834\u306E\u6700\u65B0\u516C\u5F0F\u7D71\u8A08\uFF1A${q} \u306E\u5168\u56FD\u4F4F\u5B85\u53D6\u5F15 ${comma(n4)} \u4EF6\u3001\u4FA1\u683C\u306E\u4E2D\u592E\u5024\u306F1\u576A ${u1} \u4E07\u53F0\u6E7E\u30C9\u30EB\u3002\u65E2\u5B58\u4F4F\u5B85\u3068\u30D7\u30EC\u30BB\u30FC\u30EB\u306E\u4FA1\u683C\u3001\u30D7\u30EC\u30BB\u30FC\u30EB\u5C4A\u51FA\u3068\u89E3\u7D04\u3001\u5EFA\u7BC9\u8A31\u53EF\u3001\u65B0\u7BC9\u5728\u5EAB\u3001\u4F4F\u5B85\u30ED\u30FC\u30F3\u3001\u4F4F\u5B85\u95A2\u9023\u7A0E\u53CE\u3092\u770C\u5E02\u5225\u306B\u8868\u793A\u3002`;
+  if (L4 === "kr/") return `\uB300\uB9CC \uC8FC\uD0DD\uC2DC\uC7A5 \uCD5C\uC2E0 \uACF5\uC2DD \uD1B5\uACC4: ${q} \uC804\uAD6D \uC8FC\uD0DD \uAC70\uB798 ${comma(n4)}\uAC74, \uD3C9\uB2F9 \uAC00\uACA9 \uC911\uC559\uAC12 ${u1}\uB9CC NT$. \uAE30\uC874 \uC8FC\uD0DD\uACFC \uBD84\uC591 \uAC00\uACA9, \uBD84\uC591 \uC2E0\uACE0\uC640 \uD574\uC57D, \uAC74\uCD95 \uD5C8\uAC00, \uC2E0\uCD95 \uBBF8\uBD84\uC591, \uC8FC\uD0DD\uB2F4\uBCF4\uB300\uCD9C, \uC8FC\uD0DD \uAD00\uB828 \uC138\uC218\uB97C \uC2DC\xB7\uD604\uBCC4\uB85C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4.`;
+  return `\u53F0\u7063\u623F\u5E02\u6700\u65B0\u5B98\u65B9\u6578\u5B57\uFF1A${q} \u5168\u570B\u4F4F\u5B85\u4EA4\u6613 ${comma(n4)} \u4EF6\uFF0C\u55AE\u50F9\u4E2D\u4F4D\u6578\u6BCF\u576A ${u1} \u842C\u5143\u3002\u6210\u5C4B\u8207\u9810\u552E\u5C4B\u55AE\u50F9\u3001\u9810\u552E\u5099\u67E5\u8207\u89E3\u7D04\u3001\u5EFA\u7167\u958B\u5DE5\u4F7F\u7167\u3001\u65B0\u5EFA\u9918\u5C4B\u3001\u623F\u8CB8\u8207\u623F\u5C4B\u7A05\u6536\uFF0C\u5404\u7E23\u5E02\u90FD\u80FD\u5207\u63DB\u3002`;
+}
+function renderPage(html, D2, L4) {
+  const f = ASOF[L4], ym2 = (s) => f.ym(+s.slice(0, 4), +s.slice(5, 7));
+  const { taxYM, ...pub } = D2;
+  if (!D_LINE.test(html)) throw new Error("\u6A21\u677F\u88E1\u627E\u4E0D\u5230 const D=");
+  let out = html.replace(D_LINE, () => "const D=" + JSON.stringify(pub).replace(/</g, "\\u003c") + ";");
+  const cell = (id, text) => {
+    out = out.replace(new RegExp(`(<td id="asof-${id}">)[^<]*(</td>)`), (m, a, b) => a + text + b);
+  };
+  cell("tx", f.tx(D2.txSeasons[D2.txSeasons.length - 1]));
+  if (D2.bcMonths) cell("bc", ym2(D2.bcMonths[D2.bcMonths.length - 1]));
+  if (D2.regQ) cell("reg", D2.regQ[D2.regQ.length - 1]);
+  if (taxYM) cell("tax", ym2(taxYM));
+  const desc = esc2(describe(D2, L4));
+  out = out.replace(/(<meta (?:name="description"|property="og:description") content=")[^"]*(")/g, (m, a, b) => a + desc + b);
+  return out;
+}
+async function render(env) {
+  const D2 = await getJSON2(env, S2 + "out/data.json");
+  const live = !!await env.SITE.head(LIVE);
+  const done = [];
+  for (const L4 of LANGS2) {
+    const html = await template(env, L4);
+    if (!html) continue;
+    const page5 = renderPage(html, D2, L4);
+    const puts = [env.SITE.put(S2 + "out/" + L4 + "index.html", page5, { httpMetadata: { contentType: "text/html; charset=utf-8" } })];
+    if (live) puts.push(env.SITE.put("pages/" + L4 + "housing/index.html", page5, { httpMetadata: { contentType: "text/html; charset=utf-8" } }));
+    await Promise.all(puts);
+    done.push(L4 || "zh/");
+  }
+  return { msg: "\u623F\u5E02\u9801\u756B\u597D " + done.join(" ") + (live ? "\uFF08\u5DF2\u4E0A\u7DDA\uFF09" : "\uFF08\u9084\u6C92\u4E0A\u7DDA\uFF0C\u53EA\u5B58\u5728 state/housing/out/\uFF09") };
+}
+async function clean2(env, st) {
+  let n4 = 0;
+  for (const pre of [RAW + "plvr/", S2 + "p/"]) {
+    const l = await env.SITE.list({ prefix: pre, delimiter: "/" });
+    for (const p of l.delimitedPrefixes || []) {
+      const s = p.slice(pre.length, -1);
+      if (st.seasons.includes(s) || s === prevSeason(st.seasons[0])) continue;
+      const objs = await env.SITE.list({ prefix: p, limit: 1e3 });
+      if (objs.objects.length) {
+        await env.SITE.delete(objs.objects.map((o) => o.key));
+        n4 += objs.objects.length;
+      }
+    }
+  }
+  return { msg: "\u6E05\u6389\u820A\u5B63\u6A94\u6848 " + n4 + " \u500B" };
+}
+async function idle(env, st, now) {
+  if (tw(now).getUTCMinutes() % 10 >= 2 || !await env.SITE.head(LIVE) || !await env.SITE.head(S2 + "out/data.json")) return null;
+  for (const L4 of LANGS2) {
+    const [pg, a, b] = await Promise.all([env.SITE.head("pages/" + L4 + "housing/index.html"), env.SITE.head(S2 + "tpl/" + L4 + "index.html"), env.SITE.head("shell/" + L4 + "housing/index.html")]);
+    const src = a || b;
+    if (src && (!pg || src.uploaded > pg.uploaded)) {
+      const r = await render(env);
+      return "\u623F\u5E02\uFF1A\u6A21\u677F\u63DB\u65B0\uFF0C" + r.msg;
+    }
+  }
+  return null;
+}
+async function status(env, st) {
+  const D2 = await getJSON2(env, S2 + "out/data.json");
+  await putJSON2(env, STATUS, {
+    cycle: st.cycle,
+    built: st.built || null,
+    seasons: D2 ? D2.txSeasons : null,
+    bc: D2 && D2.bcMonths ? D2.bcMonths[D2.bcMonths.length - 1] : null,
+    reg: D2 && D2.regQ ? D2.regQ[D2.regQ.length - 1] : null,
+    tax: D2 ? D2.taxYM || null : null,
+    errors: (st.err || []).slice(0, 5).map((e) => e.at + " " + e.m)
+  }, true);
+}
+var LIVE_KEY = LIVE;
 
 // build/client_home.txt
 var client_home_default = '(()=>{var y=e=>e.replace(/\\B(?=(\\d{3})+(?!\\d))/g,",");function b(e,n){let a=Math.abs(e),r=a.toFixed(n),s=a*10**n,i=s-Math.floor(s);if(i<.4999||i>.5001)return r;let c=Math.abs(e).toFixed(Math.min(100,n+30)),p=c.slice(c.indexOf(".")+1+n);if(/^50*$/.test(p)){let t=c.slice(0,c.indexOf(".")+(n?1+n:0));r=Number(t.replace(".","").slice(-1))%2===0?t:Math.abs(e).toFixed(n)}return r}function j(e,n=6){if(n===6&&e>=1e-4&&e<1e6){let p=String(e);if(!p.includes("e")&&p.replace(".","").replace(/^0+/,"").length<=6)return p;let t=Math.floor(Math.log10(e));10**t>e?t--:10**(t+1)<=e&&t++;let o=b(e,5-t);if(o.indexOf(".")<0?o.length<=6:o.indexOf(".")<=6)return o.includes(".")&&(o=o.replace(/0+$/,"").replace(/\\.$/,"")),o}if(e===0)return Object.is(e,-0)?"-0":"0";if(!Number.isFinite(e))return e>0?"inf":e<0?"-inf":"nan";let a=e<0;e=Math.abs(e);let[r,s]=e.toExponential(n-1).split("e"),i=Number(s),c;return i>=-4&&i<n?(c=b(e,n-1-i),c.includes(".")&&(c=c.replace(/0+$/,"").replace(/\\.$/,""))):c=(r.includes(".")?r.replace(/0+$/,"").replace(/\\.$/,""):r)+"e"+(i<0?"-":"+")+String(Math.abs(i)).padStart(2,"0"),(a?"-":"")+c}var N=new Map;function h(e,n){let a=N.get(n);if(!a){if(a=n.match(/^(0?)(\\d*)(,?)(?:\\.(\\d+))?([fgd%]?)$/),!a)throw new Error("fmt spec "+n);N.set(n,a)}let[,r,s,i,c,p]=a,t,o=e<0||Object.is(e,-0);if(p==="f"||p==="%"){let l=p==="%"?e*100:e;if(t=b(l,c===void 0?6:Number(c)),o=l>0||l===0&&!Object.is(l,-0)?!1:l<0&&Number(t.replace(/[^1-9]/g,""))!==0?!0:Object.is(l,-0)||l<0,i){let[u,f]=t.split(".");t=y(u)+(f!==void 0?"."+f:"")}p==="%"&&(t+="%")}else if(p==="g"){if(t=j(Math.abs(e),c===void 0?6:Math.max(1,Number(c))),i){let[l,u]=t.split(".");t=(l.includes("e")?l:y(l))+(u!==void 0?"."+u:"")}}else{if(!Number.isInteger(e))throw new Error("fmt int "+e+" "+n);t=String(Math.abs(e)),i&&(t=y(t))}return o&&(t="-"+t),s&&t.length<Number(s)&&(t=r?o?"-"+t.slice(1).padStart(Number(s)-1,"0"):t.padStart(Number(s),"0"):t.padStart(Number(s))),t}var k=/[&<>"\']/,$=e=>k.test(e=String(e))?e.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#x27;"):e;function _(e){if(!e)return[];let n=e.replace(/^\uFEFF/,"").split(/\\r?\\n/).filter(r=>r.length);if(!n.length)return[];let a=m(n[0]);return n.slice(1).map(r=>{let s=m(r),i={};return a.forEach((c,p)=>i[c]=s[p]===void 0?"":s[p]),i})}function m(e){if(!e.includes(\'"\'))return e.split(",");let n=[],a="",r=!1;for(let s=0;s<e.length;s++){let i=e[s];r?i===\'"\'?e[s+1]===\'"\'?(a+=\'"\',s++):r=!1:a+=i:i===\'"\'?r=!0:i===","?(n.push(a),a=""):a+=i}return n.push(a),n}function g(e){let n=0,a=0;for(let r of e){let s=n+r;a+=Math.abs(n)>=Math.abs(r)?n-s+r:r-s+n,n=s}return a&&Number.isFinite(a)?n+a:n}var M=new Set(["10201","10205","10401","10405","10501","10601","20101","20201","20202","20501","20502","20503","20509","30301","30401","30501","30502","30503","30802","30901","31201"]),F=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],E={zh:{pt:" \\u500B\\u767E\\u5206\\u9EDE",vs_ly:"\\u6BD4\\u53BB\\u5E74\\u540C\\u671F",updated:"\\u8CC7\\u6599\\u66F4\\u65B0"},en:{pt:" pts",vs_ly:"vs. a year ago",updated:"Updated"},ja:{pt:"\\u30DD\\u30A4\\u30F3\\u30C8",vs_ly:"\\u524D\\u5E74\\u540C\\u671F\\u6BD4",updated:"\\u30C7\\u30FC\\u30BF\\u66F4\\u65B0"},ko:{pt:"%p",vs_ly:"\\uC804\\uB144 \\uB3D9\\uAE30 \\uB300\\uBE44",updated:"\\uB370\\uC774\\uD130 \\uC5C5\\uB370\\uC774\\uD2B8"}};function v(e,n){let a=Number(n.slice(5,7)),r=Number(n.slice(8,10)),s=n.slice(11,16);return e==="en"?`${F[a-1]} ${r}, ${s}`:`${a}/${r} ${s}`}function q(e,n=140,a=44){if(e.length<2)return"";let r=Math.min(...e),i=Math.max(...e)-r||1,c=e.map((l,u)=>[3+u*(n-9)/(e.length-1),5+(a-12)*(1-(l-r)/i)]),p=c.map(([l,u])=>`${h(l,".1f")},${h(u,".1f")}`).join(" "),[t,o]=c[c.length-1];return`<svg class="chart" viewBox="0 0 ${n} ${a}" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 ${a-.5}H${n}"/><polygon class="area" points="3,${a-1} ${p} ${h(t,".1f")},${a-1}"/><polyline class="ln" points="${p}"/><path class="pt" d="M${h(t,".1f")} ${h(o,".1f")}h0"/></svg>`}function D(e,n,a="%",r=1){if(e==null)return"";let[s,i]=e>.05?["up","\\u25B2"]:e<-.05?["down","\\u25BC"]:["flat","\\u25B6"];return`<span class="chg"><b class="chip ${s}">${i} ${h(Math.abs(e),`.${r}f`)}${a}</b>${$(n)}</span>`}function U(e,n){e=e.replace(/^\\uFEFF/,"");let a=e.indexOf(`\n`),r=m(e.slice(0,a).replace(/\\r$/,"")),s=r.indexOf("date"),i=r.indexOf("id"),c=r.indexOf("percent"),p=r.indexOf("capacity"),t=new Set,o=e.length,l=a+1;for(;o>a+1;){let u=e.lastIndexOf(`\n`,o-1),f=e.slice(u+1,o).replace(/\\r$/,"");if(f){let d=m(f);if(M.has(d[i])&&d[c]&&d[p]&&Number(d[c])>=0&&!t.has(d[s])){if(t.size===n){l=o+1;break}t.add(d[s])}}o=u}return e.slice(0,a+1)+e.slice(l)}function C(e,n){let a=JSON.parse(e),r=a.reservoirs.filter(t=>M.has(t.id)&&t.percent!==null&&t.percent!==void 0&&t.percent>=0&&!t.suspect&&t.capacity).map(t=>({...t,percent:Math.min(t.percent,100),last_year_percent:t.last_year_percent===null||t.last_year_percent===void 0?null:Math.min(t.last_year_percent,100)})),s=g(r.map(t=>t.capacity)),i=r.filter(t=>t.last_year_percent!==null),c=new Map;for(let t of _(U(n,30)))if(M.has(t.id)&&t.percent&&t.capacity&&Number(t.percent)>=0){c.has(t.date)||c.set(t.date,[0,0]);let o=c.get(t.date);o[0]+=Math.min(Number(t.percent),100)*Number(t.capacity),o[1]+=Number(t.capacity)}let p=[...c.keys()].sort().slice(-30);return{pct:g(r.map(t=>t.percent*t.capacity))/s,last_year:i.length?g(i.map(t=>t.last_year_percent*t.capacity))/g(i.map(t=>t.capacity)):null,when:r.map(t=>t.observed_at).reduce((t,o)=>o>t?o:t),spark:p.map(t=>c.get(t)[0]/c.get(t)[1]),generated_at:a.generated_at}}function O(e,n,a){let r=E[e];return{reservoir:{num:`${h(n.pct,".1f")}<small>%</small>`,chg:D(n.last_year!==null?n.pct-n.last_year:null,r.vs_ly,r.pt),chart:q(n.spark),when:v(e,n.when)},updated:n.generated_at?`${r.updated} ${$(v(e,n.generated_at))}`:null}}(async function(){try{let e=location.pathname.split("/")[1],n={en:"en",jp:"ja",kr:"ko"}[e]||"zh",a=o=>fetch("/data/"+o,{cache:"no-cache"}).then(l=>l.ok?l.text():null).catch(()=>null),[r,s]=await Promise.all(["latest.json","history.csv"].map(a)),i=r&&s?C(r,s):null,c=O(n,i||{pct:0,last_year:null,when:"",spark:[]},null);i&&((o,l)=>{let u=document.querySelector(\'a.row[href="reservoir/"]\');if(!u)return;let f=u.querySelector(".fig"),d=u.querySelector(".viz"),T=u.querySelector(".when");f.querySelector(".num").innerHTML=l.num;let S=f.querySelector(".chg");S&&S.remove(),l.chg&&f.insertAdjacentHTML("beforeend",l.chg);let w=d.querySelector("svg.chart");w&&w.remove(),d.insertAdjacentHTML("afterbegin",l.chart),T.textContent=l.when})("reservoir",c.reservoir);let t=document.querySelector(".hero .meta span:nth-child(2)");i&&c.updated&&t&&(t.innerHTML=c.updated)}catch(e){console.log("\\u9996\\u9801\\u5373\\u6642\\u66F4\\u65B0\\u5931\\u6557\\uFF0C\\u986F\\u793A\\u4E0A\\u4E00\\u6B21\\u7684\\u5167\\u5BB9\\uFF1A",e)}})();})();\n';
@@ -3408,7 +4165,7 @@ var client_travel_default = '(()=>{var _={W:420,H:280,L:50,R:14,T:12,B:26,MON:["
 
 // src/index.js
 var TYPES2 = { json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8", js: "text/javascript; charset=utf-8", png: "image/png", ods: "application/vnd.oasis.opendocument.spreadsheet" };
-var LIVE = { "data/home/live.js": client_home_default, "data/reservoir/live.js": client_reservoir_default, "data/births/live.js": client_births_default, "data/flights/live.js": client_flights_default, "data/tourism/live.js": client_travel_default };
+var LIVE2 = { "data/home/live.js": client_home_default, "data/reservoir/live.js": client_reservoir_default, "data/births/live.js": client_births_default, "data/flights/live.js": client_flights_default, "data/tourism/live.js": client_travel_default };
 var PAGES = { "/": "home", "/en/": "home", "/jp/": "home", "/kr/": "home", "/flights/": "flights", "/en/flights/": "flights", "/jp/flights/": "flights", "/kr/flights/": "flights", "/tourism/": "tourism", "/en/tourism/": "tourism", "/jp/tourism/": "tourism", "/kr/tourism/": "tourism" };
 async function read(env, key) {
   const o = await env.SITE.get(key);
@@ -3421,9 +4178,13 @@ var index_default = {
   async scheduled(event, env, ctx) {
     const t = new Date(event.scheduledTime);
     const h = t.getUTCHours(), m = t.getUTCMinutes();
-    const log = (name) => [(s) => console.log(name, "ok", JSON.stringify(s)), (e) => console.log(name, "\u5931\u6557\uFF08\u6CBF\u7528\u4E0A\u4E00\u6B21\uFF09\uFF1A", String(e))];
+    const log = (name3) => [(s) => console.log(name3, "ok", JSON.stringify(s)), (e) => console.log(name3, "\u5931\u6557\uFF08\u6CBF\u7528\u4E0A\u4E00\u6B21\uFF09\uFF1A", String(e))];
     const rd = (k) => read(env, k);
     const cron = event.cron || "";
+    if (cron === "*/2 * * * *") {
+      ctx.waitUntil(housingStep(env, event.scheduledTime).then(...log("\u623F\u5E02")));
+      return;
+    }
     if (cron === "* * * * *" && m % 5 !== 0) {
       ctx.waitUntil(renderNext(env, rd).then(...log("\u9810\u5148\u756B\u9801")));
       return;
@@ -3438,7 +4199,6 @@ var index_default = {
       ctx.waitUntil(updateBirths(env, rd).then(...log("\u51FA\u751F\u6B7B\u4EA1")));
       ctx.waitUntil(updateAlert(env, rd, h % 3 === 0).then(...log("\u6C34\u60C5\u71C8\u865F")));
     } else if (m >= 35 && h === 16) ctx.waitUntil(backup(env).then(...log("\u5099\u4EFD")));
-    else if (m >= 35) ctx.waitUntil(housingProbe(env, "cron").then(...log("\u623F\u5E02\u5BE6\u6E2C")));
   },
   async fetch(request, env, ctx) {
     try {
@@ -3482,7 +4242,7 @@ async function serve(request, env, ctx) {
     const key = path.slice(1);
     const ext = key.slice(key.lastIndexOf(".") + 1);
     const head = { "content-type": TYPES2[ext], "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" };
-    if (LIVE[key]) return new Response(LIVE[key], { headers: head });
+    if (LIVE2[key]) return new Response(LIVE2[key], { headers: head });
     if (TYPES2[ext] && !key.includes("..")) {
       const r = await fromR2(env, ctx, url.origin, key, head, 300);
       if (r) return r;
@@ -3494,6 +4254,10 @@ async function serve(request, env, ctx) {
     if (r) return request.method === "HEAD" ? new Response(null, { headers: r.headers }) : r;
   }
   const get = request.method === "GET" || request.method === "HEAD";
+  if (get && /^\/(?:(?:en|jp|kr)\/)?housing\/$/.test(path)) {
+    const r = await fromR2(env, ctx, url.origin, pageKey(path.slice(1)), PAGE_HEAD, 60);
+    if (r) return request.method === "HEAD" ? new Response(null, { headers: r.headers }) : r;
+  }
   const live = (res2) => {
     if (!kind || !(res2.headers.get("content-type") || "").includes("text/html")) return res2;
     const tag = '<script src="/data/' + kind + '/live.js" defer><\/script>';
@@ -3533,6 +4297,23 @@ async function upload(request, env, key) {
   const hex = [...dig].map((b) => b.toString(16).padStart(2, "0")).join("");
   if (tok.length < 32 || hex !== UPLOAD_SHA256) return new Response("forbidden", { status: 403 });
   if (!/^[a-z0-9_.\/-]+$/i.test(key) || key.includes("..") || key.startsWith("/")) return new Response("bad key", { status: 400 });
+  if (key.startsWith("_hs/")) {
+    const k = S2 + key.slice(4);
+    if (request.method === "GET") {
+      const o = await env.SITE.get(k);
+      return o ? new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType || "application/octet-stream", "x-r2-etag": o.etag } }) : new Response("none", { status: 404 });
+    }
+    if (request.method === "PUT") {
+      const body = await request.arrayBuffer();
+      if (body.byteLength > 5e6) return new Response("too big", { status: 413 });
+      const o = await env.SITE.put(k, body, { httpMetadata: { contentType: request.headers.get("content-type") || "application/octet-stream" } });
+      return new Response("ok " + k + " " + o.etag);
+    }
+    if (request.method === "DELETE") {
+      await env.SITE.delete(k);
+      return new Response("deleted " + k);
+    }
+  }
   if (request.method === "PUT") {
     const body = await request.arrayBuffer();
     if (body.byteLength > 5e6) return new Response("too big", { status: 413 });
@@ -3570,7 +4351,17 @@ async function upload(request, env, key) {
   }
   if (request.method === "GET" && key.startsWith("_raw/")) {
     const o = await env.SITE.get(RAW + key.slice(5));
-    return o ? new Response(o.body, { headers: { "content-type": "application/octet-stream" } }) : new Response("none", { status: 404 });
+    return o ? new Response(o.body, { headers: { "content-type": "application/octet-stream", "x-r2-etag": o.etag } }) : new Response("none", { status: 404 });
+  }
+  if (request.method === "POST" && key === "_housing_step") return new Response(await housingStep(env));
+  if (request.method === "POST" && key === "_housing_live") {
+    const on = (await request.text()).trim() === "on";
+    if (on) await env.SITE.put(LIVE_KEY, (/* @__PURE__ */ new Date()).toISOString());
+    else {
+      await env.SITE.delete(LIVE_KEY);
+      await env.SITE.delete(["pages/housing/index.html", "pages/en/housing/index.html", "pages/jp/housing/index.html", "pages/kr/housing/index.html"]);
+    }
+    return new Response("housing live " + (on ? "on" : "off"));
   }
   if (request.method === "POST" && key === "_probe_housing") {
     return new Response(JSON.stringify(await housingProbe(env, "manual")), { headers: { "content-type": "application/json; charset=utf-8" } });

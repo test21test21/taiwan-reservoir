@@ -31,6 +31,6 @@ export async function grab(env, url, key, maxBytes = 40e6) {
   if (buf.byteLength > maxBytes) throw new Error("檔案太大：" + buf.byteLength);
   const head = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(300, buf.byteLength)));
   const rejected = /Request Rejected/.test(head);
-  if (r.ok && !rejected) await env.SITE.put(RAW + key, buf, { customMetadata: { url, ct, at: new Date().toISOString() } });
-  return { key, status: r.status, ok: r.ok && !rejected, rejected, ct: ct.slice(0, 60), bytes: buf.byteLength, ms: Date.now() - t0, head: rejected || !r.ok ? head.slice(0, 200) : undefined };
+  const obj = r.ok && !rejected ? await env.SITE.put(RAW + key, buf, { customMetadata: { url, ct, at: new Date().toISOString() } }) : null;
+  return { key, status: r.status, ok: r.ok && !rejected, rejected, ct: ct.slice(0, 60), bytes: buf.byteLength, ms: Date.now() - t0, etag: obj ? obj.etag : undefined, head: rejected || !r.ok ? head.slice(0, 200) : undefined };
 }

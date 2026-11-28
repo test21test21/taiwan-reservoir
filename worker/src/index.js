@@ -1,6 +1,6 @@
 // taiwandata-updater：Cloudflare Worker（免費方案），只用 Cloudflare，不經過任何第三方。
-// 排程（UTC）：每小時 10 分 水庫；40 分 房市連線實測（台灣半夜那次改做備份）；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜 00:40 備份。
-// Cloudflare 排程設定：10,40 * * * *、55 * * * * 和 * * * * *（每 5 分鐘那次做大檔案分段處理，其他分鐘預先畫頁）。電力 2026-11-28 全部拿掉。
+// 排程（UTC）：每 2 分鐘 房市（一小步）；每小時 10 分 水庫；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜 00:40 備份。
+// Cloudflare 排程設定：10,40 * * * *、55 * * * *、* * * * * 和 */2 * * * *（每 5 分鐘那次做大檔案分段處理，其他分鐘預先畫頁）。電力 2026-11-28 全部拿掉。
 // 網站讀 /data/... 時回傳 R2 裡最新的檔案，R2 沒有就交給 Cloudflare Pages 原本的檔案。
 // 首頁、各水庫小頁、出生死亡、航班、旅客頁：排程每分鐘用最新資料預先畫好一頁存進 R2（pages/），有人開網頁時直接送出。
 // 還沒畫好的頁面才退回舊做法：在 Pages 的靜態頁尾端加一行 <script>，由瀏覽器重畫。
@@ -13,6 +13,7 @@ import { updateTravel } from "./travel_fetch.js";
 import { renderNext, pageKey, shellKey, SHELL_VER } from "./prerender.js";
 import { housingProbe } from "./housing_probe.js";
 import { grab, RAW } from "./housing_grab.js";
+import { housingStep, S as HS, LIVE_KEY as HOUSING_LIVE } from "./housing_update.js";
 import HOME_JS from "../build/client_home.txt";
 import RES_JS from "../build/client_reservoir.txt";
 import BIRTHS_JS from "../build/client_births.txt";
@@ -39,6 +40,10 @@ export default {
     const log = (name) => [(s) => console.log(name, "ok", JSON.stringify(s)), (e) => console.log(name, "失敗（沿用上一次）：", String(e))];
     const rd = (k) => read(env, k);
     const cron = event.cron || "";
+    if (cron === "*/2 * * * *") {  // 房市：每 2 分鐘做一小步（下載一個檔、算一段、組資料或畫頁）
+      ctx.waitUntil(housingStep(env, event.scheduledTime).then(...log("房市")));
+      return;
+    }
     if (cron === "* * * * *" && m % 5 !== 0) {  // 每分鐘：預先畫好一頁（或一批水庫小頁）
       ctx.waitUntil(renderNext(env, rd).then(...log("預先畫頁")));
       return;
@@ -56,8 +61,7 @@ export default {
     }
     // 電力 2026-11-27／28 全部拿掉（Shane：「我不想要電力那一頁」「電力把全部都拉掉」）；40 分那次只剩台灣半夜的備份
     else if (m >= 35 && h === 16) ctx.waitUntil(backup(env).then(...log("備份")));
-    // 房市自動更新前的實測：其他小時的 40 分，試連內政部、財政部（幾個小請求），結果記在 data/status/housing_probe.json
-    else if (m >= 35) ctx.waitUntil(housingProbe(env, "cron").then(...log("房市實測")));
+    // 房市連線實測（2026-11-28 做完了，改成只在手動呼叫 _probe_housing 時跑）
   },
   async fetch(request, env, ctx) {
     try {
@@ -116,6 +120,11 @@ async function serve(request, env, ctx) {
       if (r) return request.method === "HEAD" ? new Response(null, { headers: r.headers }) : r;
     }
     const get = request.method === "GET" || request.method === "HEAD";
+    // 房市頁：排程用最新資料畫好的那一版（上線後才有）；沒有就用下面的靜態頁
+    if (get && /^\/(?:(?:en|jp|kr)\/)?housing\/$/.test(path)) {
+      const r = await fromR2(env, ctx, url.origin, pageKey(path.slice(1)), PAGE_HEAD, 60);
+      if (r) return request.method === "HEAD" ? new Response(null, { headers: r.headers }) : r;
+    }
     const live = (res) => {  // 還沒預先畫好的頁：尾端加一行 <script>，由瀏覽器換上最新數字
       if (!kind || !(res.headers.get("content-type") || "").includes("text/html")) return res;
       const tag = '<script src="/data/' + kind + '/live.js" defer></script>';
@@ -154,6 +163,18 @@ async function upload(request, env, key) {
   const hex = [...dig].map((b) => b.toString(16).padStart(2, "0")).join("");
   if (tok.length < 32 || hex !== UPLOAD_SHA256) return new Response("forbidden", { status: 403 });
   if (!/^[a-z0-9_.\/-]+$/i.test(key) || key.includes("..") || key.startsWith("/")) return new Response("bad key", { status: 400 });
+  // 房市自動更新的中間檔（state/housing/，不公開）：讀、放（例如新版模板 tpl/）、刪
+  if (key.startsWith("_hs/")) {
+    const k = HS + key.slice(4);
+    if (request.method === "GET") { const o = await env.SITE.get(k); return o ? new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType || "application/octet-stream", "x-r2-etag": o.etag } }) : new Response("none", { status: 404 }); }
+    if (request.method === "PUT") {
+      const body = await request.arrayBuffer();
+      if (body.byteLength > 5e6) return new Response("too big", { status: 413 });
+      const o = await env.SITE.put(k, body, { httpMetadata: { contentType: request.headers.get("content-type") || "application/octet-stream" } });
+      return new Response("ok " + k + " " + o.etag);
+    }
+    if (request.method === "DELETE") { await env.SITE.delete(k); return new Response("deleted " + k); }
+  }
   if (request.method === "PUT") {
     const body = await request.arrayBuffer();
     if (body.byteLength > 5e6) return new Response("too big", { status: 413 });
@@ -182,7 +203,14 @@ async function upload(request, env, key) {
   }
   if (request.method === "GET" && key.startsWith("_raw/")) {  // 讀回 raw/housing/ 的檔案（要通行碼，不公開）
     const o = await env.SITE.get(RAW + key.slice(5));
-    return o ? new Response(o.body, { headers: { "content-type": "application/octet-stream" } }) : new Response("none", { status: 404 });
+    return o ? new Response(o.body, { headers: { "content-type": "application/octet-stream", "x-r2-etag": o.etag } }) : new Response("none", { status: 404 });
+  }
+  if (request.method === "POST" && key === "_housing_step") return new Response(await housingStep(env));  // 手動做一步
+  if (request.method === "POST" && key === "_housing_live") {  // Shane 說上線後才打開：之後排程畫好的房市頁直接給訪客
+    const on = (await request.text()).trim() === "on";
+    if (on) await env.SITE.put(HOUSING_LIVE, new Date().toISOString());
+    else { await env.SITE.delete(HOUSING_LIVE); await env.SITE.delete(["pages/housing/index.html", "pages/en/housing/index.html", "pages/jp/housing/index.html", "pages/kr/housing/index.html"]); }
+    return new Response("housing live " + (on ? "on" : "off"));
   }
   if (request.method === "POST" && key === "_probe_housing") {  // 手動實測一次（從離呼叫者最近的機房出去）
     return new Response(JSON.stringify(await housingProbe(env, "manual")), { headers: { "content-type": "application/json; charset=utf-8" } });
