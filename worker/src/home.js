@@ -1,4 +1,5 @@
-// 首頁「水庫」那一列的數字和小圖（scripts/build_home.py 的 JS 版，輸出逐字相同）。其他列每月才變，維持靜態。
+// 首頁「水庫」那一列的數字和小圖（scripts/build_home.py 的 JS 版，輸出逐字相同）。
+// 「房市」那一列：房市自動更新上線後，用排程算好的 data.json 換數字和長條（也是逐字照 build_home.py）。其他列每月才變，維持靜態。
 import { fmt, esc as e, readCSV, splitCSV, pysum } from "./py.js";
 
 export const MAJOR = new Set(["10201", "10205", "10401", "10405", "10501", "10601", "20101", "20201", "20202", "20501", "20502",
@@ -84,4 +85,32 @@ export function rows(lang, r, p) {
     reservoir: { num: `${fmt(r.pct, ".1f")}<small>%</small>`, chg: chip(r.last_year !== null ? r.pct - r.last_year : null, t.vs_ly, t.pt), chart: lineChart(r.spark), when: dt(lang, r.when) },
     updated: r.generated_at ? `${t.updated} ${e(dt(lang, r.generated_at))}` : null,
   };
+}
+
+// ---------- 房市那一列（build_home.py：全國住宅交易件數＝成屋＋預售屋，比去年同一季） ----------
+const TH = {
+  zh: { count: (n) => `${fmt(n, ",d")}<small>件</small>`, vs: "比去年同季", when: (q) => `${q.slice(0, 4)} 年第 ${q.slice(-1)} 季` },
+  en: { count: (n) => fmt(n, ",d"), vs: "vs. a year ago", when: (q) => `Q${q.slice(-1)} ${q.slice(0, 4)}` },
+  ja: { count: (n) => `${fmt(n, ",d")}<small>件</small>`, vs: "前年同期比", when: (q) => `${q.slice(0, 4)}年第${q.slice(-1)}四半期` },
+  ko: { count: (n) => `${fmt(n, ",d")}<small>건</small>`, vs: "전년 동기 대비", when: (q) => `${q.slice(0, 4)}년 ${q.slice(-1)}분기` },
+};
+export function barChart(vals, w = 140, h = 44) {
+  if (!vals.length) return "";
+  const hi = Math.max(...vals) || 1, n = vals.length, gap = n > 16 ? 2 : 3, bw = (w - gap * (n - 1)) / n;
+  const out = vals.map((v, i) => {
+    const bh = Math.max(1.5, (h - 4) * v / hi);
+    return `<rect class="${i === n - 1 ? "last" : "b"}" x="${fmt(i * (bw + gap), ".1f")}" y="${fmt(h - bh, ".1f")}" width="${fmt(bw, ".1f")}" height="${fmt(bh, ".1f")}" rx="1"/>`;
+  });
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${out.join("")}</svg>`;
+}
+export function barLabels(labels) {
+  const gap = labels.length > 16 ? 2 : 3;
+  return `<span class="ql" style="column-gap:${fmt(gap / 140 * 100, ".3f")}%">` + labels.map((x) => `<span><i>${e(x.slice(0, 5))}</i>${e(x.slice(5))}</span>`).join("") + "</span>";
+}
+export function housingRow(lang, D) {
+  const tx = D.tx["全國"], qs = D.txSeasons, t = TH[lang];
+  const n = tx.A.map((a, i) => a + tx.B[i]);
+  const [y, q] = qs[qs.length - 1].split(" Q"), ago = `${+y - 1} Q${q}`, j = qs.indexOf(ago);
+  const last = n[n.length - 1];
+  return { num: t.count(last), chg: chip(j >= 0 ? (last / n[j] - 1) * 100 : null, t.vs), chart: barChart(n), labels: barLabels(qs), when: t.when(qs[qs.length - 1]) };
 }

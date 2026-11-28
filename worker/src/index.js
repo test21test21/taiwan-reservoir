@@ -209,7 +209,11 @@ async function upload(request, env, key) {
   if (request.method === "POST" && key === "_housing_live") {  // Shane 說上線後才打開：之後排程畫好的房市頁直接給訪客
     const on = (await request.text()).trim() === "on";
     if (on) await env.SITE.put(HOUSING_LIVE, new Date().toISOString());
-    else { await env.SITE.delete(HOUSING_LIVE); await env.SITE.delete(["pages/housing/index.html", "pages/en/housing/index.html", "pages/jp/housing/index.html", "pages/kr/housing/index.html"]); }
+    else {  // 關掉：退回靜態頁（這個機房的快取馬上清掉，其他機房最多 60 秒）
+      const keys = ["", "en/", "jp/", "kr/"].map((L) => pageKey(L + "housing/"));
+      await env.SITE.delete(HOUSING_LIVE); await env.SITE.delete(keys);
+      await Promise.all(keys.map((k) => caches.default.delete(new Request(new URL(request.url).origin + "/__r2/" + k))));
+    }
     return new Response("housing live " + (on ? "on" : "off"));
   }
   if (request.method === "POST" && key === "_probe_housing") {  // 手動實測一次（從離呼叫者最近的機房出去）

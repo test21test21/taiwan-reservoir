@@ -13,6 +13,7 @@ import { zipList, unzipText, bcCount, bcEntries, bcBuild } from "./housing_bc.js
 import { statisURL, statisParse, REG } from "./housing_statis.js";
 import { MOF_LIST, mofList, mofRelease, odsRows, hlParse, deedParse } from "./housing_mof.js";
 import { grab, RAW, HOUSING_HOSTS } from "./housing_grab.js";
+import { fmt } from "./py.js";
 
 export const S = "state/housing/";
 const JOB = S + "job.json", LIVE = S + "live", STATUS = "data/status/housing.json";
@@ -406,12 +407,11 @@ const ASOF = {
 };
 // 搜尋結果的說明（scripts/build_housing.py describe() 的 JS 版，輸出逐字相同）
 const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
-const comma = (x) => String(x).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 export function describe(D, L) {
   const t = D.tx["全國"], q = D.txSeasons[D.txSeasons.length - 1];
   const a = t.A[t.A.length - 1], b = t.B[t.B.length - 1], n = a + b;
-  const u = (t.Au[t.Au.length - 1] * a + t.Bu[t.Bu.length - 1] * b) / n, u1 = u.toFixed(1);
-  if (L === "en/") return `Latest official figures on Taiwan's housing market: ${comma(n)} home sales across Taiwan in ${q}, median price NT$${comma((u * 10000).toFixed(0))} per ping. Existing and presale prices, presale filings and cancellations, building permits, unsold new homes, mortgages and housing taxes, by city and county.`;
+  const u = (t.Au[t.Au.length - 1] * a + t.Bu[t.Bu.length - 1] * b) / n, u1 = fmt(u, ".1f"), comma = (x) => fmt(x, ",d");
+  if (L === "en/") return `Latest official figures on Taiwan's housing market: ${comma(n)} home sales across Taiwan in ${q}, median price NT$${fmt(u * 10000, ",.0f")} per ping. Existing and presale prices, presale filings and cancellations, building permits, unsold new homes, mortgages and housing taxes, by city and county.`;
   if (L === "jp/") return `台湾の住宅市場の最新公式統計：${q} の全国住宅取引 ${comma(n)} 件、価格の中央値は1坪 ${u1} 万台湾ドル。既存住宅とプレセールの価格、プレセール届出と解約、建築許可、新築在庫、住宅ローン、住宅関連税収を県市別に表示。`;
   if (L === "kr/") return `대만 주택시장 최신 공식 통계: ${q} 전국 주택 거래 ${comma(n)}건, 평당 가격 중앙값 ${u1}만 NT$. 기존 주택과 분양 가격, 분양 신고와 해약, 건축 허가, 신축 미분양, 주택담보대출, 주택 관련 세수를 시·현별로 볼 수 있습니다.`;
   return `台灣房市最新官方數字：${q} 全國住宅交易 ${comma(n)} 件，單價中位數每坪 ${u1} 萬元。成屋與預售屋單價、預售備查與解約、建照開工使照、新建餘屋、房貸與房屋稅收，各縣市都能切換。`;

@@ -2,7 +2,7 @@
 // 有人開網頁時直接送出畫好的頁面（伺服器幾乎不用算），打開就是最新數字，不會先出現舊數字再跳。
 // 免費方案每次排程只能算 10 毫秒，所以一次只畫一頁（各水庫小頁一次畫 12 頁）。
 import { ORIGIN } from "./reservoir.js";
-import { reservoirData, rows } from "./home.js";
+import { reservoirData, rows, housingRow } from "./home.js";
 import { load as rLoad, page as rPage, context as rContext } from "./reservoir_page.js";
 import { load as bLoad, page as bPage, setLang as bLang, SLUGS } from "./births_page.js";
 import { load as fLoad, page as fPage, setLang as fLang, routeKeys, parseWorld } from "./flights_page.js";
@@ -51,6 +51,7 @@ function reader(env, read) {
 }
 
 const RES_SRC = ["data/latest.json", "data/history.csv", "data/reservoir_info.json", "data/alert.json"];
+const HOUSING_SRC = ["state/housing/out/data.json", "state/housing/live"];  // 房市自動更新（上線後首頁房市那一列跟著換）
 const FL_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", "data/flights/loadfactor.csv", "data/flights/routes/ytd.json", "data/flights/source.json"];
 const TV_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", ...["inbound", "outbound", "totals", "purpose", "ports"].map((f) => `data/travel/${f}.csv`)];
 
@@ -58,7 +59,7 @@ const TV_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", ...["i
 async function jobs(R) {
   const out = [];
   // 電力頁 2026-11-27 拿掉（Shane：「我不想要電力那一頁」）：不再畫電力頁，首頁只更新水庫那一列
-  for (const [lang, pre] of LANGS) out.push({ key: "home:" + lang, paths: [pre], src: RES_SRC.slice(0, 2), run: (env) => home(env, R, lang, pre) });
+  for (const [lang, pre] of LANGS) out.push({ key: "home:" + lang, paths: [pre], src: [...RES_SRC.slice(0, 2), ...HOUSING_SRC], run: (env) => home(env, R, lang, pre) });
   const lat = await R.text("data/latest.json");
   const ids = lat ? [...new Set(JSON.parse(lat).reservoirs.filter((r) => r.name).map((r) => String(r.id)))].sort() : [];
   for (let i = 0; i < ids.length; i += BATCH) for (const [lang, pre] of LANGS) {
@@ -115,6 +116,17 @@ async function home(env, R, lang, pre) {
       .on(row + ".when", { element(e) { e.setInnerContent(x.when); } });
   }
   if (o.updated) rw.on(".hero .meta span:nth-child(2)", { element(e) { e.setInnerContent(o.updated, H); } });
+  // 房市那一列：房市自動更新上線（state/housing/live）後才換；長條下面的季別只有靜態頁本來就有時才換
+  if (await env.SITE.head("state/housing/live")) {
+    const hd = await env.SITE.get("state/housing/out/data.json");
+    const x = hd ? housingRow(lang, await hd.json()) : null, row = 'a.row[href="housing/"] ';
+    if (x) rw.on(row + ".fig .num", { element(e) { e.setInnerContent(x.num, H); } })
+      .on(row + ".fig .chg", { element(e) { e.remove(); } })
+      .on(row + ".fig", { element(e) { if (x.chg) e.append(x.chg, H); } })
+      .on(row + ".viz svg.chart", { element(e) { e.replace(x.chart, H); } })
+      .on(row + ".viz span.ql", { element(e) { e.replace(x.labels, H); } })
+      .on(row + ".when", { element(e) { e.setInnerContent(x.when); } });
+  }
   await save(env, pre, rw.transform(await shell(pre, env)));
 }
 
