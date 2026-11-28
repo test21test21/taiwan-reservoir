@@ -2354,15 +2354,15 @@ function pageBody(name, d) {
     return rows3.length ? [0, 1, 2, 3].map((j2) => rows3.reduce((s, r) => s + r[j2], 0)) : null;
   };
   function duo(a2, la2, cmp, cmpNi) {
-    const one = (key, cls, v2, before, sex) => {
+    const one2 = (key, cls, v2, before, sex) => {
       const yoy = `<div class="yoy"${before ? "" : " hidden"}>${tr("\u6BD4", "", "", "")}${cmp} <b class="j-yoy">${pct(v2, before)}</b></div>`;
       return `<div class="j-${cls}"><div class="k"><i style="background:var(--${cls})"></i>${key}</div><div class="v"><span class="j-v">${n2(v2)}</span><small>${tr("\u4EBA", "", "\u4EBA", "\uBA85")}</small></div><div class="sex"><span><i style="background:var(--male)"></i>${tr("\u7537", "Male", "\u7537", "\uB0A8")} <span class="j-m">${n2(sex[0])}</span></span><span><i style="background:var(--female)"></i>${tr("\u5973", "Female", "\u5973", "\uC5EC")} <span class="j-f">${n2(sex[1])}</span></span></div>${yoy}</div>`;
     };
     const v = births(a2) - deaths(a2), pv = la2 ? births(la2) - deaths(la2) : null;
     const ni = `<div class="j-ni"><div class="k"><i style="background:var(--ni)"></i>${tr("\u81EA\u7136\u589E\u6E1B", "Natural change", "\u81EA\u7136\u5897\u6E1B", "\uC790\uC5F0 \uC99D\uAC10")}</div><div class="v"><span class="j-v">${signed(v)}</span><small>${tr("\u4EBA", "", "\u4EBA", "\uBA85")}</small></div><div class="sex">${tr("\u51FA\u751F\u6E1B\u6B7B\u4EA1", "Births \u2212 deaths", "\u51FA\u751F\uFF0D\u6B7B\u4EA1", "\uCD9C\uC0DD\u2212\uC0AC\uB9DD")}</div><div class="yoy"${pv !== null ? "" : " hidden"}>${cmpNi} <b class="j-yoy">${pv !== null ? signed(pv) : ""}</b></div></div>`;
-    return `<div class="duo">${one(tr("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD"), "birth", births(a2), la2 && births(la2), a2.slice(0, 2))}${one(tr("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD"), "death", deaths(a2), la2 && deaths(la2), a2.slice(2, 4))}${ni}</div>`;
+    return `<div class="duo">${one2(tr("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD"), "birth", births(a2), la2 && births(la2), a2.slice(0, 2))}${one2(tr("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD"), "death", deaths(a2), la2 && deaths(la2), a2.slice(2, 4))}${ni}</div>`;
   }
-  const where = name === "\u5168\u53F0" ? "" : cname(name) + (S.JA ? "\u306E" : " ");
+  const where2 = name === "\u5168\u53F0" ? "" : cname(name) + (S.JA ? "\u306E" : " ");
   const pick = months.slice(-36).reverse();
   const opts = pick.map((mm) => `<option value="${mm}"${mm === last ? " selected" : ""}>${ymLabel(mm)}</option>`).join("");
   const hero = duo(a, la, tr("\u53BB\u5E74\u540C\u6708", "YoY", "\u524D\u5E74\u540C\u6708\u6BD4", "\uC804\uB144 \uB3D9\uC6D4 \uB300\uBE44"), tr("\u53BB\u5E74\u540C\u6708", "Same month last year", "\u524D\u5E74\u540C\u6708", "\uC804\uB144 \uB3D9\uC6D4"));
@@ -2390,7 +2390,7 @@ function pageBody(name, d) {
       title,
       (lead ? `<p class="lead">${lead}</p>` : "") + legend,
       linesChart(12, series.slice().reverse(), labels, tips2, false, null, zero),
-      tr(`${where}${title}\u6298\u7DDA\u5716`, `${where}${title}`, `${where}${title}\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5`, `${where}${title} \uAEBE\uC740\uC120 \uADF8\uB798\uD504`),
+      tr(`${where2}${title}\u6298\u7DDA\u5716`, `${where2}${title}`, `${where2}${title}\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5`, `${where2}${title} \uAEBE\uC740\uC120 \uADF8\uB798\uD504`),
       hoverTip
     );
   }
@@ -2421,7 +2421,7 @@ function pageBody(name, d) {
     tr(`\u51FA\u751F\u8207\u6B7B\u4EA1\uFF1A\u6700\u8FD1 ${R3} \u500B\u6708`, `Births and deaths: last ${R3} months`, `\u51FA\u751F\u3068\u6B7B\u4EA1\uFF1A\u76F4\u8FD1${R3}\u304B\u6708`, `\uCD9C\uC0DD\uACFC \uC0AC\uB9DD: \uCD5C\uADFC ${R3}\uAC1C\uC6D4`),
     `<p class="lead">${first2}${rest}</p><p class="legend"><span class="li"><span class="k b"></span>${tr("\u51FA\u751F", "Births", "\u51FA\u751F", "\uCD9C\uC0DD")}</span><span class="li"><span class="k d"></span>${tr("\u6B7B\u4EA1", "Deaths", "\u6B7B\u4EA1", "\uC0AC\uB9DD")}</span><span class="li"><i class="sq" style="background:var(--ni)"></i>${tr("\u81EA\u7136\u589E\u6E1B\uFF08\u51FA\u751F\u6E1B\u6B7B\u4EA1\uFF0C\u53F3\u8EF8\uFF09", "Natural change (births \u2212 deaths, right axis)", "\u81EA\u7136\u5897\u6E1B\uFF08\u51FA\u751F\uFF0D\u6B7B\u4EA1\u3001\u53F3\u8EF8\uFF09", "\uC790\uC5F0 \uC99D\uAC10(\uCD9C\uC0DD\u2212\uC0AC\uB9DD, \uC624\uB978\uCABD \uCD95)")}</span></p>`,
     svg,
-    tr(`${where}\u6700\u8FD1 ${R3} \u500B\u6708\u6BCF\u6708\u51FA\u751F\u3001\u6B7B\u4EA1\u4EBA\u6578\u6298\u7DDA\u5716\uFF0C\u4EE5\u53CA\u81EA\u7136\u589E\u6E1B\u9577\u689D\u5716`, `${where}monthly births and deaths, last ${R3} months, with natural change as bars`, `${where}\u76F4\u8FD1${R3}\u304B\u6708\u306E\u6708\u5225\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5\u3068\u81EA\u7136\u5897\u6E1B\u306E\u68D2\u30B0\u30E9\u30D5`, `${where}\uCD5C\uADFC ${R3}\uAC1C\uC6D4 \uC6D4\uBCC4 \uCD9C\uC0DD\xB7\uC0AC\uB9DD \uAEBE\uC740\uC120 \uADF8\uB798\uD504\uC640 \uC790\uC5F0 \uC99D\uAC10 \uB9C9\uB300\uADF8\uB798\uD504`),
+    tr(`${where2}\u6700\u8FD1 ${R3} \u500B\u6708\u6BCF\u6708\u51FA\u751F\u3001\u6B7B\u4EA1\u4EBA\u6578\u6298\u7DDA\u5716\uFF0C\u4EE5\u53CA\u81EA\u7136\u589E\u6E1B\u9577\u689D\u5716`, `${where2}monthly births and deaths, last ${R3} months, with natural change as bars`, `${where2}\u76F4\u8FD1${R3}\u304B\u6708\u306E\u6708\u5225\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\u306E\u6298\u308C\u7DDA\u30B0\u30E9\u30D5\u3068\u81EA\u7136\u5897\u6E1B\u306E\u68D2\u30B0\u30E9\u30D5`, `${where2}\uCD5C\uADFC ${R3}\uAC1C\uC6D4 \uC6D4\uBCC4 \uCD9C\uC0DD\xB7\uC0AC\uB9DD \uAEBE\uC740\uC120 \uADF8\uB798\uD504\uC640 \uC790\uC5F0 \uC99D\uAC10 \uB9C9\uB300\uADF8\uB798\uD504`),
     hoverTip
   ));
   if (cy) {
@@ -2495,27 +2495,27 @@ function page2(shapes, data, pop, name, slug) {
   const path = `births/${slug ? slug + "/" : ""}`;
   const url = `${SITE}/${PREFIX2[S.LANG]}${path}`;
   const L_ = ymLabel(last);
-  let title, desc, foot, where;
+  let title, desc, foot, where2;
   if (S.EN) {
-    where = name === "\u5168\u53F0" ? "Taiwan" : `${cname(name)}, Taiwan`;
-    title = `${where} Births and Deaths, ${L_}: ${n2(births(a))} Births, ${n2(deaths(a))} Deaths | Taiwan Vital Statistics`;
-    desc = `Taiwan vital statistics from the Ministry of the Interior: ${where} recorded ${n2(births(a))} births and ${n2(deaths(a))} deaths in ${L_}.` + (cy ? ` Jan\u2013${MON4[m - 1]} ${y}: ${n2(births(cy))} births, ${n2(deaths(cy))} deaths.` : "") + " Natural change (births minus deaths), comparison with the past two years, and a county map.";
+    where2 = name === "\u5168\u53F0" ? "Taiwan" : `${cname(name)}, Taiwan`;
+    title = `${where2} Births and Deaths, ${L_}: ${n2(births(a))} Births, ${n2(deaths(a))} Deaths | Taiwan Vital Statistics`;
+    desc = `Taiwan vital statistics from the Ministry of the Interior: ${where2} recorded ${n2(births(a))} births and ${n2(deaths(a))} deaths in ${L_}.` + (cy ? ` Jan\u2013${MON4[m - 1]} ${y}: ${n2(births(cy))} births, ${n2(deaths(cy))} deaths.` : "") + " Natural change (births minus deaths), comparison with the past two years, and a county map.";
     foot = "<div>Source: Department of Household Registration, Ministry of the Interior, open data (monthly births and deaths by village, added up here by county and for all of Taiwan). Figures are by month of registration, not the month of birth or death. Checked daily; usually published early in the following month.</div>\n    <div>An independent site, not affiliated with the government. All figures come from government open data.</div>";
   } else if (S.JA) {
-    where = name === "\u5168\u53F0" ? "\u53F0\u6E7E" : `\u53F0\u6E7E\u30FB${cname(name)}`;
-    title = `${where}\u306E\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\uFF1A${L_}\u306F\u51FA\u751F ${n2(births(a))}\u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(a))}\u4EBA\uFF5C\u53F0\u6E7E\u306E\u4EBA\u53E3\u52D5\u614B\u7D71\u8A08`;
-    desc = `\u5185\u653F\u90E8\u6238\u653F\u53F8\u306E\u6700\u65B0\u7D71\u8A08\uFF1A${L_}\u306E${where}\u306E\u51FA\u751F\u6570\u306F ${n2(births(a))}\u4EBA\u3001\u6B7B\u4EA1\u6570\u306F ${n2(deaths(a))}\u4EBA\u3002` + (cy ? `${y}\u5E741\uFF5E${m}\u6708\u306E\u7D2F\u8A08\u306F\u51FA\u751F ${n2(births(cy))}\u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(cy))}\u4EBA\u3002` : "") + "\u81EA\u7136\u5897\u6E1B\uFF08\u51FA\u751F\uFF0D\u6B7B\u4EA1\uFF09\u3001\u904E\u53BB2\u5E74\u3068\u306E\u6BD4\u8F03\u3001\u770C\u30FB\u5E02\u5225\u306E\u5730\u56F3\u3002";
+    where2 = name === "\u5168\u53F0" ? "\u53F0\u6E7E" : `\u53F0\u6E7E\u30FB${cname(name)}`;
+    title = `${where2}\u306E\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\uFF1A${L_}\u306F\u51FA\u751F ${n2(births(a))}\u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(a))}\u4EBA\uFF5C\u53F0\u6E7E\u306E\u4EBA\u53E3\u52D5\u614B\u7D71\u8A08`;
+    desc = `\u5185\u653F\u90E8\u6238\u653F\u53F8\u306E\u6700\u65B0\u7D71\u8A08\uFF1A${L_}\u306E${where2}\u306E\u51FA\u751F\u6570\u306F ${n2(births(a))}\u4EBA\u3001\u6B7B\u4EA1\u6570\u306F ${n2(deaths(a))}\u4EBA\u3002` + (cy ? `${y}\u5E741\uFF5E${m}\u6708\u306E\u7D2F\u8A08\u306F\u51FA\u751F ${n2(births(cy))}\u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(cy))}\u4EBA\u3002` : "") + "\u81EA\u7136\u5897\u6E1B\uFF08\u51FA\u751F\uFF0D\u6B7B\u4EA1\uFF09\u3001\u904E\u53BB2\u5E74\u3068\u306E\u6BD4\u8F03\u3001\u770C\u30FB\u5E02\u5225\u306E\u5730\u56F3\u3002";
     foot = `<div>\u51FA\u5178\uFF1A\u5185\u653F\u90E8\u6238\u653F\u53F8\u30AA\u30FC\u30D7\u30F3\u30C7\u30FC\u30BF\u300C\u52D5\u614B\u8CC7\u6599\u7D71\u8A08\u8868\u300D\uFF08\u6751\u91CC\u5225\u306E\u6BCE\u6708\u306E\u51FA\u751F\u6570\u30FB\u6B7B\u4EA1\u6570\u3092\u3001\u672C\u30B5\u30A4\u30C8\u3067\u770C\u30FB\u5E02\u5225\u3068\u53F0\u6E7E\u5168\u4F53\u306B\u96C6\u8A08\uFF09\u3002\u6570\u5024\u306F\u6238\u7C4D\u767B\u9332\u306E\u6708\u306B\u3088\u308B\u3082\u306E\u3067\u3001\u5B9F\u969B\u306B\u51FA\u751F\u30FB\u6B7B\u4EA1\u3057\u305F\u6708\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002\u6BCE\u65E5\u78BA\u8A8D\u3057\u3066\u304A\u308A\u3001\u901A\u5E38\u306F\u7FCC\u6708\u4E0A\u65EC\u306B\u524D\u6708\u5206\u304C\u767A\u8868\u3055\u308C\u307E\u3059\u3002</div>
     <div>${C2.ja.FOOT}</div>`;
   } else if (S.KO) {
-    where = name === "\u5168\u53F0" ? "\uB300\uB9CC" : `\uB300\uB9CC ${cname(name)}`;
-    title = `${where} \uCD9C\uC0DD\xB7\uC0AC\uB9DD\uC790 \uC218: ${L_} \uCD9C\uC0DD ${n2(births(a))}\uBA85, \uC0AC\uB9DD ${n2(deaths(a))}\uBA85 | \uB300\uB9CC \uC778\uAD6C \uB3D9\uD0DC \uD1B5\uACC4`;
-    desc = `\uB0B4\uC815\uBD80 \uD638\uC815\uC0AC \uCD5C\uC2E0 \uD1B5\uACC4: ${L_} ${where}\uC758 \uCD9C\uC0DD\uC544 \uC218\uB294 ${n2(births(a))}\uBA85, \uC0AC\uB9DD\uC790 \uC218\uB294 ${n2(deaths(a))}\uBA85.` + (cy ? ` ${y}\uB144 1~${m}\uC6D4 \uB204\uACC4\uB294 \uCD9C\uC0DD ${n2(births(cy))}\uBA85, \uC0AC\uB9DD ${n2(deaths(cy))}\uBA85.` : "") + " \uC790\uC5F0 \uC99D\uAC10(\uCD9C\uC0DD\u2212\uC0AC\uB9DD), \uCD5C\uADFC 2\uB144\uACFC\uC758 \uBE44\uAD50, \uC2DC\xB7\uD604\uBCC4 \uC9C0\uB3C4.";
+    where2 = name === "\u5168\u53F0" ? "\uB300\uB9CC" : `\uB300\uB9CC ${cname(name)}`;
+    title = `${where2} \uCD9C\uC0DD\xB7\uC0AC\uB9DD\uC790 \uC218: ${L_} \uCD9C\uC0DD ${n2(births(a))}\uBA85, \uC0AC\uB9DD ${n2(deaths(a))}\uBA85 | \uB300\uB9CC \uC778\uAD6C \uB3D9\uD0DC \uD1B5\uACC4`;
+    desc = `\uB0B4\uC815\uBD80 \uD638\uC815\uC0AC \uCD5C\uC2E0 \uD1B5\uACC4: ${L_} ${where2}\uC758 \uCD9C\uC0DD\uC544 \uC218\uB294 ${n2(births(a))}\uBA85, \uC0AC\uB9DD\uC790 \uC218\uB294 ${n2(deaths(a))}\uBA85.` + (cy ? ` ${y}\uB144 1~${m}\uC6D4 \uB204\uACC4\uB294 \uCD9C\uC0DD ${n2(births(cy))}\uBA85, \uC0AC\uB9DD ${n2(deaths(cy))}\uBA85.` : "") + " \uC790\uC5F0 \uC99D\uAC10(\uCD9C\uC0DD\u2212\uC0AC\uB9DD), \uCD5C\uADFC 2\uB144\uACFC\uC758 \uBE44\uAD50, \uC2DC\xB7\uD604\uBCC4 \uC9C0\uB3C4.";
     foot = `<div>\uCD9C\uCC98: \uB0B4\uC815\uBD80 \uD638\uC815\uC0AC \uACF5\uACF5\uB370\uC774\uD130 \u300C\uB3D9\uD0DC\uC790\uB8CC\uD1B5\uACC4\uD45C\u300D(\uCD0C\uB9AC\uBCC4 \uC6D4\uAC04 \uCD9C\uC0DD\xB7\uC0AC\uB9DD\uC790 \uC218\uB97C \uC774 \uC0AC\uC774\uD2B8\uC5D0\uC11C \uC2DC\xB7\uD604\uBCC4\uACFC \uB300\uB9CC \uC804\uCCB4\uB85C \uD569\uC0B0). \uC218\uCE58\uB294 \uD638\uC801 \uB4F1\uB85D \uC6D4 \uAE30\uC900\uC774\uBA70 \uC2E4\uC81C \uCD9C\uC0DD\xB7\uC0AC\uB9DD \uC6D4\uC774 \uC544\uB2D9\uB2C8\uB2E4. \uB9E4\uC77C \uD655\uC778\uD558\uBA70, \uBCF4\uD1B5 \uB2E4\uC74C \uB2EC \uCD08\uC5D0 \uC804\uC6D4\uBD84\uC774 \uBC1C\uD45C\uB429\uB2C8\uB2E4.</div>
     <div>${C2.ko.FOOT}</div>`;
   } else {
-    where = name === "\u5168\u53F0" ? "\u53F0\u7063" : name;
-    title = `${where}\u51FA\u751F\u8207\u6B7B\u4EA1\u4EBA\u6578\uFF1A${L_}\u51FA\u751F ${n2(births(a))} \u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(a))} \u4EBA\uFF5CTaiwan Data \u53F0\u7063\u6578\u64DA`;
+    where2 = name === "\u5168\u53F0" ? "\u53F0\u7063" : name;
+    title = `${where2}\u51FA\u751F\u8207\u6B7B\u4EA1\u4EBA\u6578\uFF1A${L_}\u51FA\u751F ${n2(births(a))} \u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(a))} \u4EBA\uFF5CTaiwan Data \u53F0\u7063\u6578\u64DA`;
     desc = `\u5167\u653F\u90E8\u6236\u653F\u53F8\u6700\u65B0\u7D71\u8A08\uFF1A${L_}${name === "\u5168\u53F0" ? "\u5168\u53F0" : name}\u51FA\u751F ${n2(births(a))} \u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(a))} \u4EBA\u3002` + (cy ? `${y} \u5E74 1\uFF5E${m} \u6708\u7D2F\u8A08\u51FA\u751F ${n2(births(cy))} \u4EBA\u3001\u6B7B\u4EA1 ${n2(deaths(cy))} \u4EBA\u3002` : "") + "\u81EA\u7136\u589E\u6E1B\uFF08\u51FA\u751F\u6E1B\u6B7B\u4EA1\uFF09\u3001\u8DDF\u524D\u5169\u5E74\u6BD4\u8F03\u3001\u5404\u7E23\u5E02\u5730\u5716\u3002";
     foot = "<div>\u8CC7\u6599\u4F86\u6E90\uFF1A\u5167\u653F\u90E8\u6236\u653F\u53F8\u958B\u653E\u8CC7\u6599\u300C\u52D5\u614B\u8CC7\u6599\u7D71\u8A08\u8868\u300D\uFF08\u5404\u6751\u91CC\u6BCF\u6708\u51FA\u751F\u3001\u6B7B\u4EA1\u6578\uFF0C\u672C\u7AD9\u52A0\u7E3D\u6210\u7E23\u5E02\u8207\u5168\u53F0\uFF09\u3002\u6578\u5B57\u4F9D\u6236\u7C4D\u767B\u8A18\u6708\u4EFD\u8A08\u7B97\uFF0C\u4E0D\u662F\u5BE6\u969B\u51FA\u751F\u6216\u6B7B\u4EA1\u7684\u6708\u4EFD\uFF1B\u6BCF\u5929\u6AA2\u67E5\u4E00\u6B21\uFF0C\u901A\u5E38\u6BCF\u6708\u4E0A\u65EC\u516C\u5E03\u4E0A\u500B\u6708\u3002</div>\n    <div>\u672C\u7AD9\u70BA\u500B\u4EBA\u7D93\u71DF\uFF0C\u975E\u653F\u5E9C\u7DB2\u7AD9\uFF1B\u6240\u6709\u6578\u64DA\u7686\u4F86\u81EA\u653F\u5E9C\u958B\u653E\u8CC7\u6599\u3002</div>";
   }
@@ -2944,11 +2944,11 @@ function page4(world, { inbound, outbound, totals, purpose, port }, { seg, airpo
   const [ti, to] = totals.get(y);
   const [pi, po] = totals.get(y - 1) || [0, 0];
   const pre = totals.get(2019);
-  const one = (label, cls, v, before, preV) => {
+  const one2 = (label, cls, v, before, preV) => {
     const rec = preV && y > 2019 ? `<div class="yoy">${tr2("\u75AB\u60C5\u524D 2019 \u5E74\u7684", "", "\u30B3\u30ED\u30CA\u524D\u306E2019\u5E74\u306E", "\uCF54\uB85C\uB098 \uC774\uC804 2019\uB144 \uB300\uBE44")} <b>${fmt(v / preV * 100, ".0f")}%</b>${tr2("", " of the 2019 (pre-Covid) level", "", "")}</div>` : "";
     return `<div><div class="k"><i style="background:var(--${cls})"></i>${label}</div><div class="v">${n3(v)}<small>${tr2("\u4EBA\u6B21", "", "\u4EBA", "\uBA85")}</small></div><div class="yoy">${tr2("\u6BD4\u524D\u4E00\u5E74", "vs previous year", "\u524D\u5E74\u6BD4", "\uC804\uB144 \uB300\uBE44")} <b>${pct2(v, before)}</b></div>${rec}</div>`;
   };
-  const hero = `<section class="box"><h2>${tr2(`${y} \u5E74\u5168\u5E74`, `Full year ${y}`, `${y}\u5E74\uFF08\u901A\u5E74\uFF09`, `${y}\uB144(\uC5F0\uAC04)`)}</h2><div class="duo">` + one(tr2("\u4F86\u53F0\u65C5\u5BA2", "Visitors to Taiwan", "\u8A2A\u53F0\u5BA2", "\uB300\uB9CC \uBC29\uBB38\uAC1D"), "in", ti, pi, pre && pre[0]) + one(tr2("\u570B\u4EBA\u51FA\u570B", "Outbound trips by Taiwanese", "\u53F0\u6E7E\u4EBA\u306E\u51FA\u56FD", "\uB300\uB9CC\uC778 \uCD9C\uAD6D\uC790"), "out", to, po, pre && pre[1]) + `</div><p class="note">${tr2("\u89C0\u5149\u7F72\u6BCF\u5E74\u516C\u5E03\u4E00\u6B21\u5168\u5E74\u7D71\u8A08\u3002", "Published once a year by the Tourism Administration.", "\u4EA4\u901A\u90E8\u89B3\u5149\u7F72\u304C\u5E741\u56DE\u3001\u901A\u5E74\u306E\u7D71\u8A08\u3092\u767A\u8868\u3057\u307E\u3059\u3002", "\uAD50\uD1B5\uBD80 \uAD00\uAD11\uC11C\uAC00 1\uB144\uC5D0 \uD55C \uBC88 \uC5F0\uAC04 \uD1B5\uACC4\uB97C \uBC1C\uD45C\uD569\uB2C8\uB2E4.")}</p></section>`;
+  const hero = `<section class="box"><h2>${tr2(`${y} \u5E74\u5168\u5E74`, `Full year ${y}`, `${y}\u5E74\uFF08\u901A\u5E74\uFF09`, `${y}\uB144(\uC5F0\uAC04)`)}</h2><div class="duo">` + one2(tr2("\u4F86\u53F0\u65C5\u5BA2", "Visitors to Taiwan", "\u8A2A\u53F0\u5BA2", "\uB300\uB9CC \uBC29\uBB38\uAC1D"), "in", ti, pi, pre && pre[0]) + one2(tr2("\u570B\u4EBA\u51FA\u570B", "Outbound trips by Taiwanese", "\u53F0\u6E7E\u4EBA\u306E\u51FA\u56FD", "\uB300\uB9CC\uC778 \uCD9C\uAD6D\uC790"), "out", to, po, pre && pre[1]) + `</div><p class="note">${tr2("\u89C0\u5149\u7F72\u6BCF\u5E74\u516C\u5E03\u4E00\u6B21\u5168\u5E74\u7D71\u8A08\u3002", "Published once a year by the Tourism Administration.", "\u4EA4\u901A\u90E8\u89B3\u5149\u7F72\u304C\u5E741\u56DE\u3001\u901A\u5E74\u306E\u7D71\u8A08\u3092\u767A\u8868\u3057\u307E\u3059\u3002", "\uAD50\uD1B5\uBD80 \uAD00\uAD11\uC11C\uAC00 1\uB144\uC5D0 \uD55C \uBC88 \uC5F0\uAC04 \uD1B5\uACC4\uB97C \uBC1C\uD45C\uD569\uB2C8\uB2E4.")}</p></section>`;
   let latest = "", airBox = "", barsBox = "", ytdBox = "";
   const months = Object.keys(seg).filter((p) => p.length === 7).sort();
   if (months.length) {
@@ -3294,6 +3294,61 @@ async function tourism(env, R3, lang, pre) {
   await save(env, path, swap(new HTMLRewriter(), o, "tv-data").transform(await shell(path, env)));
 }
 
+// src/housing_probe.js
+var TARGETS = [
+  ["plvr", "https://plvr.land.moi.gov.tw/DownloadSeason?season=115S3&fileName=c_lvr_land_b.csv"],
+  // 基隆預售屋，最小的檔
+  ["pip", "https://pip.moi.gov.tw/Publicize/Info/E3030"],
+  ["mof", "https://www.mof.gov.tw/"],
+  ["mofsvc", "https://service.mof.gov.tw/robots.txt"],
+  ["plvrzip", "https://plvr.land.moi.gov.tw/Download?type=zip&PayType=saleremark&fileName=lvr_buildcasecsv.zip"],
+  // 預售屋建案備查（只讀前 8 KB）
+  // 不動產資訊平台擋掉時的官方替代來源：內政統計查詢網（建物登記逐月）、中央銀行（房貸、建築貸款餘額）
+  ["statis", "https://statis.moi.gov.tw/micst/webMain.aspx?sys=220&kind=21&type=1&funid=c0510302&cycle=41&outmode=12&utf=1&compmode=0&outkind=3&fldlst=11&codspc0=0,2,3,2,6,1,9,1,12,1,15,16,&codspc1=0,14,&ym=11501&ymt=11502"],
+  ["cbc", "https://www.cbc.gov.tw/tw/cp-526-1078-7BD41-1.html"]
+];
+var KEY2 = "data/status/housing_probe.json";
+async function one(url) {
+  const t0 = Date.now();
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(2e4), redirect: "manual" });
+    let bytes = 0, head = "";
+    if (r.body) {
+      const rd = r.body.getReader();
+      const dec = new TextDecoder();
+      while (bytes < 8192) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        if (bytes < 200) head += dec.decode(value.slice(0, 200 - bytes), { stream: true });
+        bytes += value.byteLength;
+      }
+      rd.cancel().catch(() => {
+      });
+    }
+    return { status: r.status, ms: Date.now() - t0, ct: (r.headers.get("content-type") || "").slice(0, 60), bytes, head: head.replace(/\s+/g, " ").slice(0, 120) };
+  } catch (e) {
+    return { error: String(e).slice(0, 120), ms: Date.now() - t0 };
+  }
+}
+async function where() {
+  try {
+    const t = await (await fetch("https://www.cloudflare.com/cdn-cgi/trace", { signal: AbortSignal.timeout(5e3) })).text();
+    const g = (k) => (new RegExp("^" + k + "=(.*)$", "m").exec(t) || [])[1] || "?";
+    return { colo: g("colo"), loc: g("loc") };
+  } catch {
+    return { colo: "?", loc: "?" };
+  }
+}
+async function housingProbe(env, via) {
+  const [w, ...res] = await Promise.all([where(), ...TARGETS.map(([, u]) => one(u))]);
+  const run = { t: (/* @__PURE__ */ new Date()).toISOString(), via, ...w, r: Object.fromEntries(TARGETS.map(([k], i) => [k, res[i]])) };
+  const o = await env.SITE.get(KEY2);
+  const st = o ? await o.json() : { runs: [] };
+  st.runs = [run, ...st.runs || []].slice(0, 72);
+  await env.SITE.put(KEY2, JSON.stringify(st), { httpMetadata: { contentType: "application/json; charset=utf-8" } });
+  return run;
+}
+
 // build/client_home.txt
 var client_home_default = '(()=>{var y=e=>e.replace(/\\B(?=(\\d{3})+(?!\\d))/g,",");function b(e,n){let a=Math.abs(e),r=a.toFixed(n),s=a*10**n,i=s-Math.floor(s);if(i<.4999||i>.5001)return r;let c=Math.abs(e).toFixed(Math.min(100,n+30)),p=c.slice(c.indexOf(".")+1+n);if(/^50*$/.test(p)){let t=c.slice(0,c.indexOf(".")+(n?1+n:0));r=Number(t.replace(".","").slice(-1))%2===0?t:Math.abs(e).toFixed(n)}return r}function j(e,n=6){if(n===6&&e>=1e-4&&e<1e6){let p=String(e);if(!p.includes("e")&&p.replace(".","").replace(/^0+/,"").length<=6)return p;let t=Math.floor(Math.log10(e));10**t>e?t--:10**(t+1)<=e&&t++;let o=b(e,5-t);if(o.indexOf(".")<0?o.length<=6:o.indexOf(".")<=6)return o.includes(".")&&(o=o.replace(/0+$/,"").replace(/\\.$/,"")),o}if(e===0)return Object.is(e,-0)?"-0":"0";if(!Number.isFinite(e))return e>0?"inf":e<0?"-inf":"nan";let a=e<0;e=Math.abs(e);let[r,s]=e.toExponential(n-1).split("e"),i=Number(s),c;return i>=-4&&i<n?(c=b(e,n-1-i),c.includes(".")&&(c=c.replace(/0+$/,"").replace(/\\.$/,""))):c=(r.includes(".")?r.replace(/0+$/,"").replace(/\\.$/,""):r)+"e"+(i<0?"-":"+")+String(Math.abs(i)).padStart(2,"0"),(a?"-":"")+c}var N=new Map;function h(e,n){let a=N.get(n);if(!a){if(a=n.match(/^(0?)(\\d*)(,?)(?:\\.(\\d+))?([fgd%]?)$/),!a)throw new Error("fmt spec "+n);N.set(n,a)}let[,r,s,i,c,p]=a,t,o=e<0||Object.is(e,-0);if(p==="f"||p==="%"){let l=p==="%"?e*100:e;if(t=b(l,c===void 0?6:Number(c)),o=l>0||l===0&&!Object.is(l,-0)?!1:l<0&&Number(t.replace(/[^1-9]/g,""))!==0?!0:Object.is(l,-0)||l<0,i){let[u,f]=t.split(".");t=y(u)+(f!==void 0?"."+f:"")}p==="%"&&(t+="%")}else if(p==="g"){if(t=j(Math.abs(e),c===void 0?6:Math.max(1,Number(c))),i){let[l,u]=t.split(".");t=(l.includes("e")?l:y(l))+(u!==void 0?"."+u:"")}}else{if(!Number.isInteger(e))throw new Error("fmt int "+e+" "+n);t=String(Math.abs(e)),i&&(t=y(t))}return o&&(t="-"+t),s&&t.length<Number(s)&&(t=r?o?"-"+t.slice(1).padStart(Number(s)-1,"0"):t.padStart(Number(s),"0"):t.padStart(Number(s))),t}var k=/[&<>"\']/,$=e=>k.test(e=String(e))?e.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#x27;"):e;function _(e){if(!e)return[];let n=e.replace(/^\uFEFF/,"").split(/\\r?\\n/).filter(r=>r.length);if(!n.length)return[];let a=m(n[0]);return n.slice(1).map(r=>{let s=m(r),i={};return a.forEach((c,p)=>i[c]=s[p]===void 0?"":s[p]),i})}function m(e){if(!e.includes(\'"\'))return e.split(",");let n=[],a="",r=!1;for(let s=0;s<e.length;s++){let i=e[s];r?i===\'"\'?e[s+1]===\'"\'?(a+=\'"\',s++):r=!1:a+=i:i===\'"\'?r=!0:i===","?(n.push(a),a=""):a+=i}return n.push(a),n}function g(e){let n=0,a=0;for(let r of e){let s=n+r;a+=Math.abs(n)>=Math.abs(r)?n-s+r:r-s+n,n=s}return a&&Number.isFinite(a)?n+a:n}var M=new Set(["10201","10205","10401","10405","10501","10601","20101","20201","20202","20501","20502","20503","20509","30301","30401","30501","30502","30503","30802","30901","31201"]),F=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],E={zh:{pt:" \\u500B\\u767E\\u5206\\u9EDE",vs_ly:"\\u6BD4\\u53BB\\u5E74\\u540C\\u671F",updated:"\\u8CC7\\u6599\\u66F4\\u65B0"},en:{pt:" pts",vs_ly:"vs. a year ago",updated:"Updated"},ja:{pt:"\\u30DD\\u30A4\\u30F3\\u30C8",vs_ly:"\\u524D\\u5E74\\u540C\\u671F\\u6BD4",updated:"\\u30C7\\u30FC\\u30BF\\u66F4\\u65B0"},ko:{pt:"%p",vs_ly:"\\uC804\\uB144 \\uB3D9\\uAE30 \\uB300\\uBE44",updated:"\\uB370\\uC774\\uD130 \\uC5C5\\uB370\\uC774\\uD2B8"}};function v(e,n){let a=Number(n.slice(5,7)),r=Number(n.slice(8,10)),s=n.slice(11,16);return e==="en"?`${F[a-1]} ${r}, ${s}`:`${a}/${r} ${s}`}function q(e,n=140,a=44){if(e.length<2)return"";let r=Math.min(...e),i=Math.max(...e)-r||1,c=e.map((l,u)=>[3+u*(n-9)/(e.length-1),5+(a-12)*(1-(l-r)/i)]),p=c.map(([l,u])=>`${h(l,".1f")},${h(u,".1f")}`).join(" "),[t,o]=c[c.length-1];return`<svg class="chart" viewBox="0 0 ${n} ${a}" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 ${a-.5}H${n}"/><polygon class="area" points="3,${a-1} ${p} ${h(t,".1f")},${a-1}"/><polyline class="ln" points="${p}"/><path class="pt" d="M${h(t,".1f")} ${h(o,".1f")}h0"/></svg>`}function D(e,n,a="%",r=1){if(e==null)return"";let[s,i]=e>.05?["up","\\u25B2"]:e<-.05?["down","\\u25BC"]:["flat","\\u25B6"];return`<span class="chg"><b class="chip ${s}">${i} ${h(Math.abs(e),`.${r}f`)}${a}</b>${$(n)}</span>`}function U(e,n){e=e.replace(/^\\uFEFF/,"");let a=e.indexOf(`\n`),r=m(e.slice(0,a).replace(/\\r$/,"")),s=r.indexOf("date"),i=r.indexOf("id"),c=r.indexOf("percent"),p=r.indexOf("capacity"),t=new Set,o=e.length,l=a+1;for(;o>a+1;){let u=e.lastIndexOf(`\n`,o-1),f=e.slice(u+1,o).replace(/\\r$/,"");if(f){let d=m(f);if(M.has(d[i])&&d[c]&&d[p]&&Number(d[c])>=0&&!t.has(d[s])){if(t.size===n){l=o+1;break}t.add(d[s])}}o=u}return e.slice(0,a+1)+e.slice(l)}function C(e,n){let a=JSON.parse(e),r=a.reservoirs.filter(t=>M.has(t.id)&&t.percent!==null&&t.percent!==void 0&&t.percent>=0&&!t.suspect&&t.capacity).map(t=>({...t,percent:Math.min(t.percent,100),last_year_percent:t.last_year_percent===null||t.last_year_percent===void 0?null:Math.min(t.last_year_percent,100)})),s=g(r.map(t=>t.capacity)),i=r.filter(t=>t.last_year_percent!==null),c=new Map;for(let t of _(U(n,30)))if(M.has(t.id)&&t.percent&&t.capacity&&Number(t.percent)>=0){c.has(t.date)||c.set(t.date,[0,0]);let o=c.get(t.date);o[0]+=Math.min(Number(t.percent),100)*Number(t.capacity),o[1]+=Number(t.capacity)}let p=[...c.keys()].sort().slice(-30);return{pct:g(r.map(t=>t.percent*t.capacity))/s,last_year:i.length?g(i.map(t=>t.last_year_percent*t.capacity))/g(i.map(t=>t.capacity)):null,when:r.map(t=>t.observed_at).reduce((t,o)=>o>t?o:t),spark:p.map(t=>c.get(t)[0]/c.get(t)[1]),generated_at:a.generated_at}}function O(e,n,a){let r=E[e];return{reservoir:{num:`${h(n.pct,".1f")}<small>%</small>`,chg:D(n.last_year!==null?n.pct-n.last_year:null,r.vs_ly,r.pt),chart:q(n.spark),when:v(e,n.when)},updated:n.generated_at?`${r.updated} ${$(v(e,n.generated_at))}`:null}}(async function(){try{let e=location.pathname.split("/")[1],n={en:"en",jp:"ja",kr:"ko"}[e]||"zh",a=o=>fetch("/data/"+o,{cache:"no-cache"}).then(l=>l.ok?l.text():null).catch(()=>null),[r,s]=await Promise.all(["latest.json","history.csv"].map(a)),i=r&&s?C(r,s):null,c=O(n,i||{pct:0,last_year:null,when:"",spark:[]},null);i&&((o,l)=>{let u=document.querySelector(\'a.row[href="reservoir/"]\');if(!u)return;let f=u.querySelector(".fig"),d=u.querySelector(".viz"),T=u.querySelector(".when");f.querySelector(".num").innerHTML=l.num;let S=f.querySelector(".chg");S&&S.remove(),l.chg&&f.insertAdjacentHTML("beforeend",l.chg);let w=d.querySelector("svg.chart");w&&w.remove(),d.insertAdjacentHTML("afterbegin",l.chart),T.textContent=l.when})("reservoir",c.reservoir);let t=document.querySelector(".hero .meta span:nth-child(2)");i&&c.updated&&t&&(t.innerHTML=c.updated)}catch(e){console.log("\\u9996\\u9801\\u5373\\u6642\\u66F4\\u65B0\\u5931\\u6557\\uFF0C\\u986F\\u793A\\u4E0A\\u4E00\\u6B21\\u7684\\u5167\\u5BB9\\uFF1A",e)}})();})();\n';
 
@@ -3341,6 +3396,7 @@ var index_default = {
       ctx.waitUntil(updateBirths(env, rd).then(...log("\u51FA\u751F\u6B7B\u4EA1")));
       ctx.waitUntil(updateAlert(env, rd, h % 3 === 0).then(...log("\u6C34\u60C5\u71C8\u865F")));
     } else if (m >= 35 && h === 16) ctx.waitUntil(backup(env).then(...log("\u5099\u4EFD")));
+    else if (m >= 35) ctx.waitUntil(housingProbe(env, "cron").then(...log("\u623F\u5E02\u5BE6\u6E2C")));
   },
   async fetch(request, env, ctx) {
     try {
@@ -3461,6 +3517,9 @@ async function upload(request, env, key) {
       } while (cur);
     }
     return new Response("purged " + n4);
+  }
+  if (request.method === "POST" && key === "_probe_housing") {
+    return new Response(JSON.stringify(await housingProbe(env, "manual")), { headers: { "content-type": "application/json; charset=utf-8" } });
   }
   if (request.method === "POST" && key === "_version") {
     await env.SITE.put(SHELL_VER, (/* @__PURE__ */ new Date()).toISOString());

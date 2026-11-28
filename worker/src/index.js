@@ -1,5 +1,5 @@
 // taiwandata-updater：Cloudflare Worker（免費方案），只用 Cloudflare，不經過任何第三方。
-// 排程（UTC）：每小時 10 分 水庫；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜 00:40 備份。
+// 排程（UTC）：每小時 10 分 水庫；40 分 房市連線實測（台灣半夜那次改做備份）；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜 00:40 備份。
 // Cloudflare 排程設定：10,40 * * * *、55 * * * * 和 * * * * *（每 5 分鐘那次做大檔案分段處理，其他分鐘預先畫頁）。電力 2026-11-28 全部拿掉。
 // 網站讀 /data/... 時回傳 R2 裡最新的檔案，R2 沒有就交給 Cloudflare Pages 原本的檔案。
 // 首頁、各水庫小頁、出生死亡、航班、旅客頁：排程每分鐘用最新資料預先畫好一頁存進 R2（pages/），有人開網頁時直接送出。
@@ -11,6 +11,7 @@ import { updateAlert } from "./alert_fetch.js";
 import { updateFlights } from "./flights_fetch.js";
 import { updateTravel } from "./travel_fetch.js";
 import { renderNext, pageKey, shellKey, SHELL_VER } from "./prerender.js";
+import { housingProbe } from "./housing_probe.js";
 import HOME_JS from "../build/client_home.txt";
 import RES_JS from "../build/client_reservoir.txt";
 import BIRTHS_JS from "../build/client_births.txt";
@@ -54,6 +55,8 @@ export default {
     }
     // 電力 2026-11-27／28 全部拿掉（Shane：「我不想要電力那一頁」「電力把全部都拉掉」）；40 分那次只剩台灣半夜的備份
     else if (m >= 35 && h === 16) ctx.waitUntil(backup(env).then(...log("備份")));
+    // 房市自動更新前的實測：其他小時的 40 分，試連內政部、財政部（幾個小請求），結果記在 data/status/housing_probe.json
+    else if (m >= 35) ctx.waitUntil(housingProbe(env, "cron").then(...log("房市實測")));
   },
   async fetch(request, env, ctx) {
     try {
@@ -171,6 +174,9 @@ async function upload(request, env, key) {
       } while (cur);
     }
     return new Response("purged " + n);
+  }
+  if (request.method === "POST" && key === "_probe_housing") {  // 手動實測一次（從離呼叫者最近的機房出去）
+    return new Response(JSON.stringify(await housingProbe(env, "manual")), { headers: { "content-type": "application/json; charset=utf-8" } });
   }
   if (request.method === "POST" && key === "_version") {  // 一批上傳完：所有頁面照新的靜態頁重畫一次
     await env.SITE.put(SHELL_VER, new Date().toISOString());
