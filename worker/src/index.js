@@ -12,6 +12,7 @@ import { updateFlights } from "./flights_fetch.js";
 import { updateTravel } from "./travel_fetch.js";
 import { renderNext, pageKey, shellKey, SHELL_VER } from "./prerender.js";
 import { housingProbe } from "./housing_probe.js";
+import { grab, RAW } from "./housing_grab.js";
 import HOME_JS from "../build/client_home.txt";
 import RES_JS from "../build/client_reservoir.txt";
 import BIRTHS_JS from "../build/client_births.txt";
@@ -174,6 +175,14 @@ async function upload(request, env, key) {
       } while (cur);
     }
     return new Response("purged " + n);
+  }
+  if (request.method === "POST" && key === "_grab") {  // 房市：把一個官方檔案抓進 R2 raw/housing/（只限清單裡的政府網站）
+    const { url, key: k } = await request.json();
+    try { return Response.json(await grab(env, url, k)); } catch (e) { return Response.json({ error: String(e).slice(0, 200) }, { status: 502 }); }
+  }
+  if (request.method === "GET" && key.startsWith("_raw/")) {  // 讀回 raw/housing/ 的檔案（要通行碼，不公開）
+    const o = await env.SITE.get(RAW + key.slice(5));
+    return o ? new Response(o.body, { headers: { "content-type": "application/octet-stream" } }) : new Response("none", { status: 404 });
   }
   if (request.method === "POST" && key === "_probe_housing") {  // 手動實測一次（從離呼叫者最近的機房出去）
     return new Response(JSON.stringify(await housingProbe(env, "manual")), { headers: { "content-type": "application/json; charset=utf-8" } });
