@@ -142,6 +142,7 @@ function pageBody(name, d) {
   const hoverTip = tr("滑過或點圖看每月數字", "Hover or tap the chart to see each month", "グラフにカーソルを合わせるかタップすると、各月の数値を表示", "그래프에 마우스를 올리거나 탭하면 월별 수치를 볼 수 있습니다");
   function yoyChart(title, fn, cls, word, fm = n, lead = "", zero = false) {
     const yrs = [y, y - 1, y - 2].filter((yy) => [...Array(12)].some((_, i) => has(d, ym(yy, i + 1))));
+    const Y0 = { b: "birth-ln", d: "death", g: "ni" };
     const cs = ["y0", "y1", "y2"];
     const series = yrs.map((yy, ix) => [cs[ix], [...Array(12)].map((_, i) => (has(d, ym(yy, i + 1)) ? fn(d[ym(yy, i + 1)]) : null))]);
     const legend = '<p class="legend">' + yrs.map((yy, ix) => `<span class="k ${cs[ix]}"></span>${yy}${tr(" 年", "", "年", "년")}`).join("") + "</p>";
@@ -152,7 +153,8 @@ function pageBody(name, d) {
     }
     const labels = [...Array(12)].map((_, j) => { const i = j + 1; return [i - 1, tr(`${i}月`, MON[i - 1], `${i}月`, `${i}월`), tr(String(i), MON[i - 1][0], String(i), String(i))]; });
     return box(title, (lead ? `<p class="lead">${lead}</p>` : "") + legend, linesChart(12, series.slice().reverse(), labels, tips, false, null, zero),
-      tr(`${where}${title}折線圖`, `${where}${title}`, `${where}${title}の折れ線グラフ`, `${where}${title} 꺾은선 그래프`), hoverTip);
+      tr(`${where}${title}折線圖`, `${where}${title}`, `${where}${title}の折れ線グラフ`, `${where}${title} 꺾은선 그래프`), hoverTip)
+      .replace('<section class="box">', `<section class="box" style="--y0:var(--${Y0[cls]})">`);  // 今年那條線用這張圖的顏色，去年、前年灰
   }
   const out = [];
   const recent = months.slice(-12);
