@@ -58,7 +58,7 @@ def data():
     n = [a + b for a, b in zip(tx["A"], tx["B"])]
     y, q = qs[-1].split(" Q")
     ago = f"{int(y) - 1} Q{q}"
-    out["housing"] = dict(q=qs[-1], n=n[-1], yoy=(n[-1] / n[qs.index(ago)] - 1) * 100 if ago in qs else None, spark=n)
+    out["housing"] = dict(q=qs[-1], n=n[-1], yoy=(n[-1] / n[qs.index(ago)] - 1) * 100 if ago in qs else None, spark=n, labels=qs)
 
     B, Dd, P = defaultdict(int), defaultdict(int), defaultdict(int)
     for r in rows("births/monthly.csv"):
@@ -99,11 +99,11 @@ T = {
         map_label="台灣在東亞的位置", inset="台灣本島", names={"156": "中國", "392": "日本", "410": "韓國", "608": "菲律賓", "158": "台灣", "sea": "太平洋"},
         km="公里",
         rows={
-            "reservoir": ("台灣水庫水情", "蓄水率與水情燈號地圖", "主要水庫蓄水率", "近 30 天"),
-            "housing": ("台灣房市", "交易、房價與預售屋", "全國住宅交易", "各季"),
-            "births": ("台灣出生與死亡", "各縣市比較與歷年趨勢", "出生人數", "近 24 個月"),
-            "flights": ("台灣航班", "航線、航空公司與載客率", "國際及兩岸載客率", "今年各月"),
-            "travel": ("台灣旅客人次", "來台旅客、出國人次與機場", "來台旅客", "2010 年起"),
+            "reservoir": ("台灣水庫水情", "蓄水率與水情燈號地圖", "主要水庫蓄水率", "近 30 天蓄水率", "近 30 天"),
+            "housing": ("台灣房市", "交易、房價與預售屋", "全國住宅交易", "每季住宅交易件數", "各季"),
+            "births": ("台灣出生與死亡", "各縣市比較與歷年趨勢", "出生人數", "近 24 個月出生人數", "近 24 個月"),
+            "flights": ("台灣航班", "航線、航空公司與載客率", "國際及兩岸載客率", "今年各月載客率", "今年各月"),
+            "travel": ("台灣旅客人次", "來台旅客、出國人次與機場", "來台旅客", "2010 年起每年來台旅客", "2010 年起"),
         },
         fmt_count=lambda n: f"{n:,}<small>件</small>", fmt_people=lambda n: f"{n:,}<small>人</small>", vs_lq="比去年同季",
         when_q=lambda q: f"{q[:4]} 年第 {q[-1]} 季",
@@ -127,11 +127,11 @@ T = {
         names={"156": "China", "392": "Japan", "410": "South Korea", "608": "Philippines", "158": "Taiwan", "sea": "Pacific"},
         km="km",
         rows={
-            "reservoir": ("Taiwan Reservoirs", "Storage levels and water alert map", "Major reservoirs, storage", "Last 30 days"),
-            "housing": ("Taiwan Housing", "Sales, prices and presales", "Home sales, all Taiwan", "Quarterly"),
-            "births": ("Taiwan Births & Deaths", "By county and over time", "Births", "Last 24 months"),
-            "flights": ("Taiwan Flights", "Routes, airlines and load factors", "Intl. & Mainland China load factor", "This year"),
-            "travel": ("Taiwan Tourism", "Visitors, trips abroad and airports", "Visitor arrivals", "Since 2010"),
+            "reservoir": ("Taiwan Reservoirs", "Storage levels and water alert map", "Major reservoirs, storage", "Storage, last 30 days", "Last 30 days"),
+            "housing": ("Taiwan Housing", "Sales, prices and presales", "Home sales, all Taiwan", "Home sales per quarter", "Quarterly"),
+            "births": ("Taiwan Births & Deaths", "By county and over time", "Births", "Births, last 24 months", "24 months"),
+            "flights": ("Taiwan Flights", "Routes, airlines and load factors", "Intl. & Mainland China load factor", "Load factor by month, this year", "This year"),
+            "travel": ("Taiwan Tourism", "Visitors, trips abroad and airports", "Visitor arrivals", "Visitor arrivals per year since 2010", "Since 2010"),
         },
         fmt_count=lambda n: f"{n:,}", fmt_people=lambda n: f"{n:,}", vs_lq="vs. a year ago",
         when_q=lambda q: f"Q{q[-1]} {q[:4]}",
@@ -154,11 +154,11 @@ T = {
         names={"156": "中国", "392": "日本", "410": "韓国", "608": "フィリピン", "158": "台湾", "sea": "太平洋"},
         km="km",
         rows={
-            "reservoir": ("台湾のダム貯水率", "貯水率と水情信号マップ", "主要ダムの貯水率", "直近30日"),
-            "housing": ("台湾の住宅市場", "取引・価格・プレセール", "住宅取引件数", "四半期ごと"),
-            "births": ("台湾の出生と死亡", "県市別の比較と長期推移", "出生数", "直近24か月"),
-            "flights": ("台湾の航空便", "路線・航空会社・搭乗率", "国際線・中国大陸線の搭乗率", "今年の各月"),
-            "travel": ("台湾の旅客数", "訪台客・出国者・空港", "訪台客数", "2010年以降"),
+            "reservoir": ("台湾のダム貯水率", "貯水率と水情信号マップ", "主要ダムの貯水率", "直近30日の貯水率", "直近30日"),
+            "housing": ("台湾の住宅市場", "取引・価格・プレセール", "住宅取引件数", "四半期ごとの住宅取引件数", "四半期ごと"),
+            "births": ("台湾の出生と死亡", "県市別の比較と長期推移", "出生数", "直近24か月の出生数", "直近24か月"),
+            "flights": ("台湾の航空便", "路線・航空会社・搭乗率", "国際線・中国大陸線の搭乗率", "今年の月別搭乗率", "今年の各月"),
+            "travel": ("台湾の旅客数", "訪台客・出国者・空港", "訪台客数", "2010年以降の年間訪台客数", "2010年以降"),
         },
         fmt_count=lambda n: f"{n:,}<small>件</small>", fmt_people=lambda n: f"{n:,}<small>人</small>", vs_lq="前年同期比",
         when_q=lambda q: f"{q[:4]}年第{q[-1]}四半期",
@@ -181,11 +181,11 @@ T = {
         names={"156": "중국", "392": "일본", "410": "한국", "608": "필리핀", "158": "대만", "sea": "태평양"},
         km="km",
         rows={
-            "reservoir": ("대만 저수지 저수율", "저수율과 물 수급 신호 지도", "주요 저수지 저수율", "최근 30일"),
-            "housing": ("대만 주택시장", "거래·가격·분양", "주택 거래 건수", "분기별"),
-            "births": ("대만 출생·사망", "현·시별 비교와 연도별 추이", "출생아 수", "최근 24개월"),
-            "flights": ("대만 항공편", "노선, 항공사, 탑승률", "국제선·중국 본토 노선 탑승률", "올해 월별"),
-            "travel": ("대만 여객 수", "대만 방문객, 출국자, 공항", "대만 방문객", "2010년부터"),
+            "reservoir": ("대만 저수지 저수율", "저수율과 물 수급 신호 지도", "주요 저수지 저수율", "최근 30일 저수율", "최근 30일"),
+            "housing": ("대만 주택시장", "거래·가격·분양", "주택 거래 건수", "분기별 주택 거래 건수", "분기별"),
+            "births": ("대만 출생·사망", "현·시별 비교와 연도별 추이", "출생아 수", "최근 24개월 출생아 수", "최근 24개월"),
+            "flights": ("대만 항공편", "노선, 항공사, 탑승률", "국제선·중국 본토 노선 탑승률", "올해 월별 탑승률", "올해 월별"),
+            "travel": ("대만 여객 수", "대만 방문객, 출국자, 공항", "대만 방문객", "2010년 이후 연간 방문객 수", "2010년부터"),
         },
         fmt_count=lambda n: f"{n:,}<small>건</small>", fmt_people=lambda n: f"{n:,}<small>명</small>", vs_lq="전년 동기 대비",
         when_q=lambda q: f"{q[:4]}년 {q[-1]}분기",
@@ -235,6 +235,12 @@ def bar_chart(vals, w=140, h=44):
         bh = max(1.5, (h - 4) * v / hi)
         out.append(f'<rect class="{"last" if i == n - 1 else "b"}" x="{i * (bw + gap):.1f}" y="{h - bh:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="1"/>')
     return f'<svg class="chart" viewBox="0 0 {w} {h}" preserveAspectRatio="none" aria-hidden="true">{"".join(out)}</svg>'
+
+
+def bar_labels(labels):
+    """長條下面標季別（房市：每根一個「2026 Q3」）；欄寬、間距和 bar_chart 的長條一樣（n 根、間距 3/140），字對齊每根長條的中間。"""
+    gap = 2 if len(labels) > 16 else 3
+    return f'<span class="ql" style="column-gap:{gap / 140 * 100:.3f}%">' + "".join(f"<span><i>{e(x[:5])}</i>{e(x[5:])}</span>" for x in labels) + "</span>"
 
 
 def region_map(t):
@@ -303,7 +309,7 @@ def page(lang="zh"):
     items = [
         ("reservoir", f"{r['pct']:.1f}<small>%</small>",
          chip(r["pct"] - r["last_year"] if r["last_year"] is not None else None, t["vs_ly"], pt), line_chart(r["spark"]), dt(r["when"])),
-        ("housing", t["fmt_count"](h["n"]), chip(h["yoy"], t["vs_lq"]), bar_chart(h["spark"]), t["when_q"](h["q"])),
+        ("housing", t["fmt_count"](h["n"]), chip(h["yoy"], t["vs_lq"]), bar_chart(h["spark"]) + bar_labels(h["labels"]), t["when_q"](h["q"])),
         ("births", t["fmt_people"](b["births"]), chip(b["yoy"], t["vs_ly_m"]), bar_chart(b["spark"]), t["when_m"](b["month"])),
         ("flights", f"{f['lf']:.1f}<small>%</small>", chip(f["lf"] - f["prev"] if f["prev"] is not None else None, t["vs_lm"], pt),
          bar_chart(f["spark"]), t["when_m"](f["month"])),
@@ -315,12 +321,12 @@ def page(lang="zh"):
         c = theme.SECTION["tourism" if k == "travel" else k]
         return f"--c:{c};--ig:{theme.on(c)};--cb:{theme.bar_tint(c)}"
     for k, num, change, chart, when in items:
-        name, sub, label, cap = t["rows"][k]
+        name, sub, label, cap, cap_s = t["rows"][k]
         trs.append(
             f'<a class="row card" href="{URL[k]}" style="{row_colors(k)}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{ICONS[k]}"/></svg></span>'
             f'<span class="nm"><b>{e(name)}</b><span>{e(sub)}</span></span>'
             f'<span class="fig"><span class="num">{num}</span><span class="lbl">{e(label)}</span>{change}</span>'
-            f'<span class="viz">{chart}<span class="cap">{e(cap)}</span></span>'
+            f'<span class="viz">{chart}<span class="cap"><span class="cl">{e(cap)}</span><span class="cs">{e(cap_s)}</span></span></span>'
             f'<span class="when">{e(when)}</span><span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></a>')
     pop = d["population"]
     facts = (
@@ -505,6 +511,16 @@ html[lang="en"] { --h1-n:9.2; } html[lang="ja"] { --h1-n:8.4; } html[lang="ko"] 
 .lamp.green { background:#2f8a4f; } .lamp.yellow { background:#d9a300; } .lamp.orange { background:#e07b1f; }
 .viz { grid-area:viz; margin-top:16px; align-self:stretch; display:flex; flex-direction:column; min-width:0; }
 .viz .chart { display:block; width:100%; height:0; flex:1 1 auto; min-height:44px; overflow:visible; } /* 高度由卡片的文字決定，圖只填滿 */
+/* 圖那一欄太窄時（平板、英文）：季別只標「Q3」，說明換成短的版本；門檻是各語言最長的說明有多寬 */
+.viz { container-type:inline-size; }
+.viz .cap .cs { display:none; } .viz .ql i { font-style:normal; }
+@container (max-width:239px) { .viz .ql i { display:none; } }
+@container (max-width:119px) { .viz .ql { font-size:10px; } }
+@container (max-width:132px) { html[lang^="zh"] .viz .cap .cl { display:none; } html[lang^="zh"] .viz .cap .cs { display:inline; } }
+@container (max-width:201px) { html[lang="en"] .viz .cap .cl { display:none; } html[lang="en"] .viz .cap .cs { display:inline; } }
+@container (max-width:151px) { html[lang="ja"] .viz .cap .cl { display:none; } html[lang="ja"] .viz .cap .cs { display:inline; } }
+@container (max-width:146px) { html[lang="ko"] .viz .cap .cl { display:none; } html[lang="ko"] .viz .cap .cs { display:inline; } }
+.viz .ql { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); margin-top:6px; font-size:11.5px; line-height:16px; color:var(--text); text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .viz .cap { display:block; font-size:11.5px; line-height:16px; color:var(--muted); margin-top:6px; letter-spacing:.04em; white-space:nowrap; text-align:right; }
 .chart .base { stroke:var(--line-strong); stroke-width:1; vector-effect:non-scaling-stroke; }
 .chart .area { fill:none; }
@@ -519,16 +535,34 @@ html[lang="en"] { --h1-n:9.2; } html[lang="ja"] { --h1-n:8.4; } html[lang="ko"] 
 /* 平板、桌機：五張卡片共用同一組欄寬（subgrid），名稱、數字、趨勢圖在每張卡片都同一條直線上。
    名稱和數字的欄寬照最長的那一張，剩下的寬度全給趨勢圖。資料時間放在說明下面，和增減同一行 */
 @media (min-width:761px) {
-  .rows { gap:var(--gap) 20px; grid-template-columns:max-content fit-content(320px) fit-content(260px) minmax(80px, 1fr) max-content; grid-auto-rows:1fr; }
-  .row { grid-column:1 / -1; grid-template-columns:subgrid; padding:22px 24px; row-gap:6px; align-items:baseline;
+  html:not([lang="en"]) .rows { gap:var(--gap) 20px; grid-template-columns:max-content fit-content(320px) fit-content(260px) minmax(80px, 1fr) max-content; grid-auto-rows:1fr; }
+  html:not([lang="en"]) .row { grid-column:1 / -1; grid-template-columns:subgrid; padding:22px 24px; row-gap:6px; align-items:baseline;
     grid-template-rows:auto auto 1fr; grid-template-areas:"ic t n viz go" ". s l viz ." ". w c viz ."; }
-  .ic { width:44px; height:44px; } .ic svg { width:22px; height:22px; }
-  .nm b { font-size:19px; align-self:baseline; } .nm span { font-size:13.5px; }
-  .num { margin-top:0; font-size:34px; } .lbl, .chg { margin-top:0; }
-  .viz { margin-top:0; }
-  .viz .cap { text-align:left; }
-  .when { margin:0; padding:0; border:0; font-size:12.5px; }
-  .go { width:32px; height:32px; } }
+  html:not([lang="en"]) .ic { width:44px; height:44px; }
+  html:not([lang="en"]) .ic svg { width:22px; height:22px; }
+  html:not([lang="en"]) .nm b { font-size:19px; align-self:baseline; }
+  html:not([lang="en"]) .nm span { font-size:13.5px; }
+  html:not([lang="en"]) .num { margin-top:0; font-size:34px; }
+  html:not([lang="en"]) .lbl, html:not([lang="en"]) .chg { margin-top:0; }
+  html:not([lang="en"]) .viz { margin-top:0; }
+  html:not([lang="en"]) .viz .cap { text-align:left; }
+  html:not([lang="en"]) .when { margin:0; padding:0; border:0; font-size:12.5px; }
+  html:not([lang="en"]) .go { width:32px; height:32px; } }
+/* 英文的名稱、說明比較長：900px 以下也用手機排法（圖在文字下面、和卡片一樣寬），不會擠到斷行 */
+@media (min-width:900px) {
+  html[lang="en"] .rows { gap:var(--gap) 20px; grid-template-columns:max-content fit-content(320px) fit-content(260px) minmax(80px, 1fr) max-content; grid-auto-rows:1fr; }
+  html[lang="en"] .row { grid-column:1 / -1; grid-template-columns:subgrid; padding:22px 24px; row-gap:6px; align-items:baseline;
+    grid-template-rows:auto auto 1fr; grid-template-areas:"ic t n viz go" ". s l viz ." ". w c viz ."; }
+  html[lang="en"] .ic { width:44px; height:44px; }
+  html[lang="en"] .ic svg { width:22px; height:22px; }
+  html[lang="en"] .nm b { font-size:19px; align-self:baseline; }
+  html[lang="en"] .nm span { font-size:13.5px; }
+  html[lang="en"] .num { margin-top:0; font-size:34px; }
+  html[lang="en"] .lbl, html[lang="en"] .chg { margin-top:0; }
+  html[lang="en"] .viz { margin-top:0; }
+  html[lang="en"] .viz .cap { text-align:left; }
+  html[lang="en"] .when { margin:0; padding:0; border:0; font-size:12.5px; }
+  html[lang="en"] .go { width:32px; height:32px; } }
 /* 手機：文字都用整張卡片的寬度（不斷行），趨勢圖放在文字下面、和卡片一樣寬；箭頭移到最下面一行的右邊 */
 @media (max-width:760px) {
   .row { grid-template-columns:40px minmax(0, 1fr) 30px; grid-template-rows:none;
@@ -537,8 +571,18 @@ html[lang="en"] { --h1-n:9.2; } html[lang="ja"] { --h1-n:8.4; } html[lang="ko"] 
   .viz { margin-top:14px; } .viz .chart { height:60px; flex:none; min-height:0; }
   .when { margin-top:12px; padding-top:6px; line-height:30px; }
   .go { grid-area:7 / 3 / 8 / 4; align-self:end; } }
+@media (min-width:761px) and (max-width:899px) {
+  html[lang="en"] .row { grid-template-columns:40px minmax(0, 1fr) 30px; grid-template-rows:none;
+    grid-template-areas:"ic t t" "s s s" "n n n" "l l l" "c c c" "viz viz viz" "w w w"; }
+  html[lang="en"] .nm b { align-self:center; }
+  html[lang="en"] .nm span { margin-top:8px; }
+  html[lang="en"] .viz { margin-top:14px; }
+  html[lang="en"] .viz .chart { height:60px; flex:none; min-height:0; }
+  html[lang="en"] .when { margin-top:12px; padding-top:6px; line-height:30px; }
+  html[lang="en"] .go { grid-area:7 / 3 / 8 / 4; align-self:end; } }
 @supports not (grid-template-columns:subgrid) {
-  @media (min-width:761px) { .row { grid-template-columns:44px minmax(0, 1.1fr) minmax(0, 1fr) minmax(150px, 1.4fr) 32px; column-gap:24px; } } }
+  @media (min-width:761px) { html:not([lang="en"]) .row { grid-template-columns:44px minmax(0, 1.1fr) minmax(0, 1fr) minmax(150px, 1.4fr) 32px; column-gap:24px; } }
+  @media (min-width:900px) { html[lang="en"] .row { grid-template-columns:44px minmax(0, 1.1fr) minmax(0, 1fr) minmax(150px, 1.4fr) 32px; column-gap:24px; } } }
 
 /* 頁尾：欄線和上面的卡片對齊 */
 .foot { background:#ffffff; border-top:1px solid var(--line); padding:30px 0 44px; }
