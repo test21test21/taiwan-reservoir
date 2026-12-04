@@ -8,5 +8,6 @@ npx esbuild src/client_reservoir.js --bundle --minify --format=iife --target=es2
 npx esbuild src/client_births.js --bundle --minify --format=iife --target=es2018 --outfile=build/client_births.txt --log-level=warning
 npx esbuild src/client_flights.js --bundle --minify --format=iife --target=es2018 --outfile=build/client_flights.txt --log-level=warning
 npx esbuild src/client_travel.js --bundle --minify --format=iife --target=es2018 --outfile=build/client_travel.txt --log-level=warning
+npx esbuild src/client_relay.js --bundle --minify --format=iife --target=es2018 --outfile=build/client_relay.txt --log-level=warning
 npx esbuild src/index.js --bundle --format=esm --loader:.txt=text --outfile=build/worker.js --log-level=warning
 wc -c build/worker.js

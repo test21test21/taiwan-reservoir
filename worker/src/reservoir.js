@@ -147,17 +147,28 @@ export async function readText(env, key, fallbackPath) {
   return r.text();
 }
 
+export const parseInfo = (infoTxt) => {
+  const info = {};
+  for (const r of JSON.parse(infoTxt.replace(/^\uFEFF/, ""))) info[String(r["水庫代碼"]).trim()] = r;
+  return info;
+};
+export { build };
+
 export async function update(env) {
   const [dailyP, hourlyP, infoTxt, history] = await Promise.all([
     getJSON(DAILY_URL), getJSON(HOURLY_URL),
     readText(env, "data/reservoir_info.json", "/data/reservoir_info.json"),
     readText(env, "data/history.csv", "/data/history.csv"),
   ]);
-  const info = {};
-  for (const r of JSON.parse(infoTxt.replace(/^\uFEFF/, ""))) info[String(r["水庫代碼"]).trim()] = r;
-  const res = build(asRows(dailyP) || [], asRows(hourlyP) || [], info);
+  const res = build(asRows(dailyP) || [], asRows(hourlyP) || [], parseInfo(infoTxt));
   if (!res.length) throw new Error("沒有抓到任何水庫資料");
+  return save(env, res, history, infoTxt);
+}
+
+// 存檔（排程自己抓到的、或讀者瀏覽器交回並核對過的，都走這裡）：latest.json、當天快照、history.csv 當天的列、缺哪幾天
+export async function save(env, res, history, infoTxt, extraHistory, inHistory) {
   const now = twNow();
+  if (extraHistory) history = extraHistory(history);
   addEstimates(res, history, now.date);
   const doc = JSON.stringify({ generated_at: now.iso, count: res.length, reservoirs: res }, null, 1);
   // history.csv：拿掉今天舊的列，再接上今天最新的（日期最新，所以排序不變）
@@ -166,16 +177,64 @@ export async function update(env) {
   const keep = [cut < 0 ? body : body.slice(0, cut)];
   const cell = (v) => (v === null || v === undefined ? "" : String(v));
   for (const r of [...res].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    if (inHistory && !inHistory(r)) continue;
     keep.push([now.date, ...FIELDS.slice(1).map((k) => cell(r[k]))].join(","));
   }
+  const hist = keep.join("\n") + "\n";
   const meta = (t) => ({ httpMetadata: { contentType: t } });
   await Promise.all([
-    env.SITE.put("data/latest.json", doc, meta(TYPES["latest.json"])),
+    env.SITE.put("data/latest.json", doc, { ...meta(TYPES["latest.json"]), customMetadata: { generated_at: now.iso } }),
     env.SITE.put("data/snapshots/" + now.date + ".json", doc, meta(TYPES["latest.json"])),
-    env.SITE.put("data/history.csv", keep.join("\n") + "\n", meta(TYPES["history.csv"])),
+    env.SITE.put("data/history.csv", hist, meta(TYPES["history.csv"])),
     env.SITE.put("data/reservoir_info.json", infoTxt, meta(TYPES["latest.json"])),
+    env.SITE.put(MISSING_KEY, JSON.stringify(missingDays(hist, now.date))),
   ]);
   return { generated_at: now.iso, count: res.length, with_percent: res.filter((r) => r.percent !== null).length };
+}
+
+// history.csv 最近 31 天（不含今天）哪幾天幾乎沒有資料：之後由讀者的瀏覽器從水利署官方歷史資料補回
+export const MISSING_KEY = "state/wra/missing.json";
+const DAY = 864e5;
+export function missingDays(history, today) {
+  const t0 = Date.parse(today + "T00:00:00Z");
+  const first = new Date(t0 - 31 * DAY).toISOString().slice(0, 10);
+  const count = {};
+  let end = history.length;
+  while (end > 0) {  // 從檔案尾巴往前一行一行看，看到比 31 天前更早就停（不用掃整個檔案）
+    const st = history.lastIndexOf("\n", end - 2) + 1;
+    const d = history.slice(st, st + 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) { if (d < first) break; count[d] = (count[d] || 0) + 1; }
+    if (st === 0) break;
+    end = st;
+  }
+  const out = [];
+  for (let t = t0 - 31 * DAY; t < t0; t += DAY) { const d = new Date(t).toISOString().slice(0, 10); if ((count[d] || 0) < 5) out.push(d); }
+  return out;
+}
+
+// 補回缺的日子（官方「水庫水情比對」早上 7 點的數字；格式和 scripts/backfill_history.py 相同，進出水量留空）
+export function addBackfill(history, rows) {
+  if (!rows.length) return history;
+  const min = rows.reduce((m, r) => (r.date < m ? r.date : m), "9999");
+  let cut = history.length;  // 從尾巴往前找到第一行日期比 min 早的地方，後面這段重新排序
+  for (;;) {
+    const st = history.lastIndexOf("\n", cut - 2) + 1;
+    if (st <= 0) break;
+    if (history.slice(st, st + 10) < min) break;
+    cut = st;
+  }
+  const head = history.slice(0, cut), tail = history.slice(cut).split("\n").filter(Boolean);
+  const have = new Set(tail.map((l) => l.slice(0, 16)));
+  for (const r of rows) {
+    if (have.has(r.date + "," + r.id)) continue;
+    // 有效容量：有網站目前用的（開放資料）就用它，蓄水率照同一個容量算，和前後幾天的算法一致；沒有才用官方蓄水率反推
+    const cap = r.capacity || Math.round(r.storage / r.rate * 10) / 10;
+    const pct = r.capacity ? round2(r.storage / r.capacity * 100) : round2(r.rate * 100);
+    tail.push([r.date, r.id, r.name, round2(r.storage), cap, pct, r.level === null ? "" : r.level, "", "", "", ""].join(","));
+    have.add(r.date + "," + r.id);
+  }
+  tail.sort((a, b) => (a.slice(0, 16) < b.slice(0, 16) ? -1 : a.slice(0, 16) > b.slice(0, 16) ? 1 : 0));
+  return head + tail.join("\n") + "\n";
 }
 
 // 會累積、丟了就補不回來的資料（其他檔案每次建置都能重抓）

@@ -19,9 +19,11 @@ import RES_JS from "../build/client_reservoir.txt";
 import BIRTHS_JS from "../build/client_births.txt";
 import FLIGHTS_JS from "../build/client_flights.txt";
 import TRAVEL_JS from "../build/client_travel.txt";
+import RELAY_JS from "../build/client_relay.txt";
+import { relayTag, relaySubmit, relayCleanup, relayFlush } from "./relay.js";
 
 const TYPES = { json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8", js: "text/javascript; charset=utf-8", png: "image/png", ods: "application/vnd.oasis.opendocument.spreadsheet" };
-const LIVE = { "data/home/live.js": HOME_JS, "data/reservoir/live.js": RES_JS, "data/births/live.js": BIRTHS_JS, "data/flights/live.js": FLIGHTS_JS, "data/tourism/live.js": TRAVEL_JS };
+const LIVE = { "data/home/live.js": HOME_JS, "data/reservoir/live.js": RES_JS, "data/births/live.js": BIRTHS_JS, "data/flights/live.js": FLIGHTS_JS, "data/tourism/live.js": TRAVEL_JS, "data/wra/relay.js": RELAY_JS };
 // 這些頁面在尾端加一行 <script>，由瀏覽器換上最新數字
 const PAGES = { "/": "home", "/en/": "home", "/jp/": "home", "/kr/": "home", "/flights/": "flights", "/en/flights/": "flights", "/jp/flights/": "flights", "/kr/flights/": "flights", "/tourism/": "tourism", "/en/tourism/": "tourism", "/jp/tourism/": "tourism", "/kr/tourism/": "tourism" };
 
@@ -45,7 +47,9 @@ export default {
       return;
     }
     if (cron === "* * * * *" && m % 5 !== 0) {  // 每分鐘：預先畫好一頁（或一批水庫小頁）
-      ctx.waitUntil(renderNext(env, rd).then(...log("預先畫頁")));
+      // 有台灣讀者交回、已核對好的水庫數字時，這一分鐘先存水庫（見 relay.js），下一分鐘再畫頁
+      ctx.waitUntil(relayFlush(env).catch((e) => (console.log("水庫（讀者交回）存檔失敗：", String(e)), null))
+        .then((r) => (r ? console.log("水庫（讀者交回）ok", JSON.stringify(r)) : renderNext(env, rd).then(...log("預先畫頁")))));
       return;
     }
     if (cron.includes("/5") || cron === "* * * * *") {  // 每 5 分鐘：民航局、觀光署這種大檔案，一次做一小段
@@ -65,7 +69,8 @@ export default {
   },
   async fetch(request, env, ctx) {
     try {
-      return await serve(request, env, ctx);
+      // 台灣讀者、水庫資料又舊了：網頁尾端加一行小程式，請瀏覽器幫忙向水利署拿官方數字（見 relay.js）
+      return await relayTag(request, env, await serve(request, env, ctx));
     } catch (e) {  // 出任何錯都交給 Pages，網站不會掛
       console.log("fetch 失敗，改用 Pages：", String(e));
       return fetch(request);
@@ -87,6 +92,7 @@ async function reservoirRun(env) {
     st.last_error = String(e).slice(0, 300); st.fails = (st.fails || 0) + 1;
     console.log("水庫", "失敗（沿用上一次）：", st.last_error);
   }
+  try { await relayCleanup(env); } catch (e) { console.log("清讀者交回的舊資料失敗：", String(e)); }
   await env.SITE.put(key, JSON.stringify(st), { httpMetadata: { contentType: TYPES.json } });
 }
 
@@ -94,6 +100,7 @@ async function serve(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path.startsWith("/__shell/")) return upload(request, env, path.slice("/__shell/".length));
+    if (path === "/data/wra/submit") return request.method === "POST" ? relaySubmit(request, env) : new Response("POST only", { status: 405 });
     // 電力頁拿掉了：舊網址永久轉到同一語言的房市頁（R2 裡沒有那個語言版時，轉到中文版）
     const pw = path.match(/^\/(?:(en|jp|kr)\/)?power(?:\/.*)?$/);
     if (pw) {
