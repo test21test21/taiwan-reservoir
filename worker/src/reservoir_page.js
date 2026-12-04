@@ -122,8 +122,8 @@ function sameDay(name, same, lang) {
   const ys = Object.keys(same.years).filter((y) => isNum(same.years[y]) && same.years[y] > 0).sort().reverse();
   if (ys.length < 2) return "";
   const [mo, dd] = same.md.split("-").map(Number);
-  const h2 = L(lang, `${e(name)}歷年同日蓄水率`, `Storage on ${MON[mo - 1]} ${dd}, year by year`, `${e(name)}の各年同日の貯水率`, `${e(name)} 연도별 같은 날 저수율`);
-  const sub = L(lang, `每年 ${mo} 月 ${dd} 日早上 7 點，經濟部水利署`, `7:00 a.m. each year, Water Resources Agency`, `毎年${mo}月${dd}日 午前7時、経済部水利署`, `매년 ${mo}월 ${dd}일 오전 7시, 경제부 수리서`);
+  const h2 = L(lang, `${e(name)}歷年同日蓄水率`, `Storage on ${MON[mo - 1]} ${dd}, year by year`, "各年同日の貯水率", "연도별 같은 날 저수율");
+  const sub = L(lang, `每年 ${mo} 月 ${dd} 日早上 7 點，經濟部水利署`, `Water Resources Agency, 7:00 a.m.`, `毎年${mo}月${dd}日 午前7時、経済部水利署`, `매년 ${mo}월 ${dd}일 오전 7시, 경제부 수리서`);
   const rows = ys.map((y) => {
     const v = f(Math.min(same.years[y], 100), ".1f");
     return `<div class="yr${y === same.year ? " now" : ""}"><span>${y}</span><i><b style="width:${v}%"></b></i><span class="v">${v}%</span></div>`;
@@ -139,7 +139,7 @@ function faq(r, info, name, county, when, lang) {
     // 算式、觀測時間各自不拆行（窄螢幕只在這幾段之間換行）
     const nw = (x) => `<span class="nw">${x}</span>`;
     const a = nw(en ? `${volM(r.storage)} ÷ ${volM(r.capacity)} million m³` : lang === "ja" ? `${vol(r.storage)} ÷ ${vol(r.capacity)} 万m³` : lang === "ko" ? `${vol(r.storage)} ÷ ${vol(r.capacity)}만 m³` : `${vol(r.storage)} ÷ ${vol(r.capacity)} 萬立方公尺`);
-    qa.push([L(lang, `${e(name)}蓄水率怎麼算？`, "How is the storage % calculated?", `${e(name)}の貯水率の計算方法は？`, `${e(name)} 저수율은 어떻게 계산하나요?`),
+    qa.push([L(lang, `${e(name)}蓄水率怎麼算？`, "How is the storage % calculated?", "貯水率の計算方法は？", "저수율은 어떻게 계산하나요?"),
       L(lang, `${nw("有效蓄水量 ÷ 有效容量")}。` + (same ? `最新是 ${a} ${nw(`＝ ${ps}%`)}${nw(`（${e(when)} 觀測）`)}。` : ""),
         `${nw("Effective storage")} ${nw("÷ effective capacity")}.` + (same ? ` Latest: ${a} ${nw(`= ${ps}%`)} ${nw(`(observed ${e(when)})`)}.` : ""),
         `${nw("有効貯水量 ÷ 有効貯水容量")}です。` + (same ? `最新は ${a} ${nw(`＝ ${ps}%`)}${nw(`（${e(when)} 観測）`)}。` : ""),
@@ -163,7 +163,7 @@ function faq(r, info, name, county, when, lang) {
       (cn ? `所在地は${e(cn)}。` : "") + (use ? `用途は${e(use)}です。` : ""),
       (cn ? `위치: ${e(cn)}.` : "") + (use ? `${cn ? " " : ""}용도: ${e(use)}.` : ""));
   }
-  if (a3) qa.push([L(lang, `${e(name)}在哪裡、做什麼用？`, "Where is it, and what is it for?", `${e(name)}の所在地と用途は？`, `${e(name)}의 위치와 용도는?`), a3]);
+  if (a3) qa.push([L(lang, `${e(name)}在哪裡、做什麼用？`, "Where is it, and what is it for?", "所在地と用途は？", "위치와 용도는?"), a3]);
   if (qa.length < 2) return "";
   return `<section class="box faq"><h2>${L(lang, "常見問題", "FAQ", "よくある質問", "자주 묻는 질문")}</h2>${qa.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join("")}</section>`;
 }
