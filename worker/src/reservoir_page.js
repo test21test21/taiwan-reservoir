@@ -115,6 +115,59 @@ function historyTable(rows, lang) {
   return `<section class="box"><h2>${h2}</h2>${table}</section>`;
 }
 
+// 歷年同日蓄水率（只用水利署官方歷史；少於兩年就不放）。same = { md: "12-04", year: "2026", years: { "2026": 98.41, ... } }
+const YR_CSS = "<style>.yrs .yr{display:grid;grid-template-columns:3em 1fr 4.2em;align-items:center;gap:10px;margin-top:8px}.yrs .yr i{display:block;height:14px;border-radius:4px;background:var(--chip);overflow:hidden}.yrs .yr b{display:block;height:100%;border-radius:4px;background:#4e79a7;opacity:.45}.yrs .yr.now b{opacity:1}.yrs .yr .v{text-align:right}.yrs .yr.now span{font-weight:700}.faq h3{font-size:15px;margin:12px 0 2px}.faq h3:first-of-type{margin-top:4px}.faq p{margin:0}.faq .nw{white-space:nowrap}</style>";
+function sameDay(name, same, lang) {
+  if (!same || !same.years) return "";
+  const ys = Object.keys(same.years).filter((y) => isNum(same.years[y]) && same.years[y] > 0).sort().reverse();
+  if (ys.length < 2) return "";
+  const [mo, dd] = same.md.split("-").map(Number);
+  const h2 = L(lang, `${e(name)}歷年同日蓄水率`, `Storage on ${MON[mo - 1]} ${dd}, year by year`, `${e(name)}の各年同日の貯水率`, `${e(name)} 연도별 같은 날 저수율`);
+  const sub = L(lang, `每年 ${mo} 月 ${dd} 日早上 7 點，經濟部水利署`, `7:00 a.m. each year, Water Resources Agency`, `毎年${mo}月${dd}日 午前7時、経済部水利署`, `매년 ${mo}월 ${dd}일 오전 7시, 경제부 수리서`);
+  const rows = ys.map((y) => {
+    const v = f(Math.min(same.years[y], 100), ".1f");
+    return `<div class="yr${y === same.year ? " now" : ""}"><span>${y}</span><i><b style="width:${v}%"></b></i><span class="v">${v}%</span></div>`;
+  }).join("");
+  return `<section class="box yrs"><h2>${h2}</h2><p class="lead">${sub}</p>${rows}</section>`;
+}
+// 常見問題：三個事實問答（蓄水率怎麼算、多久更新、在哪裡做什麼用），只用官方數字和水利署水庫基本資料
+function faq(r, info, name, county, when, lang) {
+  const en = lang === "en", qa = [];
+  if (ok(r) && isNum(r.storage) && isNum(r.capacity) && r.capacity > 0) {
+    const ps = f(r.percent, ".1f");
+    const same = f(Math.min(r.storage / r.capacity * 100, 100), ".1f") === ps;  // 算出來和官方蓄水率一樣才寫數字（超過 100% 封頂時不寫）
+    // 算式、觀測時間各自不拆行（窄螢幕只在這幾段之間換行）
+    const nw = (x) => `<span class="nw">${x}</span>`;
+    const a = nw(en ? `${volM(r.storage)} ÷ ${volM(r.capacity)} million m³` : lang === "ja" ? `${vol(r.storage)} ÷ ${vol(r.capacity)} 万m³` : lang === "ko" ? `${vol(r.storage)} ÷ ${vol(r.capacity)}만 m³` : `${vol(r.storage)} ÷ ${vol(r.capacity)} 萬立方公尺`);
+    qa.push([L(lang, `${e(name)}蓄水率怎麼算？`, "How is the storage % calculated?", `${e(name)}の貯水率の計算方法は？`, `${e(name)} 저수율은 어떻게 계산하나요?`),
+      L(lang, `${nw("有效蓄水量 ÷ 有效容量")}。` + (same ? `最新是 ${a} ${nw(`＝ ${ps}%`)}${nw(`（${e(when)} 觀測）`)}。` : ""),
+        `${nw("Effective storage")} ${nw("÷ effective capacity")}.` + (same ? ` Latest: ${a} ${nw(`= ${ps}%`)} ${nw(`(observed ${e(when)})`)}.` : ""),
+        `${nw("有効貯水量 ÷ 有効貯水容量")}です。` + (same ? `最新は ${a} ${nw(`＝ ${ps}%`)}${nw(`（${e(when)} 観測）`)}。` : ""),
+        `${nw("유효저수량 ÷ 유효저수용량")}입니다.` + (same ? ` 최신 수치는 ${a} ${nw(`= ${ps}%`)}${nw(`(${e(when)} 관측)`)}입니다.` : ""))]);
+  }
+  qa.push([L(lang, "多久更新一次？", "How often is it updated?", "更新の頻度は？", "얼마나 자주 업데이트되나요?"),
+    L(lang, "經濟部水利署每小時發布一次觀測數字，本站跟著更新；頁面上方寫的是觀測時間。",
+      "The Water Resources Agency publishes readings every hour, and this page follows them. The observation time is shown at the top.",
+      "経済部水利署が毎時観測値を公表し、本サイトもそれに合わせて更新します。ページ上部に観測時刻を表示しています。",
+      "경제부 수리서가 매시간 관측값을 발표하며, 이 페이지도 그에 맞춰 업데이트됩니다. 관측 시각은 페이지 상단에 표시됩니다.")]);
+  const sv = (k) => (info && truthy(info[k]) ? pstr(info[k]) : "").replace(/\s+/g, "").trim();
+  const pz = truthy((info || {})["功能"]) ? info["功能"] : r.purpose;
+  const use = truthy(pz) ? (lang === "zh" ? String(pz).replace(/,/g, "、").split("、").map((x) => x.trim()).filter(Boolean).join("、") : purposes(lang, pz)) : "";
+  let a3 = "";
+  if (lang === "zh") {
+    const loc = sv("鄉鎮市區名稱"), river = sv("河川名稱");
+    a3 = (loc ? `位於${e(loc)}` + (river ? `，在${e(river)}上。` : "。") : "") + (use ? `用途是${e(use)}。` : "");
+  } else {
+    const cn = county ? (T(lang).COUNTIES[county] !== undefined ? T(lang).COUNTIES[county] : county) : "";
+    a3 = L(lang, "", (cn ? `In ${e(cn)}.` : "") + (use ? `${cn ? " " : ""}Uses: ${e(use)}.` : ""),
+      (cn ? `所在地は${e(cn)}。` : "") + (use ? `用途は${e(use)}です。` : ""),
+      (cn ? `위치: ${e(cn)}.` : "") + (use ? `${cn ? " " : ""}용도: ${e(use)}.` : ""));
+  }
+  if (a3) qa.push([L(lang, `${e(name)}在哪裡、做什麼用？`, "Where is it, and what is it for?", `${e(name)}の所在地と用途は？`, `${e(name)}의 위치와 용도는?`), a3]);
+  if (qa.length < 2) return "";
+  return `<section class="box faq"><h2>${L(lang, "常見問題", "FAQ", "よくある質問", "자주 묻는 질문")}</h2>${qa.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join("")}</section>`;
+}
+
 const STATS = [
   ["water_level", "水位", "Water level", "水位", "수위", "公尺", "m", "m", "m", 2, false],
   ["full_level", "滿水位", "Full level", "満水位", "만수위", "公尺", "m", "m", "m", 1, false],
@@ -125,7 +178,7 @@ const STATS = [
 ];
 
 // 回傳 { title, desc, body }：body 是 <div class="wrap"> 裡面（top 到 footer）的 HTML
-export function page(r, info, hist, alert, peers, updated, lang) {
+export function page(r, info, hist, alert, peers, updated, lang, same) {
   const en = lang === "en", ja = lang === "ja", ko = lang === "ko";
   const rid = r.id;
   const name = trName(lang, r);
@@ -229,6 +282,9 @@ export function page(r, info, hist, alert, peers, updated, lang) {
     cta = "看全台水庫地圖";
     foot = "<div>資料來源：經濟部水利署開放資料（水庫水情資料、水庫每日營運狀況、水庫基本資料），每小時更新。蓄水率＝有效蓄水量 ÷ 有效容量，1 萬立方公尺約等於 1 萬噸水。</div>\n" + `    <div>${FOOT[lang]}</div>`;
   }
+  // 「基本資料」上面：歷年同日、常見問題（2026-12-04 Shane 同意）
+  const yrs = sameDay(name, same, lang), qa = faq(r, info, name, county, when, lang);
+  const extra = yrs || qa ? YR_CSS + yrs + qa : "";
   const body = `
   ${top}
   <section class="box hero${tank ? " has-tank" : ""}">
@@ -242,6 +298,7 @@ export function page(r, info, hist, alert, peers, updated, lang) {
   ${light}
   ${historyChart(hist, lang)}
   ${historyTable(hist, lang)}
+  ${extra}
   ${facts}
   ${others}
   <footer>

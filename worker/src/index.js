@@ -1,5 +1,5 @@
 // taiwandata-updater：Cloudflare Worker（免費方案），只用 Cloudflare，不經過任何第三方。
-// 排程（UTC）：每 2 分鐘 房市（一小步）；每小時 10 分 水庫；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜 00:40 備份。
+// 排程（UTC）：每 2 分鐘 房市（一小步）；每天 01:07 IndexNow；每小時 10 分 水庫；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜 00:40 備份。
 // Cloudflare 排程設定：10,40 * * * *、55 * * * *、* * * * * 和 */2 * * * *（每 5 分鐘那次做大檔案分段處理，其他分鐘預先畫頁）。電力 2026-11-28 全部拿掉。
 // 網站讀 /data/... 時回傳 R2 裡最新的檔案，R2 沒有就交給 Cloudflare Pages 原本的檔案。
 // 首頁、各水庫小頁、出生死亡、航班、旅客頁：排程每分鐘用最新資料預先畫好一頁存進 R2（pages/），有人開網頁時直接送出。
@@ -21,6 +21,7 @@ import FLIGHTS_JS from "../build/client_flights.txt";
 import TRAVEL_JS from "../build/client_travel.txt";
 import RELAY_JS from "../build/client_relay.txt";
 import { relayTag, relaySubmit, relayCleanup, relayFlush } from "./relay.js";
+import { seoTag, sitemapResponse, indexNow } from "./seo.js";
 
 const TYPES = { json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8", js: "text/javascript; charset=utf-8", png: "image/png", ods: "application/vnd.oasis.opendocument.spreadsheet" };
 const LIVE = { "data/home/live.js": HOME_JS, "data/reservoir/live.js": RES_JS, "data/births/live.js": BIRTHS_JS, "data/flights/live.js": FLIGHTS_JS, "data/tourism/live.js": TRAVEL_JS, "data/wra/relay.js": RELAY_JS };
@@ -44,6 +45,10 @@ export default {
     const cron = event.cron || "";
     if (cron === "*/2 * * * *") {  // 房市：每 2 分鐘做一小步（下載一個檔、算一段、組資料或畫頁）
       ctx.waitUntil(housingStep(env, event.scheduledTime).then(...log("房市")));
+      return;
+    }
+    if (cron === "* * * * *" && h === 1 && m === 7) {  // 台灣早上 9:07：IndexNow 通知搜尋引擎昨天更新過的網址（這一分鐘不畫頁）
+      ctx.waitUntil(indexNow(env).then(...log("IndexNow")));
       return;
     }
     if (cron === "* * * * *" && m % 5 !== 0) {  // 每分鐘：預先畫好一頁（或一批水庫小頁）
@@ -70,7 +75,8 @@ export default {
   async fetch(request, env, ctx) {
     try {
       // 台灣讀者、水庫資料又舊了：網頁尾端加一行小程式，請瀏覽器幫忙向水利署拿官方數字（見 relay.js）
-      return await relayTag(request, env, await serve(request, env, ctx));
+      // 搜尋引擎看的結構化資料（seo.js）也在這裡加，讀者看不到
+      return await relayTag(request, env, seoTag(request, await serve(request, env, ctx)));
     } catch (e) {  // 出任何錯都交給 Pages，網站不會掛
       console.log("fetch 失敗，改用 Pages：", String(e));
       return fetch(request);
@@ -100,6 +106,10 @@ async function serve(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path.startsWith("/__shell/")) return upload(request, env, path.slice("/__shell/".length));
+    if (path === "/sitemap.xml" || path === "/sitemap-kr.xml") {  // 網站地圖：換上每一頁真正的更新時間；出錯就用原本的檔案
+      try { const r = await sitemapResponse(env, ctx, url.origin, path.slice(1)); if (r) return request.method === "HEAD" ? new Response(null, { headers: r.headers }) : r; }
+      catch (e) { console.log("網站地圖失敗，用原本的：", String(e)); }
+    }
     if (path === "/data/wra/submit") return request.method === "POST" ? relaySubmit(request, env) : new Response("POST only", { status: 405 });
     // 電力頁拿掉了：舊網址永久轉到同一語言的房市頁（R2 裡沒有那個語言版時，轉到中文版）
     const pw = path.match(/^\/(?:(en|jp|kr)\/)?power(?:\/.*)?$/);
