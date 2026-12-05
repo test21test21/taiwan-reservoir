@@ -4433,8 +4433,12 @@ async function relayTag(request, env, res) {
   }
   if (!st.need) return res;
   const tag = '<script src="/data/wra/relay.js?v=1" data-back="' + st.back.join(",") + '" async><\/script>';
+  let done = false;
   return new HTMLRewriter().on("body", { element(el) {
+    done = true;
     el.append(tag, { html: true });
+  } }).onDocument({ end(end) {
+    if (!done) end.append(tag, { html: true });
   } }).transform(res);
 }
 var ID = /^\d{5}$/;
