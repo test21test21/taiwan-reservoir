@@ -521,10 +521,10 @@ footer { margin-top: 32px; font-size: 13px; color: var(--muted); display: grid; 
   function lastYear(r) {
     if (r.last_year_percent == null) return "";
     var diff = r.percent - r.last_year_percent;
-    if (EN) return '<div class="est"><span>Same day last year <b>' + pf(r.last_year_percent) + '%</b> (' + (diff >= 0 ? "+" : "−") + pf(Math.abs(diff)) + ' pts)</span></div>';
-    if (JA) return '<div class="est"><span>前年同日 <b>' + pf(r.last_year_percent) + '%</b>（' + (diff >= 0 ? "+" : "−") + pf(Math.abs(diff)) + ' ポイント）</span></div>';
-    if (KO) return '<div class="est"><span>작년 같은 날 <b>' + pf(r.last_year_percent) + '%</b> (' + (diff >= 0 ? "+" : "−") + pf(Math.abs(diff)) + '%p)</span></div>';
-    return '<div class="est"><span>去年同期 <b>' + pf(r.last_year_percent) + '%</b>（' + (diff >= 0 ? "多 " : "少 ") + pf(Math.abs(diff)) + ' 個百分點）</span></div>';
+    // 一行寫完：「去年 74.4% +3.7%」（Shane 2026-12-05 選的；最窄的卡片只放得下短標籤，英文用年份）
+    var ly = (r.last_year_date || "").slice(0, 4) || String(+(r.observed_at || "").slice(0, 4) - 1);
+    var lab = EN ? ly : JA ? "前年" : KO ? "작년" : "去年";
+    return '<div class="est"><span>' + lab + ' <b>' + pf(r.last_year_percent) + '%</b> ' + (diff >= 0 ? "+" : "−") + pf(Math.abs(diff)) + '%</span></div>';
   }
 
   function renderCards() {
