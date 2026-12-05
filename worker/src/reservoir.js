@@ -135,17 +135,6 @@ function addEstimates(res, history, today) {
     }
   }
 }
-// 歷年同日：每年今天（月-日相同）早上 7 點的官方蓄水率（水利署「水庫水情比對」），由台灣讀者的瀏覽器幫忙讀回（見 relay.js）。
-// 一天一個小檔：data/reservoir/sameday/12-04.json = { "10201": { "2021": 88.52, ..., "2026": 98.41 } }
-export const SAMEDAY = "data/reservoir/sameday/";
-export const SAME_YEARS = 5;  // 往前幾年（加上今年）
-const leap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-export function sameDayDates(date) {
-  const y = Number(date.slice(0, 4)), md = date.slice(5);
-  const out = [];
-  for (let k = 0; k <= SAME_YEARS; k++) if (md !== "02-29" || leap(y - k)) out.push(`${y - k}-${md}`);
-  return out;
-}
 export function twNow() {
   const t = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 19);
   return { iso: t + "+08:00", date: t.slice(0, 10) };

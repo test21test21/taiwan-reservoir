@@ -1,4 +1,4 @@
-// 瀏覽器端（只在台灣讀者、水庫資料舊了或今天的「歷年同日」還沒補齊時才會被加到網頁上）：
+// 瀏覽器端（只在台灣讀者、水庫資料舊了時才會被加到網頁上）：
 // 網頁畫完、瀏覽器閒下來後，向水利署讀公開的水庫資料，挑出需要的欄位交回本站。讀者看不到，網頁不會變。
 // 不帶 cookie、不帶來源網址（水利署看不到讀者在看哪一頁）；同一個瀏覽器 10 分鐘最多做一次；出任何錯就安靜放棄。
 const HOURLY = "https://opendata.wra.gov.tw/api/v2/2be9044c-6e44-4856-aad5-dd108c2e6679?format=JSON";
@@ -62,23 +62,21 @@ async function history(dates) {  // 缺的日子：官方「水庫水情比對�
   return out;
 }
 
-function run(back, needH) {
+function run(back) {
   try {
     const k = "td_wra", t = +localStorage.getItem(k) || 0;
     if (Date.now() - t < 6e5) return;
     localStorage.setItem(k, String(Date.now()));
   } catch (e) { /* 私密瀏覽等情況：照做，雲端也會限制次數 */ }
-  // 逐時、每日資料只有本站資料舊了才讀（data-h）；歷史只讀要補的日子
-  Promise.all([needH ? get(HOURLY) : [], needH ? get(DAILY) : [], history(back).catch(() => [])])
-    .then(([h, d, b]) => (needH || b.length) && fetch("/data/wra/submit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ h: hourly(h), d: daily(d), b }), credentials: "omit" }))
+  Promise.all([get(HOURLY), get(DAILY), history(back).catch(() => [])])
+    .then(([h, d, b]) => fetch("/data/wra/submit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ h: hourly(h), d: daily(d), b }), credentials: "omit" }))
     .catch(() => {});
 }
 
 (function () {
   const el = document.currentScript;
   const back = ((el && el.getAttribute("data-back")) || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));
-  const needH = !!el && el.getAttribute("data-h") === "1";
   const later = (f) => (window.requestIdleCallback ? window.requestIdleCallback(f, { timeout: 8000 }) : setTimeout(f, 3000));
-  if (document.readyState === "complete") later(() => run(back, needH));
-  else window.addEventListener("load", () => later(() => run(back, needH)));
+  if (document.readyState === "complete") later(() => run(back));
+  else window.addEventListener("load", () => later(() => run(back)));
 })();

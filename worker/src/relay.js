@@ -4,7 +4,7 @@
 // 防灌假資料：只收台灣連線；格式、數值、時間都檢查；同一筆數字要兩個不同的連線交回一模一樣才採用，
 // 和上一次差太多（例如一小時內蓄水率跳 20 個百分點）要三個不同的連線一致才採用；
 // 同一個連線 10 分鐘最多交一次；不存任何 IP，只存加鹽雜湊。水利署恢復開放時，原本的排程會自己接手。
-import { build, parseInfo, readText, save, addBackfill, missingDays, MISSING_KEY, twNow, SAMEDAY, sameDayDates } from "./reservoir.js";
+import { build, parseInfo, readText, save, addBackfill, missingDays, MISSING_KEY, twNow } from "./reservoir.js";
 
 const SUB = "state/wra/sub/";      // 每個連線（雜湊）最近一次交回的資料，留 24 小時
 const SALT_KEY = "state/wra/salt";
@@ -18,8 +18,7 @@ let memo = { t: 0, v: null };      // 同一個 Worker 執行個體 60 秒內不
 // 現在要不要請讀者幫忙、要補哪幾天
 export async function relayState(env) {
   if (memo.v && Date.now() - memo.t < 60e3) return memo.v;
-  const today = twNow().date;
-  const [lat, miss, sd] = await Promise.all([env.SITE.head("data/latest.json"), env.SITE.get(MISSING_KEY), env.SITE.get(SAMEDAY + today.slice(5) + ".json")]);
+  const [lat, miss] = await Promise.all([env.SITE.head("data/latest.json"), env.SITE.get(MISSING_KEY)]);
   // 資料時間：新版存檔時記在 customMetadata；舊檔沒有就用上傳時間
   const g = lat && lat.customMetadata && Date.parse(lat.customMetadata.generated_at);
   const age = lat ? Date.now() - (g || lat.uploaded.getTime()) : Infinity;
@@ -29,21 +28,11 @@ export async function relayState(env) {
     const h = await readText(env, "data/history.csv", "/data/history.csv").catch(() => "");
     if (h) { back = missingDays(h, twNow().date); await env.SITE.put(MISSING_KEY, JSON.stringify(back)); }
   }
-  // 歷年同日：今天和往年同一天，還沒有的年份（今年的要等水利署早上發布，沒拿到前會一直問）
-  let have = {};
-  if (sd) { try { have = await sd.json(); } catch { have = {}; } }
-  // 往年：有任何一座就算有了（兩位讀者交回的是同一份，通常一次就齊）；
-  // 今年：水利署早上才陸續發布，要和去年差不多座數（少 2 座以內）才算齊，傍晚 6 點後有就好（有些水庫當天沒資料）
-  const count = {};
-  for (const o of Object.values(have)) for (const y of Object.keys(o || {})) count[y] = (count[y] || 0) + 1;
-  const ty = today.slice(0, 4), ly = String(+ty - 1), hour = +twNow().iso.slice(11, 13);
-  const done = (y) => (y === ty ? (count[y] || 0) >= 1 && ((count[y] || 0) >= (count[ly] || 0) - 2 || hour >= 18) : (count[y] || 0) >= 1);
-  const years = sameDayDates(today).filter((d) => !done(d.slice(0, 4)));
-  memo = { t: Date.now(), v: { need: age > STALE, back: back.slice(-31), years } };
+  memo = { t: Date.now(), v: { need: age > STALE, back: back.slice(-31) } };
   return memo.v;
 }
 
-// 台灣讀者、資料又舊了（或今天的歷年同日還沒補齊）：在網頁尾端加一行小程式（國外讀者、都齊了時什麼都不加）
+// 台灣讀者、資料又舊了：在網頁尾端加一行小程式（國外讀者、資料夠新時什麼都不加）
 export async function relayTag(request, env, res) {
   if (request.method !== "GET" || res.status !== 200) return res;
   if (!(res.headers.get("content-type") || "").includes("text/html")) return res;
@@ -52,10 +41,8 @@ export async function relayTag(request, env, res) {
   if (path.startsWith("/__shell/") || path.startsWith("/data/")) return res;
   let st;
   try { st = await relayState(env); } catch { return res; }
-  if (!st.need && !st.years.length) return res;
-  // data-h：要讀逐時、每日資料（資料舊了才要）；data-back：要讀官方歷史的日子（缺的日子＋歷年同日）
-  const dates = [...(st.need ? st.back : []), ...st.years];
-  const tag = '<script src="/data/wra/relay.js?v=2" data-back="' + dates.join(",") + '"' + (st.need ? ' data-h="1"' : "") + " async></script>";
+  if (!st.need) return res;
+  const tag = '<script src="/data/wra/relay.js?v=1" data-back="' + st.back.join(",") + '" async></script>';
   // 有些頁（水庫總覽、各水庫頁）沒有 <body> 標籤：沒遇到 body 就加在整份網頁最後面
   let done = false;
   return new HTMLRewriter()
@@ -107,8 +94,7 @@ export async function relaySubmit(request, env) {
   try { body = JSON.parse(text); } catch { return json({ ok: false, why: "bad-json" }, 400); }
   const now = Date.now();
   const st = await relayState(env);
-  const back = new Set([...st.back, ...st.years]);
-  const ys = new Set(st.years);
+  const back = new Set(st.back);
   const h = Array.isArray(body.h) ? body.h.slice(0, 600).filter((r) => okH(r, now)) : [];
   const d = Array.isArray(body.d) ? body.d.slice(0, 200).filter((r) => okD(r, now)) : [];
   const b = Array.isArray(body.b) ? body.b.slice(0, 900).filter((r) => okB(r, back)) : [];
@@ -135,7 +121,7 @@ export async function relaySubmit(request, env) {
   const cd = d.filter((r) => n("d", r) >= 1);
   const cb = b.filter((r) => n("b", r) >= 1);
   if (!ch.length && !cb.length) return json({ ok: true, confirmed: 0 });
-  const r = await apply(env, ch, cd, cb, (row) => n("h", row) >= 2, ys);
+  const r = await apply(env, ch, cd, cb, (row) => n("h", row) >= 2);
   return json({ ok: true, confirmed: ch.length + cb.length, ...r });
 }
 
@@ -151,7 +137,7 @@ const maxJump = (hours) => 15 + 30 * Math.max(0, hours) / 24;
 // 讀者交回時只做輕的部分（檢查、記下來），重的存檔留給下一分鐘的排程做：
 // Cloudflare 免費方案每次只給 10 毫秒運算，把兩件事分開，每次都在限制內（本機量：交回 2～5 毫秒、存檔 4～7 毫秒）
 const PENDING = "state/wra/pending";
-async function apply(env, ch, cd, cb, strong, ys = new Set()) {
+async function apply(env, ch, cd, cb, strong) {
   const [prevTxt, rowsTxt] = await Promise.all([
     readText(env, "data/latest.json", "/data/latest.json"),
     env.SITE.get(ROWS_KEY).then((o) => (o ? o.text() : "{}")),
@@ -189,38 +175,15 @@ async function apply(env, ch, cd, cb, strong, ys = new Set()) {
   // 補歷史：蓄水量÷蓄水率要接近這座水庫的有效容量（差 25% 以內；阿公店防汛期和非防汛期容量不同，差 19%），對不上的不收；
   // 官方蓄水率寫 100%（滿了、官方封頂）時沒辦法這樣比，只檢查蓄水量不超過容量 35%
   const have = new Set(rows.back.map((x) => x.date + x.id));
-  const all = cb.map((r) => ({ id: r[0], date: r[1], storage: num(r[2]), rate: num(r[3]), level: num(r[4]), name: r[5], capacity: (prevById[r[0]] || {}).capacity || null }))
+  const back = cb.map((r) => ({ id: r[0], date: r[1], storage: num(r[2]), rate: num(r[3]), level: num(r[4]), name: r[5], capacity: (prevById[r[0]] || {}).capacity || null }))
     .filter((x) => x.storage > 0 && x.rate > 0 && x.rate <= 1.05)
-    .filter((x) => !x.capacity || (x.rate >= 0.999 ? x.storage <= x.capacity * 1.35 : Math.abs(x.storage / x.rate - x.capacity) / x.capacity <= 0.25 && x.storage <= x.capacity * 1.3));
-  const back = all.filter((x) => !ys.has(x.date) && !have.has(x.date + x.id));
-  const years = await saveYears(env, all.filter((x) => ys.has(x.date)));
+    .filter((x) => !x.capacity || (x.rate >= 0.999 ? x.storage <= x.capacity * 1.35 : Math.abs(x.storage / x.rate - x.capacity) / x.capacity <= 0.25 && x.storage <= x.capacity * 1.3))
+    .filter((x) => !have.has(x.date + x.id));
   rows.back.push(...back);
   await env.SITE.put(ROWS_KEY, JSON.stringify(rows));
-  if (!newer && !back.length) return { staged: false, years };
+  if (!newer && !back.length) return { staged: false };
   await env.SITE.put(PENDING, new Date().toISOString());
-  return { staged: true, newer, backfill: back.length, years };
-}
-
-// 歷年同日：核對過的官方數字直接存進當天的小檔（官方蓄水率 × 100）；網頁排程看到檔案變了就重畫
-async function saveYears(env, list) {
-  if (!list.length) return 0;
-  const byMd = {};
-  for (const x of list) (byMd[x.date.slice(5)] = byMd[x.date.slice(5)] || []).push(x);
-  let n = 0;
-  for (const [md, xs] of Object.entries(byMd)) {
-    const k = SAMEDAY + md + ".json";
-    const o = await env.SITE.get(k);
-    let doc = {};
-    if (o) { try { doc = await o.json(); } catch { doc = {}; } }
-    for (const x of xs) {
-      const y = x.date.slice(0, 4), v = Math.round(x.rate * 1e6) / 1e4;  // 蓄水率（%），小數 4 位，顯示時再四捨五入到 1 位
-      if ((doc[x.id] || {})[y] === v) continue;
-      (doc[x.id] = doc[x.id] || {})[y] = v; n++;
-    }
-    if (n) await env.SITE.put(k, JSON.stringify(doc), { httpMetadata: { contentType: "application/json; charset=utf-8" } });
-  }
-  if (n) memo = { t: 0, v: null };
-  return n;
+  return { staged: true, newer, backfill: back.length };
 }
 
 // 每分鐘的排程：有讀者交回、已核對好的新數字，就存成網站用的檔案（和原本排程抓到時存法相同）

@@ -8,8 +8,7 @@ import { load, histOf, page, context } from "./reservoir_page.js";
     const lang = { en: "en", jp: "ja", kr: "ko" }[m[1]] || "zh";
     const id = m[2];
     const get = (f) => fetch("/data/" + f, { cache: "no-cache" }).then((r) => (r.ok ? r.text() : null)).catch(() => null);
-    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);  // 台灣日期（歷年同日用）
-    const [lat, hist, info, al, sd] = await Promise.all(["latest.json", "history.csv", "reservoir_info.json", "alert.json", "reservoir/sameday/" + today.slice(5) + ".json"].map(get));
+    const [lat, hist, info, al] = await Promise.all(["latest.json", "history.csv", "reservoir_info.json", "alert.json"].map(get));
     if (!lat || !hist) return;
     const d = load(lat, hist, info);
     const r = d.latest.reservoirs.find((x) => x.id === id && x.name);
@@ -17,9 +16,7 @@ import { load, histOf, page, context } from "./reservoir_page.js";
     let alert = null;
     try { alert = al ? JSON.parse(al) : null; } catch (e) { alert = null; }
     const ctx = context(d.latest, lang);
-    let same = null;
-    try { const doc = sd ? JSON.parse(sd) : null; if (doc && doc[id]) same = { md: today.slice(5), year: today.slice(0, 4), years: doc[id] }; } catch (e) { same = null; }
-    const o = page(r, d.info[id], histOf(hist, id), alert, ctx.byRegion[r.region], ctx.updated, lang, same);
+    const o = page(r, d.info[id], histOf(hist, id), alert, ctx.byRegion[r.region], ctx.updated, lang);
     const wrap = document.querySelector(".wrap");
     if (!wrap) return;
     wrap.innerHTML = o.body;

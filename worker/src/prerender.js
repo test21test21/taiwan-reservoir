@@ -1,7 +1,7 @@
 // 預先畫好整頁：排程每分鐘挑一個「資料已經更新、頁面還沒跟上」的頁面，用最新資料畫好整頁存到 R2 的 pages/。
 // 有人開網頁時直接送出畫好的頁面（伺服器幾乎不用算），打開就是最新數字，不會先出現舊數字再跳。
 // 免費方案每次排程只能算 10 毫秒，所以一次只畫一頁（各水庫小頁一次畫 12 頁）。
-import { ORIGIN, SAMEDAY, twNow } from "./reservoir.js";
+import { ORIGIN } from "./reservoir.js";
 import { reservoirData, rows, housingRow } from "./home.js";
 import { load as rLoad, page as rPage, context as rContext } from "./reservoir_page.js";
 import { load as bLoad, page as bPage, setLang as bLang, SLUGS } from "./births_page.js";
@@ -64,7 +64,7 @@ async function jobs(R) {
   const ids = lat ? [...new Set(JSON.parse(lat).reservoirs.filter((r) => r.name).map((r) => String(r.id)))].sort() : [];
   for (let i = 0; i < ids.length; i += BATCH) for (const [lang, pre] of LANGS) {
     const part = ids.slice(i, i + BATCH);
-    out.push({ key: `res:${lang}:${part[0]}`, paths: part.map((id) => `${pre}reservoir/${id}/`), src: [...RES_SRC, sameKey()], run: (env) => reservoirs(env, R, lang, pre, part) });
+    out.push({ key: `res:${lang}:${part[0]}`, paths: part.map((id) => `${pre}reservoir/${id}/`), src: RES_SRC, run: (env) => reservoirs(env, R, lang, pre, part) });
   }
   for (const [lang, pre] of LANGS) out.push({ key: "flights:" + lang, paths: [pre + "flights/"], src: FL_SRC, run: (env) => flights(env, R, lang, pre) });
   for (const [lang, pre] of LANGS) out.push({ key: "tourism:" + lang, paths: [pre + "tourism/"], src: TV_SRC, run: (env) => tourism(env, R, lang, pre) });
@@ -130,19 +130,9 @@ async function home(env, R, lang, pre) {
   await save(env, pre, rw.transform(await shell(pre, env)));
 }
 
-// 歷年同日：今天（台灣時間）的小檔，見 relay.js
-const sameKey = () => SAMEDAY + twNow().date.slice(5) + ".json";
-function sameOf(txt) {
-  const today = twNow().date;
-  let doc = null;
-  try { doc = txt ? JSON.parse(txt) : null; } catch (e) { doc = null; }
-  return (id) => (doc && doc[id] ? { md: today.slice(5), year: today.slice(0, 4), years: doc[id] } : null);
-}
-
 // 各水庫小頁（和 client_reservoir.js 一樣），一次一批
 async function reservoirs(env, R, lang, pre, ids) {
-  const [lat, hist, info, al, sd] = await Promise.all([...RES_SRC, sameKey()].map(R.text));
-  const same = sameOf(sd);
+  const [lat, hist, info, al] = await Promise.all(RES_SRC.map(R.text));
   const d = rLoad(lat, hist, info);
   let alert = null;
   try { alert = al ? JSON.parse(al) : null; } catch (e) { alert = null; }
@@ -159,7 +149,7 @@ async function reservoirs(env, R, lang, pre, ids) {
     const r = d.latest.reservoirs.find((x) => String(x.id) === id && x.name);
     if (!r) continue;
     const h = histRows(lines[0], mine.get(id), id);
-    const o = rPage(r, d.info[id], h, alert, ctx.byRegion[r.region], ctx.updated, lang, same(id));
+    const o = rPage(r, d.info[id], h, alert, ctx.byRegion[r.region], ctx.updated, lang);
     const path = `${pre}reservoir/${id}/`;
     const rw = new HTMLRewriter().on("div.wrap", { element(e) { e.setInnerContent(o.body, H); } });
     await save(env, path, swap(rw, { title: o.title, desc: o.desc, wrap: null }, null).transform(await shell(path, env)));

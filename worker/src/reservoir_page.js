@@ -115,22 +115,6 @@ function historyTable(rows, lang) {
   return `<section class="box"><h2>${h2}</h2>${table}</section>`;
 }
 
-// 歷年同日蓄水率（只用水利署官方歷史；少於兩年就不放）。same = { md: "12-04", year: "2026", years: { "2026": 98.41, ... } }
-const YR_CSS = "<style>.yrs .yr{display:grid;grid-template-columns:3em 1fr 4.2em;align-items:center;gap:10px;margin-top:8px}.yrs .yr i{display:block;height:14px;border-radius:4px;background:var(--chip);overflow:hidden}.yrs .yr b{display:block;height:100%;border-radius:4px;background:#4e79a7;opacity:.45}.yrs .yr.now b{opacity:1}.yrs .yr .v{text-align:right}.yrs .yr.now span{font-weight:700}</style>";
-function sameDay(name, same, lang) {
-  if (!same || !same.years) return "";
-  const ys = Object.keys(same.years).filter((y) => isNum(same.years[y]) && same.years[y] > 0).sort().reverse();
-  if (ys.length < 2) return "";
-  const [mo, dd] = same.md.split("-").map(Number);
-  const h2 = L(lang, `${e(name)}歷年同日蓄水率`, `Storage on ${MON[mo - 1]} ${dd}, year by year`, "各年同日の貯水率", "연도별 같은 날 저수율");
-  const sub = L(lang, `每年 ${mo} 月 ${dd} 日早上 7 點，經濟部水利署`, `Water Resources Agency, 7:00 a.m.`, `毎年${mo}月${dd}日 午前7時、経済部水利署`, `매년 ${mo}월 ${dd}일 오전 7시, 경제부 수리서`);
-  const rows = ys.map((y) => {
-    const v = f(Math.min(same.years[y], 100), ".1f");
-    return `<div class="yr${y === same.year ? " now" : ""}"><span>${y}</span><i><b style="width:${v}%"></b></i><span class="v">${v}%</span></div>`;
-  }).join("");
-  return `<section class="box yrs"><h2>${h2}</h2><p class="lead">${sub}</p>${rows}</section>`;
-}
-
 const STATS = [
   ["water_level", "水位", "Water level", "水位", "수위", "公尺", "m", "m", "m", 2, false],
   ["full_level", "滿水位", "Full level", "満水位", "만수위", "公尺", "m", "m", "m", 1, false],
@@ -141,7 +125,7 @@ const STATS = [
 ];
 
 // 回傳 { title, desc, body }：body 是 <div class="wrap"> 裡面（top 到 footer）的 HTML
-export function page(r, info, hist, alert, peers, updated, lang, same) {
+export function page(r, info, hist, alert, peers, updated, lang) {
   const en = lang === "en", ja = lang === "ja", ko = lang === "ko";
   const rid = r.id;
   const name = trName(lang, r);
@@ -245,9 +229,6 @@ export function page(r, info, hist, alert, peers, updated, lang, same) {
     cta = "看全台水庫地圖";
     foot = "<div>資料來源：經濟部水利署開放資料（水庫水情資料、水庫每日營運狀況、水庫基本資料），每小時更新。蓄水率＝有效蓄水量 ÷ 有效容量，1 萬立方公尺約等於 1 萬噸水。</div>\n" + `    <div>${FOOT[lang]}</div>`;
   }
-  // 「基本資料」上面：歷年同日（2026-12-04 Shane 同意做；常見問題 2026-12-05 Shane 說不要，已拿掉）
-  const yrs = sameDay(name, same, lang);
-  const extra = yrs ? YR_CSS + yrs : "";
   const body = `
   ${top}
   <section class="box hero${tank ? " has-tank" : ""}">
@@ -261,7 +242,6 @@ export function page(r, info, hist, alert, peers, updated, lang, same) {
   ${light}
   ${historyChart(hist, lang)}
   ${historyTable(hist, lang)}
-  ${extra}
   ${facts}
   ${others}
   <footer>
