@@ -264,7 +264,10 @@ function frame({ n, lo, hi, ticks, xl, tips, svg, over = "", cls = "", aria, uni
   const X = (i) => (i + 0.5) / n * 100;
   const grid = ticks.map((g) => `<line x1="0" x2="1000" y1="${pct(Y(g) * 10)}" y2="${pct(Y(g) * 10)}" class="${g === 0 && lo < 0 ? "z" : "g"}" vector-effect="non-scaling-stroke"/>`).join("");
   const yl = ticks.map((g) => `<span style="top:${pct(Y(g))}%">${g < 0 ? "−" + fN(g) : fN(g)}</span>`).join("");
-  const xs = xl.map(([i, wide, nar, sub, c]) => `<span${c ? ` class="${c}"` : ""} style="left:${pct(X(i))}%"><b class="xw">${wide}</b><b class="xn">${nar}${sub ? `<em>${sub}</em>` : ""}</b></span>`).join("");
+  // sub：年份那一行；sub2：最窄手機隔月標時，年份改標的位置（和 sub 一樣就只寫一次）
+  const em = (sub, sub2) => (sub2 === undefined || sub === sub2 ? (sub ? `<em>${sub}</em>` : "")
+    : (sub ? `<em class="y1">${sub}</em>` : "") + (sub2 ? `<em class="y2">${sub2}</em>` : ""));
+  const xs = xl.map(([i, wide, nar, sub, c, sub2]) => `<span${c ? ` class="${c}"` : ""} style="left:${pct(X(i))}%"><b class="xw">${wide}</b><b class="xn">${nar}${em(sub, sub2)}</b></span>`).join("");
   const w = 100 / n;
   const hits = tips.map((t, i) => (t ? `<b class="hit" tabindex="0" style="left:${pct(i * w)}%;width:${pct(w)}%" data-tip="${e(t)}"></b>` : "")).join("");
   const two = xl.some((x) => x[3]) ? " x2" : "";
@@ -299,7 +302,13 @@ function trendView(months, d, mode) {
   const xl = [];
   months.forEach((mm, i) => {
     const y = +mm.slice(0, 4), m = +mm.slice(5);
-    if (mode === "12") xl.push([i, `${y}/${String(m).padStart(2, "0")}`, S.EN ? MON[m - 1][0] : String(m), i === 0 || m === 1 ? String(y) : ""]);
+    if (mode === "12") {
+      // 最窄的手機隔月標（一定留最新一個月），年份改標在留下來的那個月下面
+      const keep = (months.length - 1 - i) % 2 === 0;
+      const prevKept = keep && months.slice(0, i).filter((_, j) => (months.length - 1 - j) % 2 === 0).pop();
+      const y2 = keep && (!prevKept || +prevKept.slice(0, 4) !== y) ? String(y) : "";
+      xl.push([i, `${y}/${String(m).padStart(2, "0")}`, S.EN ? MON[m - 1][0] : String(m), i === 0 || m === 1 ? String(y) : "", keep ? "" : "t", y2]);
+    }
     else if (m === 1) xl.push([i, String(y), String(y), "", mode === "all" && y % 2 ? "odd" : ""]);
   });
   const tips = months.map((mm, i) => (b[i] === null ? "" : tr(
@@ -348,7 +357,7 @@ function yearsChart(d, y, key, title) {
   const cs = ["y0", "y1", "y2"];
   const svg = ser.map((s, k) => `<path d="${linePath(s, 12, Y)}" class="ln ${cs[k]}" vector-effect="non-scaling-stroke"/>`).reverse().join("");
   const over = ser.map((s, k) => s.map((v, i) => (v === null ? "" : `<i class="pt ${cs[k]}" style="left:${pct(X(i))}%;top:${pct(Y(v))}%"></i>`)).join("")).reverse().join("");
-  const xl = [...Array(12)].map((_, i) => [i, tr(`${i + 1}月`, MON[i], `${i + 1}月`, `${i + 1}월`), S.EN ? MON[i][0] : String(i + 1), ""]);
+  const xl = [...Array(12)].map((_, i) => [i, tr(`${i + 1}月`, MON[i], `${i + 1}月`, `${i + 1}월`), S.EN ? MON[i][0] : String(i + 1), "", i % 2 ? "t" : ""]);  // 最窄的手機只標單數月
   const word = { b: tr("出生", "births", "出生", "출생"), d: tr("死亡", "deaths", "死亡", "사망"), g: tr("自然增減", "natural change", "自然増減", "자연 증감") }[key];
   const fm = key === "g" ? sgN : fN;
   const tips = [...Array(12)].map((_, i) => {

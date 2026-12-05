@@ -102,6 +102,10 @@ export const CSS = `<style>
 .fy { position:relative; }
 .fy span { position:absolute; right:9px; transform:translateY(-50%); font-size:12px; color:var(--muted); white-space:nowrap; line-height:1; }
 .fy .fu { position:absolute; right:9px; top:-26px; font-style:normal; font-size:12px; color:var(--muted); line-height:1; }
+/* 最窄的手機：刻度欄窄一點、刻度字小一點，x 軸「11」「12」不會黏在一起 */
+@container (max-width:300px) { .fc { --yw:46px; } .fy span, .fy .fu { right:6px; font-size:11px; } }
+.fx em.y2 { display:none; }
+@container (max-width:300px) { .fx .t { display:none; } .fx em.y1 { display:none; } .fx em.y2 { display:block; font-size:11px; } }
 .fp { position:relative; }
 .fp svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; display:block; }
 .fp .g { stroke:var(--line); stroke-width:1; }
