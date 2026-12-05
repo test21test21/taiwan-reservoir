@@ -1,5 +1,6 @@
 // 瀏覽器端：出生死亡頁用 R2 裡最新的 monthly.csv 重畫（和 Python 版逐字相同）；資料沒變就什麼都不做。
-import { load, page, pageData, setLang, SLUGS, JS } from "./births_page.js";
+import { load, page, pageData, setLang, SLUGS } from "./births_page.js";
+import { JS } from "./births_assets.js";
 
 (async function () {
   try {
@@ -15,10 +16,10 @@ import { load, page, pageData, setLang, SLUGS, JS } from "./births_page.js";
     if (!csv) return;
     const { data, pop } = load(csv);
     if (!data[name]) return;
-    if (pageData(data, pop, name) === old.textContent) return; // 沒有新月份：保留原本的頁面
+    setLang(lang);
+    if (pageData(data, pop, name, slug) === old.textContent) return; // 沒有新月份：保留原本的頁面
     const shapes = await fetch("/reservoir/taiwan-map.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!shapes) return;
-    setLang(lang);
     const o = page(shapes, data, pop, name, slug);
     const box = document.createElement("div");
     box.innerHTML = o.wrap;

@@ -3,6 +3,7 @@
 const API = "https://www.ris.gov.tw/rs-opendata/api/v1/datastore";
 const KEY = "data/births/monthly.csv";
 const STATE = "state/births.json";
+import { fill } from "./births_fill.js";
 const ZH = { "區域別": "site_id", "出生數_合計_男": "birth_total_m", "出生數_合計_女": "birth_total_f", "死亡人數_男": "death_m", "死亡人數_女": "death_f", "人口數_合計": "people_total" };
 const FIELDS = ["birth_total_m", "birth_total_f", "death_m", "death_f", "people_total"];
 
@@ -36,8 +37,11 @@ export async function updateBirths(env, read) {
   const so = await env.SITE.get(STATE);
   if (so) st = await so.json();
   if (!st) {
-    const csv = await read(KEY);
+    let csv = await read(KEY);
     if (!csv) throw new Error("讀不到 monthly.csv");
+    // 2022 年 3 月官方月報缺：補上算好的那 22 列（只會寫一次）
+    const fixed = fill(csv);
+    if (fixed !== csv) { await env.SITE.put(KEY, fixed); return "補上 2022-03（官方年報推算）"; }
     const last = csv.trimEnd().split(/\r?\n/).pop().slice(0, 7);
     let y = Number(last.slice(0, 4)), m = Number(last.slice(5, 7)) + 1;
     if (m === 13) { y++; m = 1; }
@@ -76,7 +80,7 @@ export async function updateBirths(env, read) {
     return `${st.y}-${st.m} 第 ${st.page - 1}/${st.pages} 頁`;
   }
   // 這個月抓完：接到 monthly.csv 後面（月份最新，排序不變），刪掉進度
-  const csv = await read(KEY);
+  const csv = fill(await read(KEY));
   const nl = csv.includes("\r\n") ? "\r\n" : "\n";
   const key = `${st.y}-${String(st.m).padStart(2, "0")}`;
   if (csv.includes(nl + key + ",")) { await env.SITE.delete(STATE); return key + " 已經有了"; }
