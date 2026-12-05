@@ -56,7 +56,12 @@ export async function relayTag(request, env, res) {
   // data-h：要讀逐時、每日資料（資料舊了才要）；data-back：要讀官方歷史的日子（缺的日子＋歷年同日）
   const dates = [...(st.need ? st.back : []), ...st.years];
   const tag = '<script src="/data/wra/relay.js?v=2" data-back="' + dates.join(",") + '"' + (st.need ? ' data-h="1"' : "") + " async></script>";
-  return new HTMLRewriter().on("body", { element(el) { el.append(tag, { html: true }); } }).transform(res);
+  // 有些頁（水庫總覽、各水庫頁）沒有 <body> 標籤：沒遇到 body 就加在整份網頁最後面
+  let done = false;
+  return new HTMLRewriter()
+    .on("body", { element(el) { done = true; el.append(tag, { html: true }); } })
+    .onDocument({ end(end) { if (!done) end.append(tag, { html: true }); } })
+    .transform(res);
 }
 
 // ---------- 檢查讀者交回的資料 ----------
