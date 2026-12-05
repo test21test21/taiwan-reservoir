@@ -43,7 +43,12 @@ export async function relayTag(request, env, res) {
   try { st = await relayState(env); } catch { return res; }
   if (!st.need) return res;
   const tag = '<script src="/data/wra/relay.js?v=1" data-back="' + st.back.join(",") + '" async></script>';
-  return new HTMLRewriter().on("body", { element(el) { el.append(tag, { html: true }); } }).transform(res);
+  // 有些頁（水庫總覽、各水庫頁）沒有 <body> 標籤：沒遇到 body 就加在整份網頁最後面
+  let done = false;
+  return new HTMLRewriter()
+    .on("body", { element(el) { done = true; el.append(tag, { html: true }); } })
+    .onDocument({ end(end) { if (!done) end.append(tag, { html: true }); } })
+    .transform(res);
 }
 
 // ---------- 檢查讀者交回的資料 ----------
