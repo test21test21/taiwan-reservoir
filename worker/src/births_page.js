@@ -482,20 +482,15 @@ export function pageData(data, pop, name, slug) {
 // 回傳 { title, desc, url, wrap（<div class="wrap">…</div>）, json（bd-data） }
 export function page(shapes, data, pop, name, slug) {
   const prefix = slug ? "../" : "";
-  const { last, y, m, html, json } = pageBody(name, data, pop, shapes, prefix);
-  const a = data[name][last];
-  const ys = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].slice(0, m).map((i) => data[name][`${y}-${String(i).padStart(2, "0")}`]);
-  const cy = m > 1 && ys.every((x) => x) ? [0, 1, 2, 3].map((j) => ys.reduce((s, r) => s + r[j], 0)) : null;
+  const { html, json } = pageBody(name, data, pop, shapes, prefix);
   const path = `births/${slug ? slug + "/" : ""}`;
   const url = `${SITE}/${PREFIX[S.LANG]}${path}`;
-  const L_ = ymL(last);
   let title, desc, foot, where;
   if (S.EN) {
     where = name === "全台" ? "Taiwan" : `${cname(name)}, Taiwan`;
-    title = `${where} Births and Deaths | Yearly and Monthly Statistics`;  // Shane 2026-12-06：標題不放會過時的月份和數字
-    desc = `Taiwan vital statistics from the Ministry of the Interior: ${where} recorded ${fN(births(a))} births and ${fN(deaths(a))} deaths `
-      + `in ${L_}.` + (cy ? ` Jan–${MON[m - 1]} ${y}: ${fN(births(cy))} births, ${fN(deaths(cy))} deaths.` : "")
-      + " Natural change (births minus deaths), comparison with the past two years, and a county map.";
+    title = `${where} Births and Deaths | Yearly and Monthly Statistics`;  // Shane 2026-12-06：標題和描述都不放會過時的月份和數字
+    desc = `Taiwan vital statistics from the Ministry of the Interior: monthly and yearly births, deaths and natural change (births minus deaths) for ${where}. `
+      + "Year-by-year table, comparison with the past two years, and a county map. Updated monthly.";
     foot = "<div>Department of Household Registration, Ministry of the Interior | Natural change = births − deaths, not counting migration. Per 1,000 = people in the period ÷ population at the end of the period × 1,000.</div>\n"
       + "    <div>Source: Department of Household Registration, Ministry of the Interior, open data (monthly births and deaths "
       + "by village, added up here by county and for all of Taiwan; March 2022, missing from the village data, is the official 2022 annual total minus the other 11 months). Figures are by month of registration, not the month "
@@ -504,9 +499,7 @@ export function page(shapes, data, pop, name, slug) {
   } else if (S.JA) {
     where = name === "全台" ? "台湾" : `台湾・${cname(name)}`;
     title = `${where}の出生数・死亡数｜年次統計と最新月報`;
-    desc = `内政部戸政司の最新統計：${L_}の${where}の出生数は ${fN(births(a))}人、死亡数は ${fN(deaths(a))}人。`
-      + (cy ? `${y}年1～${m}月の累計は出生 ${fN(births(cy))}人、死亡 ${fN(deaths(cy))}人。` : "")
-      + "自然増減（出生－死亡）、過去2年との比較、県・市別の地図。";
+    desc = `内政部戸政司の統計：${where}の月別・年別の出生数、死亡数と自然増減（出生－死亡）。年別の統計表、過去2年との比較、県・市別の地図。毎月更新。`;
     foot = "<div>内政部戸政司｜自然増減＝出生－死亡、人口移動は含みません。千人あたり＝期間内の人数 ÷ 期末人口 × 1,000。</div>\n"
       + "    <div>出典：内政部戸政司オープンデータ「動態資料統計表」（村里別の毎月の出生数・死亡数を、本サイトで県・市別と台湾全体に集計。村里別データにない2022年3月は、戸政司の2022年年間統計から他の11か月を引いた値）。"
       + "数値は戸籍登録の月によるもので、実際に出生・死亡した月ではありません。毎日確認しており、通常は翌月上旬に前月分が発表されます。</div>\n"
@@ -514,9 +507,7 @@ export function page(shapes, data, pop, name, slug) {
   } else if (S.KO) {
     where = name === "全台" ? "대만" : `대만 ${cname(name)}`;
     title = `${where} 출생·사망자 수 | 연도별 통계와 최신 월간 통계`;
-    desc = `내정부 호정사 최신 통계: ${L_} ${where}의 출생아 수는 ${fN(births(a))}명, 사망자 수는 ${fN(deaths(a))}명.`
-      + (cy ? ` ${y}년 1~${m}월 누계는 출생 ${fN(births(cy))}명, 사망 ${fN(deaths(cy))}명.` : "")
-      + " 자연 증감(출생−사망), 최근 2년과의 비교, 시·현별 지도.";
+    desc = `내정부 호정사 통계: ${where}의 월별·연도별 출생아 수, 사망자 수와 자연 증감(출생−사망). 연도별 통계표, 최근 2년과의 비교, 시·현별 지도. 매월 업데이트.`;
     foot = "<div>내정부 호정사 | 자연 증감 = 출생 − 사망, 인구 이동은 포함하지 않습니다. 1,000명당 = 기간 내 인원 ÷ 기간 말 인구 × 1,000.</div>\n"
       + "    <div>출처: 내정부 호정사 공공데이터 「동태자료통계표」(촌리별 월간 출생·사망자 수를 이 사이트에서 시·현별과 대만 전체로 합산. 촌리별 자료에 없는 2022년 3월은 호정사 2022년 연간 통계에서 나머지 11개월을 뺀 값). "
       + "수치는 호적 등록 월 기준이며 실제 출생·사망 월이 아닙니다. 매일 확인하며, 보통 다음 달 초에 전월분이 발표됩니다.</div>\n"
@@ -524,9 +515,7 @@ export function page(shapes, data, pop, name, slug) {
   } else {
     where = name === "全台" ? "台灣" : name;
     title = `${where}出生與死亡人數｜歷年統計與最新月報`;
-    desc = `內政部戶政司最新統計：${L_}${name === "全台" ? "全台" : name}出生 ${fN(births(a))} 人、`
-      + `死亡 ${fN(deaths(a))} 人。` + (cy ? `${y} 年 1～${m} 月累計出生 ${fN(births(cy))} 人、死亡 ${fN(deaths(cy))} 人。` : "")
-      + "自然增減（出生減死亡）、跟前兩年比較、各縣市地圖。";
+    desc = `內政部戶政司統計：${name === "全台" ? "全台" : name}每月與每年的出生、死亡人數和自然增減（出生減死亡）。歷年統計表、跟前兩年比較、各縣市地圖，每月更新。`;
     foot = "<div>內政部戶政司｜自然增減＝出生－死亡，不含人口遷移；每千人比率＝期間內人數 ÷ 期末人口 × 1,000。</div>\n"
       + "    <div>資料來源：內政部戶政司開放資料「動態資料統計表」（各村里每月出生、死亡數，本站加總成縣市與全台；村里資料缺的 2022 年 3 月，用戶政司 2022 年全年統計減去其他 11 個月）。"
       + "數字依戶籍登記月份計算，不是實際出生或死亡的月份；每天檢查一次，通常每月上旬公布上個月。</div>\n"
