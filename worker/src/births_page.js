@@ -417,6 +417,29 @@ function pageBody(name, data, pop, shapes, prefix) {
   const yd = yearsChart(d, y, "d", t2(tr("每月死亡人數", "Monthly deaths", "月別死亡数", "월별 사망자 수")));
   const yg = yearsChart(d, y, "g", t2(tr("每月自然增減", "Monthly natural change", "月別自然増減", "월별 자연 증감")));
 
+  // 歷年年度統計（Shane 2026-12-06）：每年出生、死亡、自然增減，新的年份在上面；今年還沒滿 12 個月就註明到幾月
+  const yrs = new Map();
+  for (const mm of months) {
+    const a = d[mm];
+    if (!a) continue;
+    const k = mm.slice(0, 4), t = yrs.get(k) || [0, 0, 0, 0];
+    t[0] += births(a); t[1] += deaths(a); t[2]++; t[3] = +mm.slice(5);
+    yrs.set(k, t);
+  }
+  const part = (yy, t) => tr(`1～${t[3]} 月`, `Jan–${MON[t[3] - 1]}`, `1～${t[3]}月`, `1~${t[3]}월`);
+  const py = [...yrs].find(([, t]) => t[2] < 12);
+  const alead = py ? `<p class="lead">${tr(`${py[0]} 年為 ${part(...py)}累計`, `${py[0]} covers ${part(...py)}`, `${py[0]}年は${part(...py)}の累計`, `${py[0]}년은 ${part(...py)} 누계`)}</p>` : "";
+  // 寬的螢幕：出生、死亡兩欄加長條（同一把尺，看得出出生變少、死亡變多），手機只有數字
+  const atop = Math.max(1, ...[...yrs.values()].flatMap((t) => [t[0], t[1]]));
+  const abar = (v, k) => `<td class="n bar"><span class="cb"><i class="${k}" style="width:${(v / atop * 100).toFixed(1)}%"></i></span><span>${fN(v)}</span></td>`;
+  const arows = [...yrs].sort((p, q) => (p[0] < q[0] ? 1 : -1)).map(([yy, t]) =>
+    `<tr><td>${tr(yy + " 年", yy, yy + "年", yy + "년")}${t[2] < 12 ? `<small class="pm">${part(yy, t)}</small>` : ""}</td>`
+    + `${abar(t[0], "b")}${abar(t[1], "d")}<td class="n">${sgN(t[0] - t[1])}</td></tr>`).join("");
+  const ng = S.EN ? '<span class="nf">Natural change</span><span class="ns">Nat. change</span>' : tr("自然增減", "", "自然増減", "자연 증감");
+  const ann = `<section class="box ann" id="ann"><h2>${tr("歷年出生與死亡人數", "Births and deaths by year", "年別の出生数・死亡数", "연도별 출생·사망자 수")}</h2>${alead}`
+    + `<div class="ctw"><table class="ct at"><thead><tr><th>${tr("年份", "Year", "年", "연도")}</th><th class="n">${tr("出生人數", "Births", "出生数", "출생아 수")}</th>`
+    + `<th class="n">${tr("死亡人數", "Deaths", "死亡数", "사망자 수")}</th><th class="n">${ng}</th></tr></thead><tbody>${arows}</tbody></table></div></section>`;
+
   // 各縣市比較：預設今年累計、出生、每千人比率（Shane 2026-12-05 選的）
   const cv = A.county({ per: "ytd", met: "b", mode: "r" });
   const paths = Object.entries(shapes.counties).filter(([c]) => SLUG[c]).map(([c, p]) =>
@@ -436,7 +459,7 @@ function pageBody(name, data, pop, shapes, prefix) {
     + `<div class="cb2"><div class="cmap"><svg class="tmap" viewBox="0 0 ${shapes.width} ${shapes.height}" role="img" aria-label="${tr("各縣市地圖", "Map by county", "県・市別の地図", "시·현별 지도")}">${paths}${isl}</svg>`
     + `<div class="mleg" id="mleg">${cv.legend}</div></div><div class="ctw"><table class="ct" id="ctab">${cv.table}</table></div></div></section>`;
 
-  return { last, y, m, html: `${bar}${kpi}${ytd}${trend}<div class="two">${yb}${yd}</div>${yg}${cbox}`, json: JSON.stringify(J) };
+  return { last, y, m, html: `${bar}${kpi}${ytd}${trend}<div class="two">${yb}${yd}</div>${yg}${ann}${cbox}`, json: JSON.stringify(J) };
 }
 
 // 頁面資料（瀏覽器換月份、換縣市條件用）：最近 60 個月
@@ -469,7 +492,7 @@ export function page(shapes, data, pop, name, slug) {
   let title, desc, foot, where;
   if (S.EN) {
     where = name === "全台" ? "Taiwan" : `${cname(name)}, Taiwan`;
-    title = `${where} Births and Deaths, ${L_}: ${fN(births(a))} Births, ${fN(deaths(a))} Deaths | Taiwan Vital Statistics`;
+    title = `${where} Births and Deaths | Yearly and Monthly Statistics`;  // Shane 2026-12-06：標題不放會過時的月份和數字
     desc = `Taiwan vital statistics from the Ministry of the Interior: ${where} recorded ${fN(births(a))} births and ${fN(deaths(a))} deaths `
       + `in ${L_}.` + (cy ? ` Jan–${MON[m - 1]} ${y}: ${fN(births(cy))} births, ${fN(deaths(cy))} deaths.` : "")
       + " Natural change (births minus deaths), comparison with the past two years, and a county map.";
@@ -480,7 +503,7 @@ export function page(shapes, data, pop, name, slug) {
       + "    <div>An independent site, not affiliated with the government. All figures come from government open data.</div>";
   } else if (S.JA) {
     where = name === "全台" ? "台湾" : `台湾・${cname(name)}`;
-    title = `${where}の出生数・死亡数：${L_}は出生 ${fN(births(a))}人、死亡 ${fN(deaths(a))}人｜台湾の人口動態統計`;
+    title = `${where}の出生数・死亡数｜年次統計と最新月報`;
     desc = `内政部戸政司の最新統計：${L_}の${where}の出生数は ${fN(births(a))}人、死亡数は ${fN(deaths(a))}人。`
       + (cy ? `${y}年1～${m}月の累計は出生 ${fN(births(cy))}人、死亡 ${fN(deaths(cy))}人。` : "")
       + "自然増減（出生－死亡）、過去2年との比較、県・市別の地図。";
@@ -490,7 +513,7 @@ export function page(shapes, data, pop, name, slug) {
       + `    <div>${C.ja.FOOT}</div>`;
   } else if (S.KO) {
     where = name === "全台" ? "대만" : `대만 ${cname(name)}`;
-    title = `${where} 출생·사망자 수: ${L_} 출생 ${fN(births(a))}명, 사망 ${fN(deaths(a))}명 | 대만 인구 동태 통계`;
+    title = `${where} 출생·사망자 수 | 연도별 통계와 최신 월간 통계`;
     desc = `내정부 호정사 최신 통계: ${L_} ${where}의 출생아 수는 ${fN(births(a))}명, 사망자 수는 ${fN(deaths(a))}명.`
       + (cy ? ` ${y}년 1~${m}월 누계는 출생 ${fN(births(cy))}명, 사망 ${fN(deaths(cy))}명.` : "")
       + " 자연 증감(출생−사망), 최근 2년과의 비교, 시·현별 지도.";
@@ -500,7 +523,7 @@ export function page(shapes, data, pop, name, slug) {
       + `    <div>${C.ko.FOOT}</div>`;
   } else {
     where = name === "全台" ? "台灣" : name;
-    title = `${where}出生與死亡人數：${L_}出生 ${fN(births(a))} 人、死亡 ${fN(deaths(a))} 人｜Taiwan Data 台灣數據`;
+    title = `${where}出生與死亡人數｜歷年統計與最新月報`;
     desc = `內政部戶政司最新統計：${L_}${name === "全台" ? "全台" : name}出生 ${fN(births(a))} 人、`
       + `死亡 ${fN(deaths(a))} 人。` + (cy ? `${y} 年 1～${m} 月累計出生 ${fN(births(cy))} 人、死亡 ${fN(deaths(cy))} 人。` : "")
       + "自然增減（出生減死亡）、跟前兩年比較、各縣市地圖。";

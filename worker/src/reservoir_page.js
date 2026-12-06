@@ -131,13 +131,15 @@ export function page(r, info, hist, alert, peers, updated, lang) {
   const name = trName(lang, r);
   const region = lang === "zh" ? r.region : (T(lang).REGIONS[r.region] !== undefined ? T(lang).REGIONS[r.region] : r.region);
   const when = en ? (enTime(r.observed_at) || enDate(r.daily_date)) : (twTime(r.observed_at) || (r.daily_date || "").slice(5).replace(/-/g, "/"));
+  // 搜尋標題和描述（Shane 2026-12-06）：「曾文水庫即時水位、蓄水量與蓄水率｜Taiwan Data」，標題和描述都不放會過時的日期和數字
+  // （Google 會留著舊的那一版好幾天）；官方沒有蓄水率的水庫標題寫「即時水情」
   let title, desc, big, tank;
   if (ok(r)) {
     const p = r.percent, ps = f(p, ".1f");
-    if (en) { title = `${name} Storage ${ps}% (${when}) | Taiwan Reservoir Levels`; desc = `${name}, Taiwan, is at ${ps}% of capacity: ${volM(r.storage)} of ${volM(r.capacity)} million m³ effective storage (observed ${when}). Updated hourly from Water Resources Agency open data.`; }
-    else if (ja) { title = `${name}の貯水率 ${ps}%（${when} 更新）｜台湾ダム貯水率`; desc = `台湾・${name}の現在の貯水率は ${ps}%、有効貯水量 ${vol(r.storage)} 万m³、有効貯水容量 ${vol(r.capacity)} 万m³（${when} 観測）。経済部水利署のオープンデータから毎時更新。`; }
-    else if (ko) { title = `${name} 저수율 ${ps}% (${when} 업데이트) | 대만 저수지 저수율`; desc = `대만 ${name}의 현재 저수율은 ${ps}%, 유효저수량 ${vol(r.storage)}만 m³, 유효저수용량 ${vol(r.capacity)}만 m³(${when} 관측). 경제부 수리서 공공데이터로 매시간 업데이트.`; }
-    else { title = `${name}蓄水率 ${ps}%（${when} 更新）｜台灣水庫水情`; desc = `${name}目前蓄水率 ${ps}%，有效蓄水量 ${vol(r.storage)} 萬立方公尺，有效容量 ${vol(r.capacity)} 萬立方公尺（${when} 觀測）。每小時更新，資料來自經濟部水利署。`; }
+    if (en) { title = `${name} Water Level, Storage & % Full | Taiwan Data`; desc = `Live water level, effective storage and percent full for ${name}, Taiwan, with the recent storage trend. Updated hourly from Water Resources Agency open data.`; }
+    else if (ja) { title = `${name}のリアルタイム水位・貯水量・貯水率｜Taiwan Data`; desc = `台湾・${name}のリアルタイム水位、有効貯水量、貯水率と最近の貯水率の推移。経済部水利署のオープンデータから毎時更新。`; }
+    else if (ko) { title = `${name} 실시간 수위·저수량·저수율 | Taiwan Data`; desc = `대만 ${name}의 실시간 수위, 유효저수량, 저수율과 최근 저수율 추이. 경제부 수리서 공공데이터로 매시간 업데이트.`; }
+    else { title = `${name}即時水位、蓄水量與蓄水率｜Taiwan Data`; desc = `${name}的即時水位、有效蓄水量與蓄水率，以及近期蓄水率變化。每小時更新，資料來自經濟部水利署。`; }
     const today = (r.observed_at || "").slice(0, 10);
     const prev = hist.filter((x) => x.percent && x.date < today);
     let change = "";
@@ -155,10 +157,10 @@ export function page(r, info, hist, alert, peers, updated, lang) {
       : `<div class="lead">有效蓄水量 ${vol(r.storage)} / ${vol(r.capacity)} 萬立方公尺</div>`;
   } else {
     let msg;
-    if (en) { title = `${name} Live Conditions | Taiwan Reservoir Levels`; desc = `Water level, inflow and facts for ${name}, Taiwan. Updated hourly from Water Resources Agency open data.`; msg = r.suspect ? "The official figure looks wrong, so storage % is hidden for now" : "The Water Resources Agency doesn't publish a storage % for this reservoir"; }
-    else if (ja) { title = `${name}のリアルタイム水情｜台湾ダム貯水率`; desc = `台湾・${name}の水位、流入量、基本データ。経済部水利署のオープンデータから毎時更新。`; msg = r.suspect ? "公式値に誤りの可能性があるため、貯水率を一時的に表示していません" : "水利署はこのダムの貯水率を公表していません"; }
-    else if (ko) { title = `${name} 실시간 수문 현황 | 대만 저수지 저수율`; desc = `대만 ${name}의 수위, 유입량, 기본 정보. 경제부 수리서 공공데이터로 매시간 업데이트.`; msg = r.suspect ? "공식 수치에 오류 가능성이 있어 저수율을 잠시 표시하지 않습니다" : "수리서는 이 저수지의 저수율을 공개하지 않습니다"; }
-    else { title = `${name}即時水情｜台灣水庫水情`; desc = `${name}的水位、進出水量與基本資料，每小時更新，資料來自經濟部水利署。`; msg = r.suspect ? "官方數字疑似有誤，暫不顯示蓄水率" : "水利署目前沒有提供這座水庫的蓄水率"; }
+    if (en) { title = `${name} Live Conditions | Taiwan Data`; desc = `Water level, inflow and facts for ${name}, Taiwan. Updated hourly from Water Resources Agency open data.`; msg = r.suspect ? "The official figure looks wrong, so storage % is hidden for now" : "The Water Resources Agency doesn't publish a storage % for this reservoir"; }
+    else if (ja) { title = `${name}のリアルタイム水情｜Taiwan Data`; desc = `台湾・${name}の水位、流入量、基本データ。経済部水利署のオープンデータから毎時更新。`; msg = r.suspect ? "公式値に誤りの可能性があるため、貯水率を一時的に表示していません" : "水利署はこのダムの貯水率を公表していません"; }
+    else if (ko) { title = `${name} 실시간 수문 현황 | Taiwan Data`; desc = `대만 ${name}의 수위, 유입량, 기본 정보. 경제부 수리서 공공데이터로 매시간 업데이트.`; msg = r.suspect ? "공식 수치에 오류 가능성이 있어 저수율을 잠시 표시하지 않습니다" : "수리서는 이 저수지의 저수율을 공개하지 않습니다"; }
+    else { title = `${name}即時水情｜Taiwan Data`; desc = `${name}的水位、進出水量與基本資料，每小時更新，資料來自經濟部水利署。`; msg = r.suspect ? "官方數字疑似有誤，暫不顯示蓄水率" : "水利署目前沒有提供這座水庫的蓄水率"; }
     big = `<div class="pct none">${msg}</div>`;
     tank = "";
   }

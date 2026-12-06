@@ -191,6 +191,20 @@ export const CSS = `<style>
   .tmap { max-height:none; height:100%; min-height:420px; }
   .mleg { display:flex; flex-direction:column; gap:6px; margin:0 0 6px; }
 }
+/* 歷年出生與死亡人數（年度統計表） */
+.ann { container-type:inline-size; }
+.ann .ctw { margin-top:10px; }
+.at th:first-child, .at td:first-child { width:28%; }
+.at .pm { margin-left:8px; font-size:13px; font-weight:400; color:var(--muted); }
+.at .cb { display:none; }
+@container (max-width:480px) { .at .pm { display:none; } }
+@container (min-width:560px) {
+  .at th:first-child, .at td:first-child { width:auto; }
+  .at td.bar { width:36%; }
+  .at td.bar .cb { display:inline-block; vertical-align:middle; width:calc(100% - 86px); height:14px; margin:0 12px 0 0; }
+  .at td.bar .cb i { margin-left:0; }
+  .at td.bar span:last-child { display:inline-block; min-width:74px; }
+}
 footer#src { margin-top:28px; }
 </style>`;
 
