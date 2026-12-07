@@ -20,6 +20,8 @@ const AG = {
   cbc: ["https://www.cbc.gov.tw/", "中央銀行", "Central Bank of the Republic of China (Taiwan)", "中央銀行", "중앙은행"],
   mof: ["https://www.mof.gov.tw/", "財政部", "Ministry of Finance", "財政部", "재정부"],
 };
+// 各機關的開放資料都用「政府資料開放授權條款－第1版」（data.gov.tw 上的授權欄）
+const LICENSE = "https://data.gov.tw/license";
 const SOURCES = { reservoir: ["wra"], births: ["ris"], flights: ["caa"], tourism: ["tour", "caa"], housing: ["land", "stat", "cbc", "mof"] };
 const LI = { zh: 1, en: 2, ja: 3, ko: 4 };
 const L = (lang, zh, en, ja, ko) => (lang === "en" ? en : lang === "ja" ? ja : lang === "ko" ? ko : zh);
@@ -73,9 +75,10 @@ function build(pg, lang, sec, sub) {
   if (src && desc.length >= 50) {
     graph.push({
       "@type": "Dataset", name: sub ? leaf : secName, description: desc, url: pg.canon,
-      inLanguage: pg.inLang || IN_LANG[lang], isAccessibleForFree: true, isPartOf: { "@id": SITE + "/#website" },
+      inLanguage: pg.inLang || IN_LANG[lang], isAccessibleForFree: true, license: LICENSE,
       spatialCoverage: { "@type": "Place", name: "Taiwan" },
-      creator: src.map((k) => ({ "@type": "GovernmentOrganization", name: AG[k][LI[lang]], url: AG[k][0] })),
+      // Google 的資料集只認 Person／Organization（GovernmentOrganization 會被標「物件類型無效」）
+      creator: src.map((k) => ({ "@type": "Organization", name: AG[k][LI[lang]], url: AG[k][0] })),
     });
   }
   const json = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
