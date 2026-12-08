@@ -354,26 +354,26 @@ export function page({ inbound, outbound, totals, inPorts, outPorts }, { seg }) 
   if (S.EN) {
     title = `Taiwan Tourism and Travellers ${y}: ${fmt(ti / 1e6, ".2f")}M Visitors, ${fmt(to / 1e6, ".2f")}M Trips Abroad | Taiwan Data`;
     desc = `Taiwan welcomed ${n(ti)} visitors in ${y} (${pct(ti, pi)}) and Taiwanese made ${n(to)} trips abroad (${pct(to, po)}). `
-      + `Top markets: ${top3}. Visitors by country, purpose and port of entry, destinations of Taiwanese travellers, and trends since ${yrs[0]}.`;
+      + `Top markets: ${top3}. Visitors by country and port of entry, destinations of Taiwanese travellers, and trends since ${yrs[0]}.`;
     foot = "<div>Sources: Tourism Administration, Ministry of Transportation and Communications, tourism statistics open data (yearly); "
       + "monthly airport passengers from the Civil Aeronautics Administration. Checked daily. Basemap: Natural Earth.</div>\n"
       + "    <div>An independent site, not affiliated with the government. All figures come from government open data.</div>";
   } else if (S.JA) {
     title = `台湾の旅客数：${y}年の訪台客 ${fmt(ti / 1e4, ",.0f")}万人、台湾人の出国 ${fmt(to / 1e4, ",.0f")}万人｜Taiwan Data`;
     desc = `交通部観光署の最新統計：${y}年の訪台客は ${n(ti)}人（${pct(ti, pi)}）、台湾人の出国者は ${n(to)}人（${pct(to, po)}）。`
-      + `空港別の旅客数、主な居住国・地域（${top3}）、訪台目的、入国地点、台湾からの渡航先、${yrs[0]}年以降の推移。`;
+      + `空港別の旅客数、主な居住国・地域（${top3}）、入国地点、台湾からの渡航先、${yrs[0]}年以降の推移。`;
     foot = "<div>出典：交通部観光署 観光統計オープンデータ（年次）、空港の月別旅客数は交通部民用航空局。毎日確認しています。地図：Natural Earth。</div>\n"
       + `    <div>${Cja.FOOT}</div>`;
   } else if (S.KO) {
     title = `대만 여객 수: ${y}년 대만 방문객 ${fmt(ti / 1e4, ",.0f")}만 명, 대만인 출국 ${fmt(to / 1e4, ",.0f")}만 명 | Taiwan Data`;
     desc = `교통부 관광서 최신 통계: ${y}년 대만 방문객은 ${n(ti)}명(${pct(ti, pi)}), 대만인 출국자는 ${n(to)}명(${pct(to, po)}). `
-      + `공항별 여객 수, 주요 거주 국가·지역(${top3}), 방문 목적, 입국 지점, 대만인 출국 목적지, ${yrs[0]}년 이후 추이.`;
+      + `공항별 여객 수, 주요 거주 국가·지역(${top3}), 입국 지점, 대만인 출국 목적지, ${yrs[0]}년 이후 추이.`;
     foot = "<div>출처: 교통부 관광서 관광통계 공공데이터(연간), 공항 월별 여객 수는 교통부 민용항공국. 매일 확인합니다. 지도: Natural Earth.</div>\n"
       + `    <div>${Cko.FOOT}</div>`;
   } else {
     title = `台灣旅客人次：${y} 年來台 ${fmt(ti / 1e4, ",.0f")} 萬人次、出國 ${fmt(to / 1e4, ",.0f")} 萬人次｜Taiwan Data 台灣數據`;
     desc = `觀光署最新統計：${y} 年來台旅客 ${n(ti)} 人次（${pct(ti, pi)}），國人出國 ${n(to)} 人次（${pct(to, po)}）。`
-      + `各機場旅客、主要來源地${top3}；來台目的、入境港口、國人出國目的地與 ${yrs[0]} 年以來趨勢。`;
+      + `各機場旅客、主要來源地${top3}；入境港口、國人出國目的地與 ${yrs[0]} 年以來趨勢。`;
     foot = "<div>資料來源：交通部觀光署觀光統計開放資料（每年）；每月機場旅客來自交通部民用航空局。每天檢查一次。底圖：Natural Earth。</div>\n"
       + "    <div>本站為個人經營，非政府網站；所有數據皆來自政府開放資料。</div>";
   }
