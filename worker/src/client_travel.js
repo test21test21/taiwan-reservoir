@@ -1,7 +1,7 @@
-// 瀏覽器端：旅客頁用最新的觀光署、民航局資料重畫（和 Python 版逐字相同）；資料沒變就什麼都不做。
-import { load as fload, parseWorld } from "./flights_page.js";
-import { load, page, setLang } from "./travel_page.js";
-import { TJS, WMJS } from "./consts_fl.json";
+// 瀏覽器端：旅客頁（2026-12 新版）用最新的觀光署、民航局資料重畫；資料沒變就什麼都不做。
+// 選月份的小程式掛在整頁上（document），換掉 .wrap 後照樣能用，不用再補 <script>。
+import { load as fload } from "./flights_page.js";
+import { load, page, setLang } from "./tourism_page.js";
 
 (async function () {
   try {
@@ -9,23 +9,17 @@ import { TJS, WMJS } from "./consts_fl.json";
     if (!mt) return;
     const lang = { en: "en", jp: "ja", kr: "ko" }[mt[1]] || "zh";
     const old = document.getElementById("tv-data"), wrap = document.querySelector(".wrap");
-    if (!old || !wrap) return;
+    if (!old || !wrap || !document.getElementById("tv-month")) return;  // 舊版靜態頁：不拿新內容套舊樣式
     const get = (f) => fetch("/data/" + f, { cache: "no-cache" }).then((r) => (r.ok && !(r.headers.get("content-type") || "").includes("html") ? r.text() : null)).catch(() => null);
-    const fl = ["segments.csv", "airports.csv", "loadfactor.csv"], tv = ["inbound.csv", "outbound.csv", "totals.csv", "purpose.csv", "ports.csv"];
+    const fl = ["segments.csv", "airports.csv", "loadfactor.csv"], tv = ["inbound.csv", "outbound.csv", "totals.csv", "ports.csv", "outports.csv"];
     const got = await Promise.all([...fl.map((f) => get("flights/" + f)), ...tv.map((f) => get("travel/" + f))]);
-    if (got.slice(3).some((x) => !x) || !got[0]) return;
+    if (got.slice(3, 7).some((x) => !x) || !got[0]) return;  // 出國各港口（outports）沒有也能畫
     const ff = { routes: {} }, tf = {};
     fl.forEach((f, i) => { ff[f] = got[i]; });
     tv.forEach((f, i) => { tf[f] = got[3 + i]; });
     setLang(lang);
-    const worldText = await get("world-map.json");
-    if (!worldText) return;
-    const F = fload(ff);
-    const o = page(parseWorld(worldText), load(tf), F);
-    // 觀光署（年資料）和民航局（月資料）都沒變：保留原本的頁面
-    const last = Object.keys(F.seg).filter((p) => p.length === 7).sort().pop() || "";
-    const shown = document.querySelector("#mpick option[selected]");
-    if (o.json === old.textContent && (!shown || shown.value === last)) return;
+    const o = page(load(tf), fload(ff));
+    if (o.json === old.textContent) return;  // 觀光署（年資料）和民航局（月資料）都沒變：保留原本的頁面
     const box = document.createElement("div");
     box.innerHTML = o.wrap;
     const fresh = box.firstElementChild;
@@ -36,11 +30,6 @@ import { TJS, WMJS } from "./consts_fl.json";
     for (const [sel, v] of [['meta[name="description"]', o.desc], ['meta[property="og:description"]', o.desc], ['meta[property="og:title"]', o.title]]) {
       const el = document.querySelector(sel);
       if (el) el.setAttribute("content", v);
-    }
-    for (const js of [WMJS, TJS]) {  // 和原本頁面一樣的順序：先世界地圖共用，再旅客頁
-      const s = document.createElement("script");
-      s.textContent = js.replace(/^<script>|<\/script>$/g, "");
-      document.body.appendChild(s);
     }
   } catch (e) {
     console.log("旅客頁即時更新失敗，顯示上一次的內容：", e);

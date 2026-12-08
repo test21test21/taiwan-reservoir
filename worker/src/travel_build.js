@@ -1,4 +1,5 @@
-// 觀光署 6 個原始 CSV → 網站用的 inbound／outbound／totals／purpose／ports.csv（scripts/fetch_travel.py build() 的 JS 版，輸出逐字相同）
+// 觀光署 7 個原始 CSV → 網站用的 inbound／outbound／totals／purpose／ports／outports.csv（前 5 個是 scripts/fetch_travel.py build() 的 JS 版，輸出逐字相同）
+// outports.csv（2026-12 加）：opendata/3「國人出國搭乘交通工具及出境港口」，欄位和 13（來台入境港口）一樣，第 3 欄是首站抵達地
 import { writeCSV } from "./py.js";
 
 const PURPOSES = ["業務", "觀光", "探親", "會議", "求學", "展覽", "醫療", "其他"];
@@ -79,9 +80,9 @@ function long(text, cols, i = 0, n = 1) {
 }
 // 一次只做一段（免費方案 CPU 10 毫秒）：[檔名, 第幾段, 共幾段]；每段輸出接起來就是完整的 CSV
 export const JOBS = [["inbound.csv", 0, 2], ["inbound.csv", 1, 2], ["outbound.csv", 0, 1], ["totals.csv", 0, 1],
-  ...[0, 1, 2, 3].map((i) => ["purpose.csv", i, 4]), ...[0, 1, 2, 3].map((i) => ["ports.csv", i, 4])];
+  ...[0, 1, 2, 3].map((i) => ["purpose.csv", i, 4]), ...[0, 1, 2, 3].map((i) => ["ports.csv", i, 4]), ...[0, 1, 2, 3].map((i) => ["outports.csv", i, 4])];
 const HEAD = { "inbound.csv": ["year", "area", "place", "count"], "outbound.csv": ["year", "area", "place", "count"], "totals.csv": ["year", "inbound", "outbound"],
-  "purpose.csv": ["year", "place", "purpose", "count"], "ports.csv": ["year", "place", "port", "count"] };
+  "purpose.csv": ["year", "place", "purpose", "count"], "ports.csv": ["year", "place", "port", "count"], "outports.csv": ["year", "place", "port", "count"] };
 export function buildPart(f, i, n, src) {
   let body;
   if (f === "inbound.csv") body = wide(src[7], i, n);
@@ -91,11 +92,12 @@ export function buildPart(f, i, n, src) {
     const ys = [...new Set([...inb.keys(), ...outb.keys()])].sort((a, b) => a - b);
     body = ys.map((y) => [y, inb.has(y) ? inb.get(y) : "", outb.has(y) ? outb.get(y) : ""]);
   } else if (f === "purpose.csv") body = long(src[6], PURPOSES, i, n);
+  else if (f === "outports.csv") body = long(src[3], PORTS, i, n);
   else body = long(src[13], PORTS, i, n);
   const t = writeCSV(HEAD[f], body);
   return i === 0 ? t : t.slice(t.indexOf("\r\n") + 2);
 }
-export const SRC = { "inbound.csv": [7], "outbound.csv": [1], "totals.csv": [12, 17], "purpose.csv": [6], "ports.csv": [13] };
+export const SRC = { "inbound.csv": [7], "outbound.csv": [1], "totals.csv": [12, 17], "purpose.csv": [6], "ports.csv": [13], "outports.csv": [3] };
 export function build(src) {
   const o = {};
   for (const [f, i, n] of JOBS) o[f] = (o[f] || "") + buildPart(f, i, n, src);

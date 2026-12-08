@@ -1,7 +1,7 @@
-// 觀光署「觀光統計」開放資料（scripts/fetch_travel.py 的 Worker 版）：6 個 CSV，一年更新一次。
+// 觀光署「觀光統計」開放資料（scripts/fetch_travel.py 的 Worker 版）：7 個 CSV，一年更新一次（3 是 2026-12 加的出國各港口）。
 // 每天輪流檢查（每次排程抓 1 個），內容變了就把原檔存進 R2 的 data/travel/raw/，之後再整理成網站用的 CSV。
 const URL = (n) => `https://stat.taiwan.net.tw/data/opendata/${n}`;
-export const TRAVEL_IDS = [7, 1, 12, 17, 6, 13];
+export const TRAVEL_IDS = [7, 1, 12, 17, 6, 13, 3];
 const STATE = "state/travel.json";
 import { JOBS, SRC, buildPart } from "./travel_build.js";
 
@@ -17,11 +17,14 @@ export async function updateTravel(env) {
   if (st.day !== today) { st.day = today; st.done = []; }
   const n = TRAVEL_IDS.find((x) => !st.done.includes(x));
   if (n === undefined) {
-    if (!st.changed.length && st.built) return "觀光署：今天都檢查過了";
+    if (!st.changed.length && st.built === 2) return "觀光署：今天都檢查過了";
     // 有新資料（或還沒整理過）：每次做一段，全部做完再把各段接起來存到 data/travel/
+    // 2026-12 加出國各港口：其他資料沒變時（之前已整理過，built === true），只整理 outports.csv 這一份
+    if (!st.bi) st.only = !st.changed.length && st.built === true ? "outports.csv" : "";
+    const todo = st.only ? JOBS.filter(([f]) => f === st.only) : JOBS;
     const bi = st.bi || 0;
-    if (bi < JOBS.length) {
-      const [f, i, n] = JOBS[bi], src = {};
+    if (bi < todo.length) {
+      const [f, i, n] = todo[bi], src = {};
       for (const id of SRC[f]) {
         const o = await env.SITE.get(`data/travel/raw/${id}.csv`);
         if (!o) return `觀光署：缺原檔 ${id}`;
@@ -33,14 +36,16 @@ export async function updateTravel(env) {
       return `觀光署：整理 ${f} 第 ${i + 1}/${n} 段`;
     }
     const out = {};
-    for (const [f, i] of JOBS) {
+    for (const [f, i] of todo) {
       const o = await env.SITE.get(`work/travel/${f}.${i}`);
       if (!o) { st.bi = 0; await env.SITE.put(STATE, JSON.stringify(st)); return "觀光署：分段不見了，重做"; }
       out[f] = (out[f] || "") + (await o.text());
     }
-    if (out["totals.csv"].split("\n").length < 30 || out["inbound.csv"].length < 10000) throw new Error("觀光署：整理結果太少，保留舊資料");
+    if ((out["totals.csv"] !== undefined && out["totals.csv"].split("\n").length < 30) || (out["inbound.csv"] !== undefined && out["inbound.csv"].length < 10000)
+      || out["outports.csv"].length < 5000) throw new Error("觀光署：整理結果太少，保留舊資料");
     for (const f in out) await env.SITE.put(`data/travel/${f}`, out[f], { httpMetadata: { contentType: "text/csv; charset=utf-8" } });
-    st.changed = []; st.built = true; st.bi = 0;
+    if (!st.only) st.changed = [];  // 只整理出國港口時，中途發現的新資料留著，下一次整份重做
+    st.built = 2; st.bi = 0; st.only = "";
     await env.SITE.put(STATE, JSON.stringify(st));
     return "觀光署：網站資料已更新";
   }

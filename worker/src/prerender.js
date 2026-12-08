@@ -6,7 +6,7 @@ import { reservoirData, rows, housingRow } from "./home.js";
 import { load as rLoad, page as rPage, context as rContext } from "./reservoir_page.js";
 import { load as bLoad, page as bPage, setLang as bLang, SLUGS } from "./births_page.js";
 import { load as fLoad, page as fPage, setLang as fLang, routeKeys, parseWorld } from "./flights_page.js";
-import { load as tLoad, page as tPage } from "./travel_page.js";
+import { load as tLoad, page as tPage } from "./tourism_page.js";
 import { readCSV } from "./py.js";
 import C from "./consts.json";
 
@@ -53,7 +53,8 @@ function reader(env, read) {
 const RES_SRC = ["data/latest.json", "data/history.csv", "data/reservoir_info.json", "data/alert.json"];
 const HOUSING_SRC = ["state/housing/out/data.json", "state/housing/live"];  // 房市自動更新（上線後首頁房市那一列跟著換）
 const FL_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", "data/flights/loadfactor.csv", "data/flights/routes/ytd.json", "data/flights/source.json"];
-const TV_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", ...["inbound", "outbound", "totals", "purpose", "ports"].map((f) => `data/travel/${f}.csv`)];
+const TV_F = ["inbound", "outbound", "totals", "ports", "outports"];  // 旅客頁（2026-12 新版）用到的觀光署資料；outports 是出國各港口
+const TV_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", ...TV_F.map((f) => `data/travel/${f}.csv`)];
 
 // 所有頁面，越前面越先畫
 async function jobs(R) {
@@ -67,7 +68,8 @@ async function jobs(R) {
     out.push({ key: `res:${lang}:${part[0]}`, paths: part.map((id) => `${pre}reservoir/${id}/`), src: RES_SRC, run: (env) => reservoirs(env, R, lang, pre, part) });
   }
   for (const [lang, pre] of LANGS) out.push({ key: "flights:" + lang, paths: [pre + "flights/"], src: FL_SRC, run: (env) => flights(env, R, lang, pre) });
-  for (const [lang, pre] of LANGS) out.push({ key: "tourism:" + lang, paths: [pre + "tourism/"], src: TV_SRC, run: (env) => tourism(env, R, lang, pre) });
+  // 旅客頁的靜態頁也算資料來源：新版靜態頁上傳後馬上照新版重畫
+  for (const [lang, pre] of LANGS) out.push({ key: "tourism:" + lang, paths: [pre + "tourism/"], src: [...TV_SRC, shellKey(pre + "tourism/")], run: (env) => tourism(env, R, lang, pre) });
   for (const slug of ["", ...Object.values(SLUGS)]) for (const [lang, pre] of LANGS)
     out.push({ key: `births:${lang}:${slug}`, paths: [`${pre}births/${slug ? slug + "/" : ""}`], src: ["data/births/monthly.csv"], run: (env) => births(env, R, lang, pre, slug) });
   for (const j of out) j.src = [...j.src, SHELL_VER];  // 靜態頁換新版時，每一頁都重畫一次
@@ -201,11 +203,13 @@ async function flights(env, R, lang, pre) {
   await save(env, path, swap(new HTMLRewriter(), o, "rt-data").transform(await shell(path, env)));
 }
 async function tourism(env, R, lang, pre) {
+  const path = pre + "tourism/";
+  const sh = await (await shell(path, env)).text();
+  if (!sh.includes("旅客頁（2026-12")) return;  // 新版靜態頁還沒上傳：保留原本畫好的舊版頁面，不拿新內容套舊樣式
   const ff = await flightFiles(R, false);
   const tf = {};
-  for (const f of ["inbound", "outbound", "totals", "purpose", "ports"]) tf[f + ".csv"] = await R.text(`data/travel/${f}.csv`);
+  for (const f of TV_F) tf[f + ".csv"] = await R.text(`data/travel/${f}.csv`);
   fLang(lang);
-  const o = tPage(parseWorld(await R.text("data/world-map.json")), tLoad(tf), fLoad(ff));
-  const path = pre + "tourism/";
-  await save(env, path, swap(new HTMLRewriter(), o, "tv-data").transform(await shell(path, env)));
+  const o = tPage(tLoad(tf), fLoad(ff));
+  await save(env, path, swap(new HTMLRewriter(), o, "tv-data").transform(new Response(sh, { headers: { "content-type": "text/html; charset=utf-8" } })));
 }
