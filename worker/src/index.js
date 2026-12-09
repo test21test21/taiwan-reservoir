@@ -18,13 +18,14 @@ import HOME_JS from "../build/client_home.txt";
 import RES_JS from "../build/client_reservoir.txt";
 import BIRTHS_JS from "../build/client_births.txt";
 import FLIGHTS_JS from "../build/client_flights.txt";
+import FLIGHTS2_JS from "../build/client_flights2.txt";
 import TRAVEL_JS from "../build/client_travel.txt";
 import RELAY_JS from "../build/client_relay.txt";
 import { relayTag, relaySubmit, relayCleanup, relayFlush } from "./relay.js";
 import { seoTag, sitemapResponse, indexNow } from "./seo.js";
 
 const TYPES = { json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8", js: "text/javascript; charset=utf-8", png: "image/png", ods: "application/vnd.oasis.opendocument.spreadsheet" };
-const LIVE = { "data/home/live.js": HOME_JS, "data/reservoir/live.js": RES_JS, "data/births/live.js": BIRTHS_JS, "data/flights/live.js": FLIGHTS_JS, "data/tourism/live.js": TRAVEL_JS, "data/wra/relay.js": RELAY_JS };
+const LIVE = { "data/home/live.js": HOME_JS, "data/reservoir/live.js": RES_JS, "data/births/live.js": BIRTHS_JS, "data/flights/live.js": FLIGHTS_JS, "data/flights/app.js": FLIGHTS2_JS, "data/tourism/live.js": TRAVEL_JS, "data/wra/relay.js": RELAY_JS };
 // 這些頁面在尾端加一行 <script>，由瀏覽器換上最新數字
 const PAGES = { "/": "home", "/en/": "home", "/jp/": "home", "/kr/": "home", "/flights/": "flights", "/en/flights/": "flights", "/jp/flights/": "flights", "/kr/flights/": "flights", "/tourism/": "tourism", "/en/tourism/": "tourism", "/jp/tourism/": "tourism", "/kr/tourism/": "tourism" };
 

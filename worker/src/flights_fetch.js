@@ -14,8 +14,10 @@ const UA = { "user-agent": "taiwandata.info" };
 // 舊年度檔（2026-12 航班新版要比去年、前年同月）：民航局「歷史資料」裡固定的檔案，每個只抓一次，做完就刪原檔。
 // 表32（各機場、各月載客率）用年度定案檔；表36（航點×航空公司）用每月檔，2024-01～2026-07
 // （2026-08 以後每月的新檔本來就會存下來）。編號是民航局網站上的檔案編號；整理時會核對檔案裡寫的年月，對不上就不用。
+// 第三欄 1：檔案已經有了也重新整理一次（2026-08～10 原本少了台南機場那一頁，改成看分頁標題後補上）。
 const ARCH_LF = [["2025", 39674], ["2024", 36782]];
-const ARCH_RT = [["2025-10", 39139], ["2024-10", 36286], ["2025-09", 38950], ["2024-09", 35973], ["2025-08", 38722], ["2024-08", 35855],
+const ARCH_RT = [["2025-10", 39139], ["2024-10", 36286], ["2026-10", 42041, 1], ["2025-09", 38950], ["2024-09", 35973], ["2026-09", 41804, 1],
+  ["2025-08", 38722], ["2024-08", 35855], ["2026-08", 41543, 1],
   ["2025-11", 39469], ["2024-11", 36605], ["2025-12", 39677], ["2024-12", 36785],
   ["2026-07", 41341], ["2025-07", 38558], ["2024-07", 35580], ["2026-06", 41125], ["2025-06", 38334], ["2024-06", 35390],
   ["2026-05", 40942], ["2025-05", 38175], ["2024-05", 35161], ["2026-04", 40667], ["2025-04", 38005], ["2024-04", 34902],
@@ -29,10 +31,10 @@ async function nextArchive(env, st) {
     const kind = "arch_lf_" + y;
     if (!st.arch.includes(kind)) return { kind, version: "arch", url: CAA(id), parse: true, downloaded: false, parser: "loadfactor", year: y };
   }
-  for (const [m, id] of ARCH_RT) {
+  for (const [m, id, again] of ARCH_RT) {
     const kind = "arch_rt_" + m;
     if (st.arch.includes(kind)) continue;
-    if (await env.SITE.head(`data/flights/routes/${m}.csv`)) { st.arch.push(kind); continue; }
+    if (!again && await env.SITE.head(`data/flights/routes/${m}.csv`)) { st.arch.push(kind); continue; }
     return { kind, version: "arch", url: CAA(id), parse: true, downloaded: false, parser: "routes", period: m };
   }
   return null;

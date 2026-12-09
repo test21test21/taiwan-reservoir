@@ -7,6 +7,8 @@ import { load as rLoad, page as rPage, context as rContext } from "./reservoir_p
 import { load as bLoad, page as bPage, setLang as bLang, SLUGS } from "./births_page.js";
 import { load as fLoad, page as fPage, setLang as fLang, routeKeys, parseWorld } from "./flights_page.js";
 import { load as tLoad, page as tPage } from "./tourism_page.js";
+import { lfTable, monthsOf, pack, page as f2Page, setLang as f2Lang, shift as f2Shift } from "./flights2.js";
+import { names as f2Names } from "./flights2_names.js";
 import { readCSV } from "./py.js";
 import C from "./consts.json";
 
@@ -57,6 +59,7 @@ function reader(env, read) {
 const RES_SRC = ["data/latest.json", "data/history.csv", "data/reservoir_info.json", "data/alert.json"];
 const HOUSING_SRC = ["state/housing/out/data.json", "state/housing/live"];  // 房市自動更新（上線後首頁房市那一列跟著換）
 const FL_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", "data/flights/loadfactor.csv", "data/flights/routes/ytd.json", "data/flights/source.json"];
+const FL_INDEX = "data/flights/routes/index.json";  // 航班新版：有哪些月份的航線檔（每次寫航線檔都會重寫，所以也代表航線檔有沒有變）
 const TV_F = ["inbound", "outbound", "totals", "ports", "outports"];  // 旅客頁（2026-12 新版）用到的觀光署資料；outports 是出國各港口
 const TV_SRC = ["data/flights/segments.csv", "data/flights/airports.csv", ...TV_F.map((f) => `data/travel/${f}.csv`)];
 
@@ -71,7 +74,8 @@ async function jobs(R) {
     const part = ids.slice(i, i + BATCH);
     out.push({ key: `res:${lang}:${part[0]}`, paths: part.map((id) => `${pre}reservoir/${id}/`), src: RES_SRC, run: (env) => reservoirs(env, R, lang, pre, part) });
   }
-  for (const [lang, pre] of LANGS) out.push({ key: "flights:" + lang, paths: [pre + "flights/"], src: FL_SRC, run: (env) => flights(env, R, lang, pre) });
+  // 航班頁的靜態頁也算資料來源：新版（2026-12）靜態頁上傳後馬上照新版重畫
+  for (const [lang, pre] of LANGS) out.push({ key: "flights:" + lang, paths: [pre + "flights/"], src: [...FL_SRC, FL_INDEX, shellKey(pre + "flights/")], run: (env) => flights(env, R, lang, pre) });
   // 旅客頁的靜態頁也算資料來源：新版靜態頁上傳後馬上照新版重畫
   for (const [lang, pre] of LANGS) out.push({ key: "tourism:" + lang, paths: [pre + "tourism/"], src: [...TV_SRC, shellKey(pre + "tourism/")], run: (env) => tourism(env, R, lang, pre) });
   for (const slug of ["", ...Object.values(SLUGS)]) for (const [lang, pre] of LANGS)
@@ -200,11 +204,27 @@ async function flightFiles(R, withRoutes) {
   return files;
 }
 async function flights(env, R, lang, pre) {
+  const path = pre + "flights/";
+  const sh = await (await shell(path, env)).text();
+  if (sh.includes("航班頁（2026-12")) {  // 新版靜態頁：照 Shane 的 V4 版面（當月、去年同月、前年同月）
+    const [lfText, idx] = await Promise.all([R.text("data/flights/loadfactor.csv"), R.text(FL_INDEX)]);
+    if (!lfText || !idx) throw new Error("航班資料不齊");
+    const lf = lfTable(lfText), ms = monthsOf(JSON.parse(idx).months, lf);
+    if (!ms.length) throw new Error("航班：還沒有三年同月都齊的月份");
+    const m = ms[0], ks = [m, f2Shift(m, -12), f2Shift(m, -24)];
+    const tx = await Promise.all(ks.map((k) => R.text(`data/flights/routes/${k}.csv`)));
+    if (tx.some((t) => !t)) throw new Error("航班：航線檔不齊");
+    const texts = {}; ks.forEach((k, i) => (texts[k] = tx[i]));
+    const nm = f2Names(lang);
+    f2Lang(lang, nm);
+    const o = f2Page(pack(lf, texts, m, ms), nm);
+    await save(env, path, swap(new HTMLRewriter(), o, "fl-data").transform(new Response(sh, { headers: { "content-type": "text/html; charset=utf-8" } })));
+    return;
+  }
   const files = await flightFiles(R, true);
   fLang(lang);
   const o = fPage(parseWorld(await R.text("data/world-map.json")), fLoad(files));
-  const path = pre + "flights/";
-  await save(env, path, swap(new HTMLRewriter(), o, "rt-data").transform(await shell(path, env)));
+  await save(env, path, swap(new HTMLRewriter(), o, "rt-data").transform(new Response(sh, { headers: { "content-type": "text/html; charset=utf-8" } })));
 }
 async function tourism(env, R, lang, pre) {
   const path = pre + "tourism/";
