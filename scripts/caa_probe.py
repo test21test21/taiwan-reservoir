@@ -13,7 +13,7 @@ def get(u, n=3):
 def pointer(i):
     s, b = get(CAA.format(i))
     if s != 200: print(i, "HTTP", s, b[:200]); return None
-    rows = list(csv.reader(io.StringIO(b.decode("utf-8-sig", "replace"))))
+    rows = list(csv.reader(io.StringIO(b.decode("utf-8-sig", "replace"), newline="")))
     print(i, rows[:2])
     return rows[1] if len(rows) > 1 else None
 def rows_of(x, name):
@@ -28,7 +28,10 @@ def rows_of(x, name):
         out.append(cells)
     return out
 for i in [39671, 39674, 39662, 39665, 30678, 30680, 34966]:
-    row = pointer(i)
+    try:
+        row = pointer(i)
+    except Exception as e:
+        print(i, "ERR", e); continue
     if i in (39671, 39674) and row and len(row) > 3:
         s, b = get(row[3])
         print("  ods", s, len(b))
