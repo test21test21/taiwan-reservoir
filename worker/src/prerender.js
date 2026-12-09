@@ -37,7 +37,11 @@ function swap(rw, o, dataId) {  // .wrap、標題、描述、頁面資料
 async function save(env, path, res) {
   const html = (await res.text()).replace(/<script src="\/data\/[a-z]+\/live\.js" defer><\/script>/g, "");  // 保險：畫好的頁不需要瀏覽器再重畫
   if (html.length < 2000 || !html.includes("</html>")) throw new Error("畫出來的頁面不完整 " + path);
-  await env.SITE.put(pageKey(path), html, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
+  // 跟上次畫的一模一樣就不重寫：網站地圖的「最後更新時間」和 IndexNow 只在內容真的變了才動
+  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(html)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const old = await env.SITE.head(pageKey(path));
+  if (old && old.customMetadata && old.customMetadata.h === h) return;
+  await env.SITE.put(pageKey(path), html, { httpMetadata: { contentType: "text/html; charset=utf-8" }, customMetadata: { h } });
 }
 
 // 一次排程裡，同一個檔案只讀一次

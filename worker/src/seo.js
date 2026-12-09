@@ -1,7 +1,7 @@
 // 給搜尋引擎看的部分（讀者看不到，網頁外觀不變）：
 // 1. 結構化資料（JSON-LD）：網站名稱、麵包屑（首頁 › 單元 › 這一頁）、資料頁的官方來源。在網頁送出時加在 </body> 前面。
 // 2. 網站地圖：每個網址的「最後更新時間」改成這一頁真正重畫的時間（原本停在 11/27）。
-// 3. IndexNow：每天一次把前一天更新過的網址告訴 Bing、Naver 等（不用帳號；驗證檔照規定公開在網站根目錄）。
+// 3. IndexNow：每小時看一次，把內容真的變了的網址告訴 Bing、Naver 等，同一頁一天最多一次（不用帳號；驗證檔照規定公開在網站根目錄）。
 import { ORIGIN } from "./reservoir.js";
 
 const SITE = "https://taiwandata.info";
@@ -24,6 +24,22 @@ const AG = {
 const LICENSE = "https://data.gov.tw/license";
 const SOURCES = { reservoir: ["wra"], births: ["ris"], flights: ["caa"], tourism: ["tour", "caa"], housing: ["land", "stat", "cbc", "mof"] };
 const LI = { zh: 1, en: 2, ja: 3, ko: 4 };
+// 資料集的關鍵字和量測項目（都是頁面上本來就有的字；四種語言照 zh, en, ja, ko）
+const KW = {
+  reservoir: [["水庫", "蓄水率", "有效蓄水量", "水位", "水情燈號", "台灣"], ["reservoir", "storage", "percent full", "water level", "water supply alert", "Taiwan"], ["ダム", "貯水率", "有効貯水量", "水位", "水情信号", "台湾"], ["저수지", "저수율", "유효저수량", "수위", "물 수급 신호", "대만"]],
+  births: [["出生人數", "死亡人數", "自然增減", "人口統計", "縣市", "台灣"], ["births", "deaths", "natural change", "vital statistics", "county", "Taiwan"], ["出生数", "死亡数", "自然増減", "人口統計", "県・市", "台湾"], ["출생아 수", "사망자 수", "자연 증감", "인구 통계", "시·현", "대만"]],
+  flights: [["航班", "載客率", "航線", "航空公司", "機場", "台灣"], ["flights", "load factor", "routes", "airlines", "airports", "Taiwan"], ["航空便", "搭乗率", "路線", "航空会社", "空港", "台湾"], ["항공편", "탑승률", "노선", "항공사", "공항", "대만"]],
+  tourism: [["來台旅客", "國人出國", "旅客人次", "機場旅客", "入境港口", "台灣"], ["visitors", "trips abroad", "tourism", "airport passengers", "port of entry", "Taiwan"], ["訪台客", "出国者", "旅客数", "空港", "入国地点", "台湾"], ["대만 방문객", "출국자", "여객 수", "공항", "입국 지점", "대만"]],
+  housing: [["住宅交易", "房價", "預售屋", "建照", "房貸", "台灣"], ["home sales", "house prices", "presales", "building permits", "mortgages", "Taiwan"], ["住宅取引", "住宅価格", "プレセール", "建築許可", "住宅ローン", "台湾"], ["주택 거래", "주택 가격", "분양", "건축 허가", "주택담보대출", "대만"]],
+};
+const VARS = {
+  reservoir: [["蓄水率", "有效蓄水量", "水位"], ["Percent full", "Effective storage", "Water level"], ["貯水率", "有効貯水量", "水位"], ["저수율", "유효저수량", "수위"]],
+  weir: [["水位", "進出水量"], ["Water level", "Inflow"], ["水位", "流入量"], ["수위", "유입량"]],  // 沒有蓄水率的壩、攔河堰
+  births: [["出生人數", "死亡人數", "自然增減"], ["Births", "Deaths", "Natural change"], ["出生数", "死亡数", "自然増減"], ["출생아 수", "사망자 수", "자연 증감"]],
+  flights: [["載客率", "旅客人數"], ["Load factor", "Passengers"], ["搭乗率", "旅客数"], ["탑승률", "여객 수"]],
+  tourism: [["來台旅客人次", "國人出國人次"], ["Visitor arrivals", "Trips abroad by Taiwanese"], ["訪台客数", "出国者数"], ["대만 방문객 수", "대만인 출국자 수"]],
+  housing: [["住宅交易件數", "單價中位數"], ["Home sales", "Median price per ping"], ["住宅取引件数", "価格の中央値"], ["주택 거래 건수", "평당 가격 중앙값"]],
+};
 const L = (lang, zh, en, ja, ko) => (lang === "en" ? en : lang === "ja" ? ja : lang === "ko" ? ko : zh);
 
 const unesc = (s) => s.replace(/&(amp|lt|gt|quot|#39|#x27|nbsp);/g, (m, k) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", "#x27": "'", nbsp: " " })[k]);
@@ -72,13 +88,18 @@ function build(pg, lang, sec, sub) {
   let desc = clean(pg.desc);
   // Google 要求資料集描述至少 50 個字：太短的（例如水庫總覽）在後面補一句資料來源
   if (src && desc && desc.length < 50) desc += L(lang, "資料來源：", " Source: ", "出典：", " 출처: ") + src.map((k) => AG[k][LI[lang]]).join(L(lang, "、", ", ", "、", ", ")) + L(lang, "。", ".", "。", ".");
+  // 還是不到 50 字（中文的壩、攔河堰小頁）：再補一句授權
+  if (src && desc && desc.length < 50) desc += L(lang, "授權：政府資料開放授權條款第 1 版。", " Licence: Open Government Data License, version 1.0.", "ライセンス：政府データオープンライセンス第1版。", " 라이선스: 정부 공공데이터 개방 라이선스 제1판.");
   if (src && desc.length >= 50) {
+    const vk = sec === "reservoir" && sub && !/蓄水率|percent full|貯水率|저수율/i.test(desc) ? "weir" : sec;
     graph.push({
       "@type": "Dataset", name: sub ? leaf : secName, description: desc, url: pg.canon,
       inLanguage: pg.inLang || IN_LANG[lang], isAccessibleForFree: true, license: LICENSE,
       spatialCoverage: { "@type": "Place", name: "Taiwan" },
       // Google 的資料集只認 Person／Organization（GovernmentOrganization 會被標「物件類型無效」）
       creator: src.map((k) => ({ "@type": "Organization", name: AG[k][LI[lang]], url: AG[k][0] })),
+      keywords: KW[sec][LI[lang] - 1], variableMeasured: VARS[vk][LI[lang] - 1],
+      includedInDataCatalog: { "@type": "DataCatalog", name: NAME, url: home },
     });
   }
   const json = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
@@ -140,31 +161,42 @@ export async function sitemapResponse(env, ctx, origin, name) {
   return new Response(xml, { headers: head });
 }
 
-// ---------- IndexNow：每天一次，把上次之後更新過的網址送給 Naver 和 IndexNow 共用入口（Bing 等會互相分享） ----------
+// ---------- IndexNow：每小時看一次，把內容真的變了的網址送給 Naver 和 IndexNow 共用入口（Bing 等會互相分享） ----------
+// 同一個網址一個台灣日最多送一次（水庫頁一天一次；出生、航班、旅客、房市在新的月／季資料出來後就送）；沒變就不送。
 const KEY = "582790584fa751b118eaa0140ee98550";  // 照 IndexNow 規定公開放在 /<KEY>.txt，不是密碼
 const ENDPOINTS = ["https://searchadvisor.naver.com/indexnow", "https://api.indexnow.org/indexnow"];
 const IN_STATE = "state/indexnow.json";
-export async function indexNow(env) {
+const twDay = (ms) => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
+export async function indexNow(env, now = Date.now()) {
   const so = await env.SITE.get(IN_STATE);
   const st = so ? await so.json() : {};
+  const sent = st.sent || {};  // 每個網址上次送出的時間；舊版只記了一個 last，還沒個別記過的網址就用它
   const times = await lastmods(env);
-  const since = st.last ? Date.parse(st.last) - 3600e3 : 0;
-  const set = new Set();
+  const today = twDay(now);
+  const all = new Set(), urls = [];
   for (const name of MAPS) {
     const xml = await buildSitemap(env, name, times);
     for (const [, loc, lm] of xml.matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>([^<]*)<\/lastmod>/g)) {
-      if (loc.startsWith(SITE + "/") && Date.parse(lm) >= since) set.add(loc);
+      if (!loc.startsWith(SITE + "/") || all.has(loc)) continue;
+      all.add(loc);
+      const prev = sent[loc] || st.last;
+      const p = prev ? Date.parse(prev) : 0;
+      if (Date.parse(lm) > p && !(p && twDay(p) === today)) urls.push(loc);
     }
   }
-  const urls = [...set];
-  const now = new Date().toISOString();
-  if (!urls.length) { st.last = now; st.result = "沒有更新的網址"; await env.SITE.put(IN_STATE, JSON.stringify(st)); return st.result; }
+  if (!urls.length) return "沒有要送的網址";
   const body = JSON.stringify({ host: "taiwandata.info", key: KEY, keyLocation: `${SITE}/${KEY}.txt`, urlList: urls.slice(0, 10000) });
   const res = await Promise.all(ENDPOINTS.map((u) => fetch(u, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body })
     .then((r) => r.status).catch((e) => String(e).slice(0, 80))));
-  // 至少一個入口收下（200／202）才往前推；都失敗的話明天連今天的一起再送
-  if (res.some((x) => x === 200 || x === 202)) st.last = now;
-  st.tried = now; st.count = urls.length; st.result = Object.fromEntries(ENDPOINTS.map((u, i) => [new URL(u).host, res[i]]));
+  const at = new Date(now).toISOString();
+  // 至少一個入口收下（200／202）才記成「送過」；都失敗的話下一小時再送
+  if (res.some((x) => x === 200 || x === 202)) {
+    for (const u of urls) sent[u] = at;
+    if (st.last) for (const u of all) if (!sent[u]) sent[u] = st.last;  // 從舊版的一個 last 換成每個網址各記一個
+    for (const u of Object.keys(sent)) if (!all.has(u)) delete sent[u];  // 網站地圖已經沒有的網址
+    st.sent = sent; delete st.last;
+  }
+  st.tried = at; st.count = urls.length; st.result = Object.fromEntries(ENDPOINTS.map((u, i) => [new URL(u).host, res[i]]));
   await env.SITE.put(IN_STATE, JSON.stringify(st));
-  return st;
+  return { count: st.count, result: st.result };
 }
