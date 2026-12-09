@@ -1,7 +1,7 @@
 // 給搜尋引擎看的部分（讀者看不到，網頁外觀不變）：
 // 1. 結構化資料（JSON-LD）：網站名稱、麵包屑（首頁 › 單元 › 這一頁）、資料頁的官方來源。在網頁送出時加在 </body> 前面。
 // 2. 網站地圖：每個網址的「最後更新時間」改成這一頁真正重畫的時間（原本停在 11/27）。
-// 3. IndexNow：每小時看一次，把內容真的變了的網址告訴 Bing、Naver 等，同一頁一天最多一次（不用帳號；驗證檔照規定公開在網站根目錄）。
+// 3. IndexNow：每天台灣早上 9:07 一次，把內容真的變了的網址告訴 Bing、Naver 等（不用帳號；驗證檔照規定公開在網站根目錄）。
 import { ORIGIN } from "./reservoir.js";
 
 const SITE = "https://taiwandata.info";
@@ -161,8 +161,8 @@ export async function sitemapResponse(env, ctx, origin, name) {
   return new Response(xml, { headers: head });
 }
 
-// ---------- IndexNow：每小時看一次，把內容真的變了的網址送給 Naver 和 IndexNow 共用入口（Bing 等會互相分享） ----------
-// 同一個網址一個台灣日最多送一次（水庫頁一天一次；出生、航班、旅客、房市在新的月／季資料出來後就送）；沒變就不送。
+// ---------- IndexNow：每天一次（台灣早上 9:07），把內容真的變了的網址送給 Naver 和 IndexNow 共用入口（Bing 等會互相分享） ----------
+// 同一個網址一個台灣日最多送一次；沒變就不送（網站地圖的時間只在內容真的變才動，見 prerender.js save()）。
 const KEY = "582790584fa751b118eaa0140ee98550";  // 照 IndexNow 規定公開放在 /<KEY>.txt，不是密碼
 const ENDPOINTS = ["https://searchadvisor.naver.com/indexnow", "https://api.indexnow.org/indexnow"];
 const IN_STATE = "state/indexnow.json";
@@ -189,7 +189,7 @@ export async function indexNow(env, now = Date.now()) {
   const res = await Promise.all(ENDPOINTS.map((u) => fetch(u, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body })
     .then((r) => r.status).catch((e) => String(e).slice(0, 80))));
   const at = new Date(now).toISOString();
-  // 至少一個入口收下（200／202）才記成「送過」；都失敗的話下一小時再送
+  // 至少一個入口收下（200／202）才記成「送過」；都失敗的話明天連今天的一起再送
   if (res.some((x) => x === 200 || x === 202)) {
     for (const u of urls) sent[u] = at;
     if (st.last) for (const u of all) if (!sent[u]) sent[u] = st.last;  // 從舊版的一個 last 換成每個網址各記一個

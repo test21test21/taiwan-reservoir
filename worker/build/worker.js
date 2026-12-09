@@ -5171,7 +5171,7 @@ var index_default = {
       ctx.waitUntil(housingStep(env, event.scheduledTime).then(...log("\u623F\u5E02")));
       return;
     }
-    if (cron === "* * * * *" && m === 7) {
+    if (cron === "* * * * *" && h === 1 && m === 7) {
       ctx.waitUntil(indexNow(env, event.scheduledTime).then(...log("IndexNow")));
       return;
     }

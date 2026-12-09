@@ -1,5 +1,5 @@
 // taiwandata-updater：Cloudflare Worker（免費方案），只用 Cloudflare，不經過任何第三方。
-// 排程（UTC）：每 2 分鐘 房市（一小步）；每小時 7 分 IndexNow；每小時 10 分 水庫；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜 00:40 備份。
+// 排程（UTC）：每 2 分鐘 房市（一小步）；每天 01:07 IndexNow；每小時 10 分 水庫；55 分 內政部出生死亡（一次抓一頁）和水利署水情燈號（每 3 小時看一次官網）；台灣半夜 00:40 備份。
 // Cloudflare 排程設定：10,40 * * * *、55 * * * *、* * * * * 和 */2 * * * *（每 5 分鐘那次做大檔案分段處理，其他分鐘預先畫頁）。電力 2026-11-28 全部拿掉。
 // 網站讀 /data/... 時回傳 R2 裡最新的檔案，R2 沒有就交給 Cloudflare Pages 原本的檔案。
 // 首頁、各水庫小頁、出生死亡、航班、旅客頁：排程每分鐘用最新資料預先畫好一頁存進 R2（pages/），有人開網頁時直接送出。
@@ -47,7 +47,7 @@ export default {
       ctx.waitUntil(housingStep(env, event.scheduledTime).then(...log("房市")));
       return;
     }
-    if (cron === "* * * * *" && m === 7) {  // 每小時 7 分：IndexNow 通知搜尋引擎內容真的變了的網址，同一頁一天最多一次（這一分鐘不畫頁）
+    if (cron === "* * * * *" && h === 1 && m === 7) {  // 台灣早上 9:07：IndexNow 通知搜尋引擎內容真的變了的網址，一天一次（Shane 12/9：「每天就夠了」；這一分鐘不畫頁）
       ctx.waitUntil(indexNow(env, event.scheduledTime).then(...log("IndexNow")));
       return;
     }
