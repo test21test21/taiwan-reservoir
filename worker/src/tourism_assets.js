@@ -88,6 +88,7 @@ export const CSS = `<style>
 .tv-chart .ln { fill:none; stroke-width:2.4; stroke-linejoin:round; stroke-linecap:round; }
 .tv-chart .ln.in { stroke:var(--tin); stroke-width:3; } .tv-chart .ln.out { stroke:var(--tout); } .tv-chart .ln.o { stroke:var(--tgrey); }
 .tv-chart .el { fill:var(--muted); } .tv-chart .el.in { fill:var(--fg); font-weight:700; }
+.tv-chart .bar.df rect { fill:var(--p6); } .tv .sq.df { background:var(--p6); }
 @container (min-width:900px) { .tv-chart.v-w { display:block; } }
 @container (min-width:520px) and (max-width:899.98px) { .tv-chart.v-m { display:block; } }
 @container (max-width:519.98px) { .tv-chart.v-n { display:block; } }

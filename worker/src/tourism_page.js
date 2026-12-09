@@ -116,28 +116,46 @@ function steps(max) {
   return max / 4;
 }
 // xs：年份；series：[{ cls, vals, end }]；end 有字就把名字寫在線的右端
-function lineChart(kind, xs, series, { band, endLabels, aria, scale }) {
+// bars：{ cls, vals } 每年一根長條畫在線的後面（2026-12-09 Shane：歷年來台與出國加「出國 − 來台」長條）；有長條時每年佔一格，線點在格子中間
+function lineChart(kind, xs, series, { band, endLabels, aria, scale, bars }) {
   const { W, H, fs } = VAR[kind];
   // 右邊留給線尾的名字：照最長的名字算（中日韓字一個字寬約等於字級，英文約一半）
   const tw = (t) => [...t].reduce((a, ch) => a + (ch.charCodeAt(0) >= 0x2e80 ? fs : fs * 0.58), 0);
   const L = kind === "n" ? 34 : 44, Rm = endLabels ? 12 + Math.max(...series.map((s) => (s.end ? tw(s.end) : 0))) : 14, T = 34, B = 26;
-  const max = niceMax(Math.max(...series.flatMap((s) => s.vals.filter((v) => v != null))) / scale) * scale;
+  const all = [...series, ...(bars ? [bars] : [])].flatMap((s) => s.vals.filter((v) => v != null));
+  const max = niceMax(Math.max(...all) / scale) * scale;
   const st = steps(max / scale) * scale;
+  const min = Math.min(0, Math.floor(Math.min(...all) / st) * st);  // 長條有負的才往下延伸
   const x0 = xs[0], x1 = xs[xs.length - 1];
-  const X = (x) => L + (x - x0) * (W - L - Rm) / (x1 - x0), Y = (v) => T + (1 - v / max) * (H - T - B);
+  const slot = bars ? (W - L - Rm) / (x1 - x0 + 1) : 0;  // 有長條：每年一格
+  const X = bars ? (x) => L + (x - x0 + 0.5) * slot : (x) => L + (x - x0) * (W - L - Rm) / (x1 - x0);
+  const Y = (v) => T + (max - v) / (max - min) * (H - T - B);
   let h = "";
-  if (band && band[0] >= x0) h += `<rect class="band" x="${X(band[0]).toFixed(1)}" y="${T}" width="${(X(band[1]) - X(band[0])).toFixed(1)}" height="${H - T - B}"/>`
-    + `<text class="bl" x="${((X(band[0]) + X(band[1])) / 2).toFixed(1)}" y="${T + fs + 2}" text-anchor="middle">${tr("疫情期間", "Covid", "コロナ禍", "코로나 기간")}</text>`;
-  for (let v = 0; v <= max + 1e-9; v += st) {
+  if (band && band[0] >= x0) {
+    const bx0 = X(band[0]) - slot / 2, bx1 = X(band[1]) + slot / 2;
+    h += `<rect class="band" x="${bx0.toFixed(1)}" y="${T}" width="${(bx1 - bx0).toFixed(1)}" height="${H - T - B}"/>`
+      + `<text class="bl" x="${((bx0 + bx1) / 2).toFixed(1)}" y="${T + fs + 2}" text-anchor="middle">${tr("疫情期間", "Covid", "コロナ禍", "코로나 기간")}</text>`;
+  }
+  for (let v = min; v <= max + 1e-9; v += st) {
     const y = Y(v).toFixed(1);
     h += `<line class="g" x1="${L}" x2="${W - Rm}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${fmt(v / scale, st / scale < 1 ? ",.1f" : ",.0f")}</text>`;
   }
   h += `<text x="0" y="${T - 16}" class="un">${tr("萬人次", "million", "万人", "만 명")}</text>`;
-  // x 軸：字至少隔 48 像素，最後一年一定標
-  const span = x1 - x0, gap = Math.max(1, [1, 2, 5, 10].find((s) => (W - L - Rm) / span * s >= 48) || 10);
+  // x 軸：字至少隔 48 像素，最後一年一定標；有長條時優先選能整除年數的間隔（2000～2025 → 每 5 年），最後兩個年份才不會擠在一起
+  const span = x1 - x0, per = bars ? slot : (W - L - Rm) / span;
+  const gaps = [1, 2, 5, 10].filter((s) => per * s >= 48);
+  const gap = Math.max(1, (bars && gaps.find((s) => span % s === 0)) || gaps[0] || 10);
   const ticks = xs.filter((x) => (x - x0) % gap === 0 || x === x1);
-  if (ticks.length > 1 && (x1 - ticks[ticks.length - 2]) * (W - L - Rm) / span < 40) ticks.splice(ticks.length - 2, 1);
+  if (ticks.length > 1 && (x1 - ticks[ticks.length - 2]) * per < 40) ticks.splice(ticks.length - 2, 1);
   for (const x of ticks) h += `<text x="${X(x).toFixed(1)}" y="${H - 6}" text-anchor="middle">${x}</text>`;
+  if (bars) {
+    const bw = Math.max(2, slot * 0.62), y0 = Y(0);
+    h += `<g class="bar ${bars.cls}">` + bars.vals.map((v, i) => {
+      if (v == null || !v) return "";
+      const yv = Y(v);
+      return `<rect x="${(X(xs[i]) - bw / 2).toFixed(1)}" y="${Math.min(yv, y0).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.abs(y0 - yv).toFixed(1)}"/>`;
+    }).join("") + "</g>";
+  }
   const ends = [];
   for (const s of series) {
     const d = s.vals.map((v, i) => (v == null ? "" : `${i && s.vals[i - 1] != null ? "L" : "M"}${X(xs[i]).toFixed(1)} ${Y(v).toFixed(1)}`)).join("");
@@ -248,14 +266,15 @@ export function page({ inbound, outbound, totals, inPorts, outPorts }, { seg }) 
       "첫 줄: 국제선·중국 노선의 도착·출발 여객(민용항공국, 매월). 둘째 줄: 교통부 관광서가 매년 발표하는 연간 통계.")}</p>`;
 
   // ---- 2. 歷年來台與出國 ----
-  const yrs = [...totals.keys()].sort((a, b) => a - b).filter((yy) => yy >= 1990 && yy <= y);
+  const yrs = [...totals.keys()].sort((a, b) => a - b).filter((yy) => yy >= 2000 && yy <= y);  // 2026-12-09 Shane：從 2000 年開始
   const scale = S.EN ? 1e6 : 1e4;
   const lInK = tr("來台旅客", "Visitors to Taiwan", "訪台客", "대만 방문객"), lOutK = tr("國人出國", "Trips abroad", "台湾人の出国", "대만인 출국");
   const hist = `<section class="tv-box"><div class="tv-bh"><h2>${tr("歷年來台與出國人次", "Visitors & trips abroad", "訪台客と出国者の推移", "연도별 방문객과 출국자")}</h2>`
     + `<span class="tv-meta">${tr(`${yrs[0]}～${y} 年・全年`, `${yrs[0]}–${y}, full years`, `${yrs[0]}～${y}年・通年`, `${yrs[0]}~${y}년 · 연간`)}</span></div>`
-    + `<p class="tv-leg"><span><i class="k in"></i>${lInK}</span><span><i class="k out"></i>${lOutK}</span></p>`
+    + `<p class="tv-leg"><span><i class="k in"></i>${lInK}</span><span><i class="k out"></i>${lOutK}</span><span><i class="sq df"></i>${tr("出國 − 來台", "Trips abroad − visitors", "出国 − 訪台", "출국 − 방문객")}</span></p>`
     + charts(yrs, [{ cls: "out", vals: yrs.map((yy) => T(yy)[1]) }, { cls: "in", vals: yrs.map((yy) => T(yy)[0]) }],
-      { band: [2020, 2022], scale: S.EN ? 1e6 : 1e4, aria: tr("歷年來台旅客與國人出國人次折線圖", "Line chart of visitors to Taiwan and trips abroad by year", "訪台客と出国者の推移の折れ線グラフ", "연도별 방문객과 출국자 꺾은선 그래프") })
+      { band: [2020, 2022], scale: S.EN ? 1e6 : 1e4, bars: { cls: "df", vals: yrs.map((yy) => T(yy)[1] - T(yy)[0]) },
+        aria: tr("歷年來台旅客與國人出國人次折線圖，長條是出國減來台", "Line chart of visitors to Taiwan and trips abroad by year, with bars for trips abroad minus visitors", "訪台客と出国者の推移の折れ線グラフ（棒は出国 − 訪台）", "연도별 방문객과 출국자 꺾은선 그래프(막대는 출국 − 방문객)") })
     + "</section>";
 
   // ---- 3. 各國人次淨額 ----
