@@ -1,21 +1,16 @@
-# 暫時用：看民航局 114 年（2025）表32 最終版和其他年度檔在哪裡、有什麼（只印出來，不存任何東西）
-import csv, io, re, ssl, urllib.request, zipfile, html
+# 暫時用：看民航局年度檔（2024、2025 每月載客率）和各類別清單（只印出來，不存任何東西）
+import io, re, ssl, urllib.request, zipfile, html
 CAA = "https://www.caa.gov.tw/FileAtt.ashx?lang=1&id={}"
 ctx = ssl.create_default_context()
-def get(u, n=3):
+def get(u, n=2):
+    err = None
     for i in range(n):
         try:
             with urllib.request.urlopen(urllib.request.Request(u, headers={"user-agent": "taiwandata.info"}), timeout=60, context=ctx) as r:
-                return r.status, r.read()
+                return r.status, r.headers.get("content-type"), r.headers.get("content-disposition"), r.read()
         except Exception as e:
             err = e
-    return None, str(err).encode()
-def pointer(i):
-    s, b = get(CAA.format(i))
-    if s != 200: print(i, "HTTP", s, b[:200]); return None
-    rows = list(csv.reader(io.StringIO(b.decode("utf-8-sig", "replace"), newline="")))
-    print(i, rows[:2])
-    return rows[1] if len(rows) > 1 else None
+    return None, None, None, str(err).encode()
 def rows_of(x, name):
     m = re.search(r'<table:table table:name="%s".*?</table:table>' % re.escape(name), x, re.S)
     if not m: return []
@@ -27,32 +22,32 @@ def rows_of(x, name):
             cells += [html.unescape(re.sub(r'<[^>]+>', '', body or '')).strip()] * min(int(rep.group(1)) if rep else 1, 3)
         out.append(cells)
     return out
-for i in [39671, 39674, 39662, 39665, 30678, 30680, 34966]:
-    try:
-        row = pointer(i)
-    except Exception as e:
-        print(i, "ERR", e); continue
-    if i in (39671, 39674) and row and len(row) > 3:
-        s, b = get(row[3])
-        print("  ods", s, len(b))
-        if s == 200:
+for i in [39674, 39675, 36782, 36783, 39671, 39672]:
+    s, ct, cd, b = get(CAA.format(i))
+    print("FILE", i, s, ct, (cd or "")[:120], len(b), b[:4])
+    if b[:2] == b"PK":
+        try:
             x = zipfile.ZipFile(io.BytesIO(b)).read("content.xml").decode()
-            names = re.findall(r'<table:table table:name="([^"]+)"', x)
-            print("  sheets", names)
-            for nm in names[:8]:
-                rs = rows_of(x, nm)
-                title = [c for r in rs[:8] for c in r if c][:4]
-                print("  ==", nm, title)
-                for r in rs:
-                    if r and re.match(r'^\d{1,2}月$|^月別$|^合計$|^總計$', r[0] or ""):
-                        print("   ", r[:13])
-# 年度檔清單頁：找 113 年（2024）各表的最終版
-for u in ["https://www.caa.gov.tw/Article.aspx?a=1742&lang=1", "https://www.caa.gov.tw/Article.aspx?a=1736&lang=1",
-          "https://www.caa.gov.tw/Article.aspx?a=_1742&lang=1", "https://www.caa.gov.tw/Article.aspx?a=1743&lang=1"]:
-    s, b = get(u, 1)
+        except Exception as e:
+            print("  not ods", e); continue
+        names = re.findall(r'<table:table table:name="([^"]+)"', x)
+        print("  sheets", names)
+        for nm in names:
+            rs = rows_of(x, nm)
+            title = [c for r in rs[:8] for c in r if c][:4]
+            print("  ==", nm, title)
+            blk = -1
+            for r in rs:
+                a = (r[0] if r else "") or ""
+                if a == "月別": blk += 1
+                if re.match(r'^(9|10)月$', a): print("   ", blk, r[:13])
+# 各類別清單頁的標題（找 表36 按航線分 有沒有每月存檔）
+for a in range(1726, 1760):
+    u = f"https://www.caa.gov.tw/Article.aspx?a={a}&lang=1"
+    s, ct, cd, b = get(u, 1)
     t = b.decode("utf-8", "replace")
-    print("PAGE", u, s, len(b))
-    for m in re.finditer(r'FileAtt\.ashx\?lang=1&(?:amp;)?id=(\d+)', t):
-        ctxt = re.sub(r'<[^>]+>', ' ', t[max(0, m.start() - 400):m.start()])
-        ctxt = re.sub(r'\s+', ' ', html.unescape(ctxt))[-120:]
-        print("  id", m.group(1), "|", ctxt)
+    tt = re.search(r'<title>(.*?)</title>', t, re.S)
+    h = re.findall(r'<h[23][^>]*>(.*?)</h[23]>', t, re.S)
+    labs = re.findall(r'\d+-\s*(\d{2,3}年[^\s<\[]*)', re.sub(r'<[^>]+>', ' ', t))
+    ids = re.findall(r'FileAtt\.ashx\?lang=1&(?:amp;)?id=(\d+)', t)
+    print("CAT", a, s, len(b), (tt.group(1).strip()[:60] if tt else ""), "|", [re.sub(r'<[^>]+>|\s+', '', x)[:40] for x in h][:3], "|", labs[:6], "| n", len(ids), ids[:3])
