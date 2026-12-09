@@ -3537,7 +3537,10 @@ function swap(rw, o, dataId) {
 async function save2(env, path, res) {
   const html = (await res.text()).replace(/<script src="\/data\/[a-z]+\/live\.js" defer><\/script>/g, "");
   if (html.length < 2e3 || !html.includes("</html>")) throw new Error("\u756B\u51FA\u4F86\u7684\u9801\u9762\u4E0D\u5B8C\u6574 " + path);
-  await env.SITE.put(pageKey(path), html, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
+  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(html)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const old = await env.SITE.head(pageKey(path));
+  if (old && old.customMetadata && old.customMetadata.h === h) return;
+  await env.SITE.put(pageKey(path), html, { httpMetadata: { contentType: "text/html; charset=utf-8" }, customMetadata: { h } });
 }
 function reader(env, read2) {
   const memo2 = /* @__PURE__ */ new Map(), ver = /* @__PURE__ */ new Map();
@@ -4955,6 +4958,22 @@ var AG = {
 var LICENSE = "https://data.gov.tw/license";
 var SOURCES2 = { reservoir: ["wra"], births: ["ris"], flights: ["caa"], tourism: ["tour", "caa"], housing: ["land", "stat", "cbc", "mof"] };
 var LI = { zh: 1, en: 2, ja: 3, ko: 4 };
+var KW = {
+  reservoir: [["\u6C34\u5EAB", "\u84C4\u6C34\u7387", "\u6709\u6548\u84C4\u6C34\u91CF", "\u6C34\u4F4D", "\u6C34\u60C5\u71C8\u865F", "\u53F0\u7063"], ["reservoir", "storage", "percent full", "water level", "water supply alert", "Taiwan"], ["\u30C0\u30E0", "\u8CAF\u6C34\u7387", "\u6709\u52B9\u8CAF\u6C34\u91CF", "\u6C34\u4F4D", "\u6C34\u60C5\u4FE1\u53F7", "\u53F0\u6E7E"], ["\uC800\uC218\uC9C0", "\uC800\uC218\uC728", "\uC720\uD6A8\uC800\uC218\uB7C9", "\uC218\uC704", "\uBB3C \uC218\uAE09 \uC2E0\uD638", "\uB300\uB9CC"]],
+  births: [["\u51FA\u751F\u4EBA\u6578", "\u6B7B\u4EA1\u4EBA\u6578", "\u81EA\u7136\u589E\u6E1B", "\u4EBA\u53E3\u7D71\u8A08", "\u7E23\u5E02", "\u53F0\u7063"], ["births", "deaths", "natural change", "vital statistics", "county", "Taiwan"], ["\u51FA\u751F\u6570", "\u6B7B\u4EA1\u6570", "\u81EA\u7136\u5897\u6E1B", "\u4EBA\u53E3\u7D71\u8A08", "\u770C\u30FB\u5E02", "\u53F0\u6E7E"], ["\uCD9C\uC0DD\uC544 \uC218", "\uC0AC\uB9DD\uC790 \uC218", "\uC790\uC5F0 \uC99D\uAC10", "\uC778\uAD6C \uD1B5\uACC4", "\uC2DC\xB7\uD604", "\uB300\uB9CC"]],
+  flights: [["\u822A\u73ED", "\u8F09\u5BA2\u7387", "\u822A\u7DDA", "\u822A\u7A7A\u516C\u53F8", "\u6A5F\u5834", "\u53F0\u7063"], ["flights", "load factor", "routes", "airlines", "airports", "Taiwan"], ["\u822A\u7A7A\u4FBF", "\u642D\u4E57\u7387", "\u8DEF\u7DDA", "\u822A\u7A7A\u4F1A\u793E", "\u7A7A\u6E2F", "\u53F0\u6E7E"], ["\uD56D\uACF5\uD3B8", "\uD0D1\uC2B9\uB960", "\uB178\uC120", "\uD56D\uACF5\uC0AC", "\uACF5\uD56D", "\uB300\uB9CC"]],
+  tourism: [["\u4F86\u53F0\u65C5\u5BA2", "\u570B\u4EBA\u51FA\u570B", "\u65C5\u5BA2\u4EBA\u6B21", "\u6A5F\u5834\u65C5\u5BA2", "\u5165\u5883\u6E2F\u53E3", "\u53F0\u7063"], ["visitors", "trips abroad", "tourism", "airport passengers", "port of entry", "Taiwan"], ["\u8A2A\u53F0\u5BA2", "\u51FA\u56FD\u8005", "\u65C5\u5BA2\u6570", "\u7A7A\u6E2F", "\u5165\u56FD\u5730\u70B9", "\u53F0\u6E7E"], ["\uB300\uB9CC \uBC29\uBB38\uAC1D", "\uCD9C\uAD6D\uC790", "\uC5EC\uAC1D \uC218", "\uACF5\uD56D", "\uC785\uAD6D \uC9C0\uC810", "\uB300\uB9CC"]],
+  housing: [["\u4F4F\u5B85\u4EA4\u6613", "\u623F\u50F9", "\u9810\u552E\u5C4B", "\u5EFA\u7167", "\u623F\u8CB8", "\u53F0\u7063"], ["home sales", "house prices", "presales", "building permits", "mortgages", "Taiwan"], ["\u4F4F\u5B85\u53D6\u5F15", "\u4F4F\u5B85\u4FA1\u683C", "\u30D7\u30EC\u30BB\u30FC\u30EB", "\u5EFA\u7BC9\u8A31\u53EF", "\u4F4F\u5B85\u30ED\u30FC\u30F3", "\u53F0\u6E7E"], ["\uC8FC\uD0DD \uAC70\uB798", "\uC8FC\uD0DD \uAC00\uACA9", "\uBD84\uC591", "\uAC74\uCD95 \uD5C8\uAC00", "\uC8FC\uD0DD\uB2F4\uBCF4\uB300\uCD9C", "\uB300\uB9CC"]]
+};
+var VARS = {
+  reservoir: [["\u84C4\u6C34\u7387", "\u6709\u6548\u84C4\u6C34\u91CF", "\u6C34\u4F4D"], ["Percent full", "Effective storage", "Water level"], ["\u8CAF\u6C34\u7387", "\u6709\u52B9\u8CAF\u6C34\u91CF", "\u6C34\u4F4D"], ["\uC800\uC218\uC728", "\uC720\uD6A8\uC800\uC218\uB7C9", "\uC218\uC704"]],
+  weir: [["\u6C34\u4F4D", "\u9032\u51FA\u6C34\u91CF"], ["Water level", "Inflow"], ["\u6C34\u4F4D", "\u6D41\u5165\u91CF"], ["\uC218\uC704", "\uC720\uC785\uB7C9"]],
+  // 沒有蓄水率的壩、攔河堰
+  births: [["\u51FA\u751F\u4EBA\u6578", "\u6B7B\u4EA1\u4EBA\u6578", "\u81EA\u7136\u589E\u6E1B"], ["Births", "Deaths", "Natural change"], ["\u51FA\u751F\u6570", "\u6B7B\u4EA1\u6570", "\u81EA\u7136\u5897\u6E1B"], ["\uCD9C\uC0DD\uC544 \uC218", "\uC0AC\uB9DD\uC790 \uC218", "\uC790\uC5F0 \uC99D\uAC10"]],
+  flights: [["\u8F09\u5BA2\u7387", "\u65C5\u5BA2\u4EBA\u6578"], ["Load factor", "Passengers"], ["\u642D\u4E57\u7387", "\u65C5\u5BA2\u6570"], ["\uD0D1\uC2B9\uB960", "\uC5EC\uAC1D \uC218"]],
+  tourism: [["\u4F86\u53F0\u65C5\u5BA2\u4EBA\u6B21", "\u570B\u4EBA\u51FA\u570B\u4EBA\u6B21"], ["Visitor arrivals", "Trips abroad by Taiwanese"], ["\u8A2A\u53F0\u5BA2\u6570", "\u51FA\u56FD\u8005\u6570"], ["\uB300\uB9CC \uBC29\uBB38\uAC1D \uC218", "\uB300\uB9CC\uC778 \uCD9C\uAD6D\uC790 \uC218"]],
+  housing: [["\u4F4F\u5B85\u4EA4\u6613\u4EF6\u6578", "\u55AE\u50F9\u4E2D\u4F4D\u6578"], ["Home sales", "Median price per ping"], ["\u4F4F\u5B85\u53D6\u5F15\u4EF6\u6570", "\u4FA1\u683C\u306E\u4E2D\u592E\u5024"], ["\uC8FC\uD0DD \uAC70\uB798 \uAC74\uC218", "\uD3C9\uB2F9 \uAC00\uACA9 \uC911\uC559\uAC12"]]
+};
 var L4 = (lang, zh, en3, ja3, ko3) => lang === "en" ? en3 : lang === "ja" ? ja3 : lang === "ko" ? ko3 : zh;
 var unesc = (s) => s.replace(/&(amp|lt|gt|quot|#39|#x27|nbsp);/g, (m, k) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", "#x27": "'", nbsp: " " })[k]);
 var clean3 = (s) => unesc(s).replace(/\s+/g, " ").trim();
@@ -5015,7 +5034,9 @@ function build3(pg, lang, sec, sub) {
   const src = SOURCES2[sec];
   let desc = clean3(pg.desc);
   if (src && desc && desc.length < 50) desc += L4(lang, "\u8CC7\u6599\u4F86\u6E90\uFF1A", " Source: ", "\u51FA\u5178\uFF1A", " \uCD9C\uCC98: ") + src.map((k) => AG[k][LI[lang]]).join(L4(lang, "\u3001", ", ", "\u3001", ", ")) + L4(lang, "\u3002", ".", "\u3002", ".");
+  if (src && desc && desc.length < 50) desc += L4(lang, "\u6388\u6B0A\uFF1A\u653F\u5E9C\u8CC7\u6599\u958B\u653E\u6388\u6B0A\u689D\u6B3E\u7B2C 1 \u7248\u3002", " Licence: Open Government Data License, version 1.0.", "\u30E9\u30A4\u30BB\u30F3\u30B9\uFF1A\u653F\u5E9C\u30C7\u30FC\u30BF\u30AA\u30FC\u30D7\u30F3\u30E9\u30A4\u30BB\u30F3\u30B9\u7B2C1\u7248\u3002", " \uB77C\uC774\uC120\uC2A4: \uC815\uBD80 \uACF5\uACF5\uB370\uC774\uD130 \uAC1C\uBC29 \uB77C\uC774\uC120\uC2A4 \uC81C1\uD310.");
   if (src && desc.length >= 50) {
+    const vk = sec === "reservoir" && sub && !/蓄水率|percent full|貯水率|저수율/i.test(desc) ? "weir" : sec;
     graph.push({
       "@type": "Dataset",
       name: sub ? leaf : secName,
@@ -5026,7 +5047,10 @@ function build3(pg, lang, sec, sub) {
       license: LICENSE,
       spatialCoverage: { "@type": "Place", name: "Taiwan" },
       // Google 的資料集只認 Person／Organization（GovernmentOrganization 會被標「物件類型無效」）
-      creator: src.map((k) => ({ "@type": "Organization", name: AG[k][LI[lang]], url: AG[k][0] }))
+      creator: src.map((k) => ({ "@type": "Organization", name: AG[k][LI[lang]], url: AG[k][0] })),
+      keywords: KW[sec][LI[lang] - 1],
+      variableMeasured: VARS[vk][LI[lang] - 1],
+      includedInDataCatalog: { "@type": "DataCatalog", name: NAME2, url: home2 }
     });
   }
   const json2 = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
@@ -5087,34 +5111,42 @@ async function sitemapResponse(env, ctx, origin, name3) {
 var KEY3 = "582790584fa751b118eaa0140ee98550";
 var ENDPOINTS = ["https://searchadvisor.naver.com/indexnow", "https://api.indexnow.org/indexnow"];
 var IN_STATE = "state/indexnow.json";
-async function indexNow(env) {
+var twDay = (ms) => new Date(ms + 8 * 36e5).toISOString().slice(0, 10);
+async function indexNow(env, now = Date.now()) {
   const so = await env.SITE.get(IN_STATE);
   const st = so ? await so.json() : {};
+  const sent = st.sent || {};
   const times = await lastmods(env);
-  const since = st.last ? Date.parse(st.last) - 36e5 : 0;
-  const set = /* @__PURE__ */ new Set();
+  const today = twDay(now);
+  const all = /* @__PURE__ */ new Set(), urls = [];
   for (const name3 of MAPS) {
     const xml = await buildSitemap(env, name3, times);
     for (const [, loc, lm] of xml.matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>([^<]*)<\/lastmod>/g)) {
-      if (loc.startsWith(SITE4 + "/") && Date.parse(lm) >= since) set.add(loc);
+      if (!loc.startsWith(SITE4 + "/") || all.has(loc)) continue;
+      all.add(loc);
+      const prev = sent[loc] || st.last;
+      const p = prev ? Date.parse(prev) : 0;
+      if (Date.parse(lm) > p && !(p && twDay(p) === today)) urls.push(loc);
     }
   }
-  const urls = [...set];
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  if (!urls.length) {
-    st.last = now;
-    st.result = "\u6C92\u6709\u66F4\u65B0\u7684\u7DB2\u5740";
-    await env.SITE.put(IN_STATE, JSON.stringify(st));
-    return st.result;
-  }
+  if (!urls.length) return "\u6C92\u6709\u8981\u9001\u7684\u7DB2\u5740";
   const body = JSON.stringify({ host: "taiwandata.info", key: KEY3, keyLocation: `${SITE4}/${KEY3}.txt`, urlList: urls.slice(0, 1e4) });
   const res = await Promise.all(ENDPOINTS.map((u) => fetch(u, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body }).then((r) => r.status).catch((e) => String(e).slice(0, 80))));
-  if (res.some((x) => x === 200 || x === 202)) st.last = now;
-  st.tried = now;
+  const at = new Date(now).toISOString();
+  if (res.some((x) => x === 200 || x === 202)) {
+    for (const u of urls) sent[u] = at;
+    if (st.last) {
+      for (const u of all) if (!sent[u]) sent[u] = st.last;
+    }
+    for (const u of Object.keys(sent)) if (!all.has(u)) delete sent[u];
+    st.sent = sent;
+    delete st.last;
+  }
+  st.tried = at;
   st.count = urls.length;
   st.result = Object.fromEntries(ENDPOINTS.map((u, i) => [new URL(u).host, res[i]]));
   await env.SITE.put(IN_STATE, JSON.stringify(st));
-  return st;
+  return { count: st.count, result: st.result };
 }
 
 // src/index.js
@@ -5139,8 +5171,8 @@ var index_default = {
       ctx.waitUntil(housingStep(env, event.scheduledTime).then(...log("\u623F\u5E02")));
       return;
     }
-    if (cron === "* * * * *" && h === 1 && m === 7) {
-      ctx.waitUntil(indexNow(env).then(...log("IndexNow")));
+    if (cron === "* * * * *" && m === 7) {
+      ctx.waitUntil(indexNow(env, event.scheduledTime).then(...log("IndexNow")));
       return;
     }
     if (cron === "* * * * *" && m % 5 !== 0) {
