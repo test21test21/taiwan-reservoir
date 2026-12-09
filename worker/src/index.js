@@ -223,6 +223,7 @@ async function upload(request, env, key) {
     return o ? new Response(o.body, { headers: { "content-type": "application/octet-stream", "x-r2-etag": o.etag } }) : new Response("none", { status: 404 });
   }
   if (request.method === "POST" && key === "_housing_step") return new Response(await housingStep(env));  // 手動做一步
+  if (request.method === "POST" && key === "_flights_step") return new Response(await updateFlights(env, (k) => read(env, k)));  // 民航局：手動做一步（補舊年度檔用）
   if (request.method === "POST" && key === "_housing_live") {  // Shane 說上線後才打開：之後排程畫好的房市頁直接給訪客
     const on = (await request.text()).trim() === "on";
     if (on) await env.SITE.put(HOUSING_LIVE, new Date().toISOString());

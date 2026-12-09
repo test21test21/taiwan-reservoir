@@ -7,8 +7,20 @@ const AIRPORTS = {
   "七美機場": "CMJ", "望安機場": "WOT", "蘭嶼機場": "KYD", "綠島機場": "GNI", "金門機場": "KNH",
   "馬祖北竿機場": "MFK", "屏東機場": "PIF", "新竹機場": "HSZ", "馬祖南竿機場": "LZN", "恆春機場": "HCN",
 };
-const LF_SHEETS = [["32", "ALL"], ["32-1", "TPE"], ["32-2", "KHH"], ["32-3", "TSA"], ["32-4", "RMQ"], ["32-5", "HUN"], ["32-6", "TNN"]];
-const ROUTE_SCOPES = { "": "ALL", "-1": "TPE", "-2": "KHH", "-3": "TSA", "-4": "RMQ" };
+// 分頁是哪個機場：看分頁標題（「表36-5臺南機場…」），不看分頁編號。各年編號不一樣：115 年 36-5 是臺南，114 年是花蓮
+// 沒有「-數字」的分頁（32、36）是全部機場合計
+const SHEET = /^(\d+)(-\d)?(_\d)?$/;
+function sheetScope(name, rows) {
+  const m = name.match(SHEET);
+  if (!m || m[3]) return null;
+  if (!m[2]) return "ALL";
+  for (const r of rows.slice(0, 10)) for (const c of r) {
+    const s = clean(c);
+    if (!s.startsWith("表")) continue;
+    for (const k in AIRPORTS) if (s.includes(k)) return AIRPORTS[k];
+  }
+  return null;
+}
 
 const pystrip = (s) => s.replace(/^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g, "");
 const INT = /^\d{1,15}$/;
@@ -90,9 +102,10 @@ function rocYear(rows) {
 }
 export function parseLoadfactor(sheets) {
   const out = [];
-  for (const [name, scope] of LF_SHEETS) {
-    const rows = sheets.get(name);
-    if (!rows || !rows.length) continue;
+  for (const [name, rows] of sheets) {
+    if (!/^32(-\d)?$/.test(name) || !rows || !rows.length) continue;
+    const scope = sheetScope(name, rows);
+    if (!scope) continue;
     const y = rocYear(rows);
     let block = -1;
     for (const r of rows) {
@@ -138,9 +151,7 @@ function periodOf(rows) {
 export function parseRoutes(sheets) {
   const out = new Map(), through = new Map();
   for (const [name, rows] of sheets) {
-    const m = name.match(/^(\d+)(-\d)?(_\d)?$/);
-    if (!m || m[3]) continue;
-    const scope = ROUTE_SCOPES[m[2] || ""];
+    const scope = sheetScope(name, rows);
     if (!scope) continue;
     const [period, upto] = periodOf(rows);
     if (!period) continue;
@@ -198,9 +209,10 @@ function routeRow(st, r, out) {
     out.push([st.period, ROUTE_FIELDS.map((f) => csvCell(o[f] ?? "")).join(",")]);
   }
 }
-function routeStart(st, out) {  // 前 10 列收齊（或分頁結束）：決定期間，把收著的列處理掉
+function routeStart(st, out) {  // 前 10 列收齊（或分頁結束）：看標題決定機場和期間，把收著的列處理掉
   const [period, upto] = periodOf(st.buf);
-  if (!period) { st.skip = true; st.buf = null; return; }
+  st.scope = sheetScope(st.name, st.buf);
+  if (!period || !st.scope) { st.skip = true; st.buf = null; return; }
   st.period = period;
   if (upto) st.through[period] = upto;
   const rows = st.buf; st.buf = null;
@@ -211,9 +223,11 @@ export function feedRoutes(st, items, end, out) {
   for (const x of items) {
     if (typeof x === "string") {
       if (st.buf) routeStart(st, out);
-      const m = x.match(/^(\d+)(-\d)?(_\d)?$/);
-      const scope = m && !m[3] ? ROUTE_SCOPES[m[2] || ""] : undefined;
-      Object.assign(st, { skip: !scope, scope: scope || null, buf: scope ? [] : null, period: null, region: null, dest: null });
+      const m = x.match(SHEET), ok = !!(m && !m[3]);
+      // 航線表後面還有別的表（例如表 42）：用不到，告訴 step() 不用再往下解壓
+      if (m && st.table && m[1] !== st.table) { st.stop = true; st.skip = true; st.buf = null; continue; }
+      if (ok && !st.table) st.table = m[1];
+      Object.assign(st, { name: x, skip: !ok, scope: null, buf: ok ? [] : null, period: null, region: null, dest: null });
       continue;
     }
     if (st.skip || st.skip === undefined) continue;

@@ -11,6 +11,32 @@ import { parse, mergeCSV, FIELDS, ROUTE_FIELDS, feedRoutes } from "./flights_par
 const BUDGET = 60000;  // 每次大約解壓 60 KB（10 毫秒內做得完）
 const W = (kind) => `work/flights/${kind}/`;
 const UA = { "user-agent": "taiwandata.info" };
+// 舊年度檔（2026-12 航班新版要比去年、前年同月）：民航局「歷史資料」裡固定的檔案，每個只抓一次，做完就刪原檔。
+// 表32（各機場、各月載客率）用年度定案檔；表36（航點×航空公司）用每月檔，2024-01～2026-07
+// （2026-08 以後每月的新檔本來就會存下來）。編號是民航局網站上的檔案編號；整理時會核對檔案裡寫的年月，對不上就不用。
+const ARCH_LF = [["2025", 39674], ["2024", 36782]];
+const ARCH_RT = [["2025-10", 39139], ["2024-10", 36286], ["2025-09", 38950], ["2024-09", 35973], ["2025-08", 38722], ["2024-08", 35855],
+  ["2025-11", 39469], ["2024-11", 36605], ["2025-12", 39677], ["2024-12", 36785],
+  ["2026-07", 41341], ["2025-07", 38558], ["2024-07", 35580], ["2026-06", 41125], ["2025-06", 38334], ["2024-06", 35390],
+  ["2026-05", 40942], ["2025-05", 38175], ["2024-05", 35161], ["2026-04", 40667], ["2025-04", 38005], ["2024-04", 34902],
+  ["2026-03", 40503], ["2025-03", 37526], ["2024-03", 34676], ["2026-02", 40307], ["2025-02", 37344], ["2024-02", 34359],
+  ["2026-01", 40069], ["2025-01", 37069], ["2024-01", 34216]];
+const ROUTES_INDEX = "data/flights/routes/index.json";  // 有哪些月份的航線檔（網頁「統計期間」選單用）
+// 下一個要補的舊檔；已經有的月份直接記成做完
+async function nextArchive(env, st) {
+  st.arch ||= [];
+  for (const [y, id] of ARCH_LF) {
+    const kind = "arch_lf_" + y;
+    if (!st.arch.includes(kind)) return { kind, version: "arch", url: CAA(id), parse: true, downloaded: false, parser: "loadfactor", year: y };
+  }
+  for (const [m, id] of ARCH_RT) {
+    const kind = "arch_rt_" + m;
+    if (st.arch.includes(kind)) continue;
+    if (await env.SITE.head(`data/flights/routes/${m}.csv`)) { st.arch.push(kind); continue; }
+    return { kind, version: "arch", url: CAA(id), parse: true, downloaded: false, parser: "routes", period: m };
+  }
+  return null;
+}
 
 function splitCSVLine(line) {
   const out = []; let cur = "", q = false;
@@ -70,6 +96,7 @@ export async function updateFlights(env, read) {
     // 同一步連續失敗（例如超過 CPU 被中斷）5 次就放棄這個檔案，等下個月新版，不要一直卡住
     if ((pj.tries || 0) >= 5) {
       st.queue = st.queue.filter((q) => q !== pj);
+      if (pj.parser) st.arch = [...new Set([...(st.arch || []), pj.kind])];  // 舊檔：放棄這個月，不再重試
       await env.SITE.put(STATE, JSON.stringify(st));
       throw new Error(`民航局 ${pj.kind}：整理一直失敗，先放棄（網站沿用舊資料）`);
     }
@@ -77,9 +104,20 @@ export async function updateFlights(env, read) {
     await env.SITE.put(STATE, JSON.stringify(st));
     const msg = pj.inflated ? await finish(env, read, pj) : await step(env, pj);
     pj.tries = 0;
-    if (pj.finished) { st.queue = st.queue.filter((q) => q !== pj); st.done = [...new Set([...(st.done || []), pj.kind])]; }
+    if (pj.finished) {
+      st.queue = st.queue.filter((q) => q !== pj);
+      if (pj.parser) st.arch = [...new Set([...(st.arch || []), pj.kind])];
+      else st.done = [...new Set([...(st.done || []), pj.kind])];
+    }
     await env.SITE.put(STATE, JSON.stringify(st));
     return msg;
+  }
+  // 沒別的事：補一個舊年度檔（一次一個）
+  const next = await nextArchive(env, st);
+  if (next) {
+    st.queue = [...(st.queue || []), next];
+    await env.SITE.put(STATE, JSON.stringify(st));
+    return `民航局舊檔：接著補 ${next.kind}`;
   }
   return "民航局：沒有要做的事";
 }
@@ -106,9 +144,11 @@ async function step(env, job) {
   const { items, rest } = scan(new TextDecoder().decode(bytes.subarray(0, cut)));
   const n = job.parts || 0;
   let part = items;
-  if (!(job.kind in FIELDS)) { part = []; job.rs ||= {}; feedRoutes(job.rs, items, r.done, part); }  // 航線表很大：邊解邊整理
+  if (!((job.parser || job.kind) in FIELDS)) { part = []; job.rs ||= {}; feedRoutes(job.rs, items, r.done, part); }  // 航線表很大：邊解邊整理
+  // 航線表後面的表用不到：讀到下一個表就停，不用整個檔解完
+  const done = r.done || !!(job.rs && job.rs.stop);
   const puts = [env.SITE.put(W(job.kind) + `p${n}.json`, JSON.stringify(part))];
-  if (!r.done) {
+  if (!done) {
     const re = new TextEncoder().encode(rest), tail = bytes.subarray(cut);
     const c2 = new Uint8Array(re.length + tail.length);
     c2.set(re); c2.set(tail, re.length);
@@ -117,8 +157,8 @@ async function step(env, job) {
   }
   await Promise.all(puts);
   job.parts = n + 1; job.pos = r.pos; job.out = (job.out || 0) + r.out.length;
-  if (r.done) job.inflated = true;
-  return `民航局 ${job.kind}：解開第 ${n + 1} 段（共 ${job.out} bytes${r.done ? "，解完了" : ""}）`;
+  if (done) job.inflated = true;
+  return `民航局 ${job.kind}：解開第 ${n + 1} 段（共 ${job.out} bytes${done ? "，解完了" : ""}）`;
 }
 
 // 全部解完：照分頁整理成網站用的 CSV，併進舊資料
@@ -126,22 +166,30 @@ async function finish(env, read, job) {
   const parts = await Promise.all(Array.from({ length: job.parts }, (_, i) => env.SITE.get(W(job.kind) + `p${i}.json`).then((o) => (o ? o.text() : null))));
   if (parts.some((p) => p === null)) { Object.assign(job, { pos: null, parts: 0, out: 0, inflated: false, rs: null }); return `民航局 ${job.kind}：分段不見了，重解`; }
   const puts = [];
-  if (job.kind in FIELDS) {
+  const kind = job.parser || job.kind;
+  if (kind in FIELDS) {
     const sheets = new Map();
     let rows = null;
     for (const p of parts) for (const x of JSON.parse(p)) {
       if (typeof x === "string") { rows = []; sheets.set(x, rows); } else if (rows) rows.push(x);
     }
-    const res = parse(job.kind, sheets);
+    let res = parse(kind, sheets);
+    if (job.year) res = res.filter((r) => r.month.startsWith(job.year + "-"));  // 舊年度檔：只收檔案該有的那一年
     if (res.length < 10) throw new Error(`民航局 ${job.kind}：整理結果太少，保留舊資料`);
-    const [fields, key] = FIELDS[job.kind];
-    puts.push([`data/flights/${job.kind}.csv`, mergeCSV(await read(`data/flights/${job.kind}.csv`), res, fields, key), "text/csv; charset=utf-8"]);
+    const [fields, key] = FIELDS[kind];
+    puts.push([`data/flights/${kind}.csv`, mergeCSV(await read(`data/flights/${kind}.csv`), res, fields, key), "text/csv; charset=utf-8"]);
   } else {
     const periods = new Map();
     for (const p of parts) for (const [k, line] of JSON.parse(p)) { if (!periods.has(k)) periods.set(k, []); periods.get(k).push(line); }
-    if (!periods.size) throw new Error(`民航局 ${job.kind}：找不到航線資料，保留舊資料`);
+    if (job.period) for (const k of [...periods.keys()]) if (k !== job.period) periods.delete(k);  // 舊月份檔：年月要對
+    if (!periods.size) {
+      if (!job.period) throw new Error(`民航局 ${job.kind}：找不到航線資料，保留舊資料`);
+      await cleanup(env, job);
+      return `民航局 ${job.kind}：檔案裡的年月對不上，不用這個檔`;
+    }
     const head = ROUTE_FIELDS.join(",") + "\r\n";
     for (const [p, ls] of periods) puts.push([`data/flights/routes/${p}.csv`, head + ls.join("\r\n") + "\r\n", "text/csv; charset=utf-8"]);
+    puts.push([ROUTES_INDEX, await routesIndex(env, read, [...periods.keys()]), "application/json"]);
     const through = Object.entries((job.rs && job.rs.through) || {});
     if (through.length) {
       const t = await read("data/flights/routes/ytd.json");
@@ -150,13 +198,35 @@ async function finish(env, read, job) {
       puts.push(["data/flights/routes/ytd.json", JSON.stringify(old, null, 1) + "\n", "application/json"]);
     }
   }
-  const st = await read("data/flights/source.json");
-  const seen = st ? JSON.parse(st) : {};
-  seen[job.kind] = job.version;
-  puts.push(["data/flights/source.json", JSON.stringify(seen, null, 1) + "\n", "application/json"]);
+  if (!job.parser) {  // 舊年度檔不記進 source.json（那是每天檢查的 5 個檔）
+    const st = await read("data/flights/source.json");
+    const seen = st ? JSON.parse(st) : {};
+    seen[job.kind] = job.version;
+    puts.push(["data/flights/source.json", JSON.stringify(seen, null, 1) + "\n", "application/json"]);
+  }
   await Promise.all(puts.map(([k, v, ct]) => env.SITE.put(k, v, { httpMetadata: { contentType: ct } })));
+  await cleanup(env, job);
+  return `民航局 ${job.kind} ${job.version}：網站資料已更新（${puts.length} 個檔案）`;
+}
+async function cleanup(env, job) {
   const old = await env.SITE.list({ prefix: W(job.kind) });
   if (old.objects.length) await env.SITE.delete(old.objects.map((o) => o.key));
+  if (job.parser) await env.SITE.delete(`data/flights/raw/${job.kind}.ods`);  // 舊年度檔的原檔用完就刪
   job.finished = true;
-  return `民航局 ${job.kind} ${job.version}：網站資料已更新（${puts.length} 個檔案）`;
+}
+// 航線檔月份清單：第一次建立時把 R2 裡已經有的月份都列進去
+async function routesIndex(env, read, add) {
+  const t = await read(ROUTES_INDEX);
+  let months = t ? JSON.parse(t).months : null;
+  if (!months) {
+    months = [];
+    let cur;
+    do {
+      const l = await env.SITE.list({ prefix: "data/flights/routes/", cursor: cur });
+      for (const o of l.objects) { const m = o.key.match(/routes\/(\d{4}-\d{2})\.csv$/); if (m) months.push(m[1]); }
+      cur = l.truncated ? l.cursor : undefined;
+    } while (cur);
+  }
+  months = [...new Set([...months, ...add.filter((k) => /^\d{4}-\d{2}$/.test(k))])].sort();
+  return JSON.stringify({ months }) + "\n";
 }
