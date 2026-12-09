@@ -156,7 +156,7 @@ function head(md) {
 }
 function kcard(title, x, old, oldLabel) {
   const lf = lfOf(x[2], x[1]), lo = old ? lfOf(old[2], old[1]) : null;
-  const d = lo === null ? null : +f1(lf) - +f1(lo);
+  const d = lo === null ? null : +f1(lf - lo);  // 照 V4：用原始載客率相減（例：83.37−79.63＝3.7）
   const dl = d === null ? "" : `<b class="${up(d)}">${pp(d)}</b><span>${tr(`比 ${oldLabel} ${f1(lo)}%`, `vs ${f1(lo)}% in ${oldLabel}`, `${oldLabel}は ${f1(lo)}%`, `${oldLabel} ${f1(lo)}% 대비`)}</span>`;
   const st = [[tr("旅客", "Passengers", "旅客数", "여객 수"), big(x[2]), uPax()], [tr("座位", "Seats", "座席数", "좌석 수"), big(x[1]), uSeat()],
     [tr("航班", "Flights", "便数", "편수"), grp(x[0]), tr("班", "", "便", "편")]];
@@ -247,7 +247,7 @@ export function three(md, ui) {
     [tr("座位數", "Seats", "座席数", "좌석 수"), `${big(n.se)}<i>${uSeat()}</i>`, dd(n.se, o.se, (a, b) => pc((a / b - 1) * 100)),
       miniBars(t.map((x) => (LG === "en" ? x.se / 1e6 : x.se / 1e4)), labs, (v) => (LG === "en" ? v.toFixed(2) : f1(v)), fmtT)],
     [tr("載客率", "Load factor", "搭乗率", "탑승률"), lfs[2] === null ? "—" : `${f1(lfs[2])}%`,
-      lfs[2] !== null && lfs[1] !== null ? `<b class="${up(+f1(lfs[2]) - +f1(lfs[1]))}">${pp(+f1(lfs[2]) - +f1(lfs[1]))}</b>` : "", miniLine(lfs, labs)],
+      lfs[2] !== null && lfs[1] !== null ? `<b class="${up(+f1(lfs[2] - lfs[1]))}">${pp(+f1(lfs[2] - lfs[1]))}</b>` : "", miniLine(lfs, labs)],
   ];
   return `<section class="fl-box" id="fl-three"><div class="fl-bh"><div><h2>${tr("近三年航網與載客率", `Network and load factor${op(", last three years")}`, "直近3年の路線網と搭乗率", "최근 3년 노선망과 탑승률")}</h2>`
     + `<p class="fl-meta">${tr(`${yy(ks[0])}～${yy(md.m)} 年・各年 ${mo(md.m)} 月同期比較${op("・入出境合計")}`, `${MON[mo(md.m) - 1]} ${yy(ks[0])}–${yy(md.m)} · same month each year${op(" · arrivals + departures")}`,
@@ -267,13 +267,14 @@ function airports(md) {
   const top = rows.length ? rows[0][1].p : 1;
   const step = niceStep(top / 1, [1, 1.2, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9, 10]);
   const wanAx = LG === "en" ? `${fmtT(step / 1e6)}M` : `${fmtT(step / 1e4)} ${uPax()}`;
+  const lg = (a, b) => `<span class="lg">${a}</span><span class="sh">${b}</span>`;  // 中文很窄的手機用短的說法
   let s = `<section class="fl-box"><div class="fl-bh"><div><h2>${tr("台灣機場比較", "Taiwan airports compared", "台湾の空港比較", "대만 공항 비교")}</h2>`
     + `<p class="fl-meta">${tr(`${ymL(m)}${op("・國際及兩岸定期航班")}・入出境合計`, `${ymL(m)}${op(" · scheduled international and mainland China flights")} · arrivals + departures`, `${ymL(m)}${op("・国際線・中国大陸線の定期便")}・到着＋出発`, `${ymL(m)}${op(" · 국제선·중국 본토 노선 정기편")} · 도착+출발`)}</p></div></div>`
     + `<table class="fl-tb"><thead><tr><th>${tr("台灣機場", "Airport", "空港", "공항")}</th><th class="br">${tr("旅客量", "Passengers", "旅客数", "여객 수")}</th>`
-    + `<th>${tr("旅客人次", "Passengers", "旅客数", "여객 수")}<small class="ps">${tr("（比去年同月）", " (vs a year ago)", "（前年同月比）", "(전년 동월 대비)")}</small></th><th class="yc">${tr("比去年同月", "vs a year ago", "前年同月比", "전년 동월 대비")}</th>`
+    + `<th>${tr("旅客人次", "Passengers", "旅客数", "여객 수")}<small class="ps">${tr("（比去年同月）", " (vs a year ago)", "（前年同月比）", "(전년 동월 대비)")}</small></th><th class="yc">${lg(tr("比去年同月", "vs a year ago", "前年同月比", "전년 동월 대비"), tr("比去年", "YoY", "前年比", "전년 대비"))}</th>`
     + `<th class="lf">${tr("載客率", "Load factor", "搭乗率", "탑승률")}</th><th class="nf">${tr("航班數", "Flights", "便数", "편수")}</th></tr></thead><tbody>`;
   for (const [c, x, o] of rows) {
-    const y = o.p ? `<span class="${up(+f1((x.p / o.p - 1) * 100))}">${pc((x.p / o.p - 1) * 100)}</span>` : `<span class="mu">${tr("去年無航班", "no flights a year ago", "前年は運航なし", "작년 운항 없음")}</span>`;
+    const y = o.p ? `<span class="${up(+f1((x.p / o.p - 1) * 100))}">${pc((x.p / o.p - 1) * 100)}</span>` : `<span class="mu">${lg(tr("去年無航班", "no flights a year ago", "前年は運航なし", "작년 운항 없음"), tr("去年無", "new", "前年なし", "작년 없음"))}</span>`;
     const lf = f1(lfOf(x.p, x.se));
     // 手機：載客率、航班數收到機場名稱下面一行；比去年放在旅客人次下面
     const rs = tr(`載客率 ${lf}%・${grp(x.f)} 班`, `${lf}% full · ${grp(x.f)} flights`, `搭乗率 ${lf}%・${grp(x.f)}便`, `탑승률 ${lf}% · ${grp(x.f)}편`);
@@ -298,7 +299,7 @@ function airports(md) {
   const per = AP_ORDER.map((c) => [c, total(md, m, c).ds.size]).filter(([, k]) => k).sort((a, b) => b[1] - a[1]);
   const routes = per.reduce((t, [, k]) => t + k, 0);
   // 機場名稱那一欄的寬度（英文名稱長）：電腦有代碼、手機不放代碼
-  const dwn = Math.max(...per.map(([c]) => tw(TN.ap[c] || c, 1)), 2) + 0.3, dw = Math.max(...per.map(([c]) => tw(TN.ap[c] || c, 1) + tw(c, 0.82)), 2) + 0.7;
+  const dwn = Math.max(...per.map(([c]) => tw(TN.ap[c] || c, 1)), 2) + 0.3, dw = Math.max(6.2, ...per.map(([c]) => tw(TN.ap[c] || c, 1) + tw(c, 0.82) + 0.7));
   s += `<section class="fl-box"><div class="fl-bh"><div><h2>${tr("各機場可直飛航點", "Direct destinations by airport", "空港別の直行便就航地", "공항별 직항 취항지")}</h2>`
     + `<p class="fl-meta">${tr(`${ymL(m)}・當月有班次`, `${ymL(m)} · flights operated that month`, `${ymL(m)}・当月に運航あり`, `${ymL(m)} · 해당 월 운항`)}</p></div></div>`
     + `<div class="fl-dir"><div><b>${grp(all.ds.size)}</b><span>${tr("個海外航點", "destinations", "就航地", "개 취항지")}</span></div><div><b>${grp(routes)}</b><span>${tr("條直飛航線", "direct routes", "直行路線", "개 직항 노선")}</span></div></div><ul class="fl-dl2" style="--dw:${dw.toFixed(1)}em;--dwn:${dwn.toFixed(1)}em">`
@@ -318,7 +319,7 @@ function scatter(md, top, avg) {
   const lfs = ks.map((x) => x[2]).concat([avg]);
   const lo = Math.floor((Math.min(...lfs) - 1) / 5) * 5, hi = Math.ceil((Math.max(...lfs) + 1) / 5) * 5;
   return [false, true].map((nar) => {
-    const [W, H, L, R, T, B, fs] = nar ? [360, 300, 34, 8, 10, 34, 12] : [860, 330, 40, 16, 12, 36, 13];
+    const [W, H, L, R, T, B, fs] = nar ? [360, 303, 34, 8, 10, 37, 12] : [860, 333, 40, 16, 12, 39, 13];  // 底下多 3px：網站字型（Noto Sans）時刻度和「旅客人次（萬）」不擠
     const stx = niceStep(maxX / (nar ? 3 : 6), [1, 2, 2.5, 5, 10]), xmax = Math.ceil(maxX / stx - 1e-9) * stx;
     const pw = W - L - R, ph = H - T - B, X = (v) => L + v / xmax * pw, Y = (v) => T + ph - (v - lo) / (hi - lo) * ph;
     const sty = nar || hi - lo > 40 ? 10 : 5;
@@ -337,7 +338,8 @@ function scatter(md, top, avg) {
     const hit = (b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
     for (const [nm, x, y] of pts) {
       const t = TN.d[nm] || nm, w = tw(t, fs);
-      const cands = [["start", 9, 4], ["end", -9, 4], ["middle", 0, -10], ["middle", 0, 18], ["start", 7, -8], ["end", -7, -8], ["start", 7, 16], ["end", -7, 16]];
+      let cands = [["start", 9, 4], ["end", -9, 4], ["middle", 0, -10], ["middle", 0, 18], ["start", 7, -8], ["end", -7, -8], ["start", 7, 16], ["end", -7, 16]];
+      if (x > L + pw * 0.8) cands = [["end", -9, 18], ["end", -9, 4]].concat(cands);  // 最右邊的點（香港）名字放左下，照 V4
       let pick = cands[0];
       for (const c of cands) {
         const x0 = c[0] === "start" ? x + c[1] : c[0] === "end" ? x + c[1] - w : x - w / 2, b = [x0 - 2, y + c[2] - fs, x0 + w + 2, y + c[2] + 3];
@@ -397,7 +399,7 @@ export function rank(md, key, ui) {
   let s = `<section class="fl-box" id="${key === 1 ? "fl-rkd" : "fl-rka"}"><div class="fl-bh"><div><h2>${head}</h2><p class="fl-meta">${tr(`${ymL(md.m)}${op("・全台")}・括號為比去年同月`, `${ymL(md.m)} · ${op("all airports · change on a year ago in brackets")}${opn("YoY change in brackets")}`, `${ymL(md.m)}${op("・全空港")}・（ ）内は前年同月比`, `${ymL(md.m)}${op(" · 전체 공항")} · 괄호는 전년 동월 대비`)}</p></div>`;
   if (key === 1) s += `<span class="fl-tabs" role="group">${[["pax", tr("旅客最多", "Busiest", "旅客数", "여객 수")], ["hi", tr("最滿", "Fullest", "搭乗率高", "탑승률 높음")], ["lo", tr("最空", "Emptiest", "搭乗率低", "탑승률 낮음")]]
     .map(([k, t]) => `<button type="button" data-tab="${k}"${k === tab ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}>${t}</button>`).join("")}</span>`;
-  s += `</div><table class="fl-rk"><thead><tr><th class="rn">#</th><th>${key === 1 ? tr("航點", "Destination", "就航地", "취항지") : tr("航空公司", "Airline", "航空会社", "항공사")}</th>`
+  s += `</div><table class="fl-rk${open ? " all" : ""}"><thead><tr><th class="rn">#</th><th>${key === 1 ? tr("航點", "Destination", "就航地", "취항지") : tr("航空公司", "Airline", "航空会社", "항공사")}</th>`
     + `<th>${tr("旅客人次", "Passengers", "旅客数", "여객 수")}<small>${tr("（年增減）", "(YoY)", "（前年比）", "(전년 대비)")}</small></th><th class="se">${tr("座位數", "Seats", "座席数", "좌석 수")}<small>${tr("（年增減）", "(YoY)", "（前年比）", "(전년 대비)")}</small></th>`
     + `<th class="lf">${tr("載客率", "Load factor", "搭乗率", "탑승률")}</th><th class="nf">${key === 1 ? tr("航班", "Flights", "便数", "편수") : tr("航點", "Destinations", "就航地数", "취항지 수")}</th></tr></thead><tbody>`;
   rows.forEach(([nm, x, o], i) => {
@@ -409,7 +411,7 @@ export function rank(md, key, ui) {
       + `<td class="se">${grp(x.se)}${yo(x.se, o && o.se)}</td><td class="lf">${lf}%</td><td class="nf">${nf}</td></tr>`;
   });
   const n = rows.length;
-  const more = key === 1 ? tr(`查看全部 ${n} 個航點`, `See all ${n} destinations`, `全${n}就航地を見る`, `전체 ${n}개 취항지 보기`) : tr(`查看全部 ${n} 家航空公司`, `See all ${n} airlines`, `全${n}社を見る`, `전체 ${n}개 항공사 보기`);
+  const more = key === 1 ? tr(`查看全部 ${n} 個航點`, `See all ${n} destinations`, `全${n}就航地を見る`, `전체 ${n}개 취항지 보기`) : tr("查看全部航空公司", "See all airlines", "全航空会社を見る", "전체 항공사 보기");  // 照 V4：航空公司不寫家數
   const less = tr("只看前 8 名", "Show top 8", "上位8位だけ表示", "상위 8위만 보기");
   const left = tr("顯示前 8 名", "Top 8 shown", "上位8位を表示", "상위 8위 표시") + (tab !== "pax" ? tr("・座位 1 萬席以上", " · 10,000+ seats", "・座席1万席以上", " · 좌석 1만 석 이상") : "");
   s += `</tbody></table><div class="fl-ft"><span class="mu">${open ? tr(`共 ${n} ${key === 1 ? "個航點" : "家航空公司"}`, `All ${n} ${key === 1 ? "destinations" : "airlines"}`, `全${n}${key === 1 ? "就航地" : "社"}`, `전체 ${n}${key === 1 ? "개 취항지" : "개 항공사"}`) : left}</span>`
@@ -418,10 +420,10 @@ export function rank(md, key, ui) {
 }
 
 const FOOT = () => tr(
-  "<div>資料來源：交通部民用航空局「民航運輸統計」開放資料。數字為國際及兩岸定期航班。每天檢查一次，民航局通常在次月月底公布上個月數字。</div><div>載客率＝旅客人次 ÷ 座位數・各年比較都用同一個月份</div><div>本站為個人經營，非政府網站；所有數據皆來自政府開放資料。</div>",
-  "<div>Source: Civil Aeronautics Administration (CAA), Ministry of Transportation and Communications, civil aviation statistics (open data). Figures cover scheduled international and mainland China flights. Checked daily; the CAA usually publishes each month's figures near the end of the following month.</div><div>Load factor = passengers ÷ seats · each year is compared for the same month</div><div>An independent site, not affiliated with the government. All figures come from government open data.</div>",
-  "<div>出典：交通部民用航空局「民航運輸統計」オープンデータ。数値は国際線・中国大陸線の定期便です。毎日確認しており、民用航空局は通常、翌月末に前月分を発表します。</div><div>搭乗率＝旅客数 ÷ 座席数・各年とも同じ月で比較</div><div>本サイトは個人が運営する非公式サイトで、政府とは関係ありません。数値はすべて政府のオープンデータによるものです。</div>",
-  "<div>출처: 교통부 민용항공국 「민항운수통계」 공공데이터. 수치는 국제선·중국 본토 노선 정기편입니다. 매일 확인하며, 민용항공국은 보통 다음 달 말에 전월분을 발표합니다.</div><div>탑승률 = 여객 수 ÷ 좌석 수 · 각 연도는 같은 달끼리 비교</div><div>이 사이트는 개인이 운영하는 비공식 사이트로, 정부와 관계가 없습니다. 모든 수치는 정부 공공데이터에서 가져왔습니다.</div>");
+  "<div>資料來源：交通部民用航空局「民航運輸統計」開放資料（國際及兩岸定期航班）。每天檢查一次。</div><div>載客率＝旅客人次 ÷ 座位數・各年比較都用同一個月份</div><div>本站為個人經營，非政府網站；所有數據皆來自政府開放資料。</div>",
+  "<div>Source: Civil Aeronautics Administration (CAA), Ministry of Transportation and Communications, civil aviation statistics, open data (scheduled international and mainland China flights). Checked daily.</div><div>Load factor = passengers ÷ seats · each year is compared for the same month</div><div>An independent site, not affiliated with the government. All figures come from government open data.</div>",
+  "<div>出典：交通部民用航空局「民航運輸統計」オープンデータ（国際線・中国大陸線の定期便）。毎日確認しています。</div><div>搭乗率＝旅客数 ÷ 座席数・各年とも同じ月で比較</div><div>本サイトは個人が運営する非公式サイトで、政府とは関係ありません。数値はすべて政府のオープンデータによるものです。</div>",
+  "<div>출처: 교통부 민용항공국 「민항운수통계」 공공데이터(국제선·중국 본토 노선 정기편). 매일 확인합니다.</div><div>탑승률 = 여객 수 ÷ 좌석 수 · 각 연도는 같은 달끼리 비교</div><div>이 사이트는 개인이 운영하는 비공식 사이트로, 정부와 관계가 없습니다. 모든 수치는 정부 공공데이터에서 가져왔습니다.</div>");
 
 export const UI0 = { ap: "ALL", d: -1, a: -1, tab: "pax", allD: false, allA: false };
 export function body(md, ui = UI0) {  // .wrap 裡面全部

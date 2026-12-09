@@ -8,7 +8,9 @@ export const CSS = `<style>
 .wrap.fl { max-width:1840px; padding-inline:max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
 .fl [hidden] { display:none !important; }
 .fl .opn { display:none; }
-@media (max-width:599.98px) { .fl .op { display:none; } .fl .opn { display:inline; } }
+/* 中文以外（英日韓字比較長）的手機版另外處理，前面都加 html:not([lang^="zh"]) */
+@media (max-width:599.98px) { html:not([lang^="zh"]) .fl .op { display:none; } html:not([lang^="zh"]) .fl .opn { display:inline; } }
+@media (max-width:374.98px) { .fl .op { display:none; } .fl .opn { display:inline; } }
 .fl .mu { color:var(--muted); } .fl .up { color:var(--fup); } .fl .down { color:var(--fdown); }
 .fl select { appearance:none; -webkit-appearance:none; font:inherit; color:var(--fg); background:transparent; border:0; margin:0; cursor:pointer; min-width:0; }
 .fl .fl-s { position:relative; display:flex; min-width:0; flex:1 1 auto; }
@@ -43,15 +45,19 @@ export const CSS = `<style>
 .fl-st dd { margin:2px 0 0; white-space:nowrap; } .fl-st dd b { font-size:26px; font-weight:700; } .fl-st dd i { font-style:normal; font-size:13px; color:var(--muted); margin-left:3px; }
 .fl-io { margin:10px 0 0; font-size:13px; color:var(--muted); white-space:nowrap; } .fl-io b { color:var(--fg); font-weight:500; }
 /* 卡片窄的時候兩張都改成上下排，兩張高度才一樣 */
-@container (max-width:519.98px) { .fl-st dd b { font-size:22px; } .fl-st dd i { display:block; margin:0; } .fl-main { display:block; } .fl-dl { text-align:left; margin-top:6px; } .fl-dl b { display:inline; font-size:16px; margin-right:6px; } }
+/* 中文字比較短：卡片 445 以下（電腦 900–1010 寬）數字縮小、單位放數字下面，不然會壓到分隔線 */
+@media (min-width:560px) { @container (max-width:444.98px) { html[lang^="zh"] .fl-st dd b { font-size:22px; } html[lang^="zh"] .fl-st dd i { display:block; margin:0; } } }
+@media (min-width:560px) { @container (max-width:519.98px) { html:not([lang^="zh"]) .fl-st dd b { font-size:22px; } html:not([lang^="zh"]) .fl-st dd i { display:block; margin:0; } html:not([lang^="zh"]) .fl-main { display:block; } html:not([lang^="zh"]) .fl-dl { text-align:left; margin-top:6px; } html:not([lang^="zh"]) .fl-dl b { display:inline; font-size:16px; margin-right:6px; } } }
 @media (max-width:559.98px) {
   .fl-card { padding:12px 14px 10px; }
   .fl-main { display:block; } .fl-dl { text-align:left; margin-top:6px; } .fl-dl b { display:inline; font-size:16px; margin-right:6px; }
   .fl-lf b { font-size:44px; } .fl-lf small { font-size:20px; }
   .fl-st > div { padding:0 8px; } .fl-st dd b { font-size:19px; } .fl-st dd i { display:block; font-size:11.5px; margin:0; }
 }
-@media (max-width:374.98px) { .fl-dl b { display:block !important; margin:0 !important; } .fl-io { font-size:12px; } }
+@media (max-width:374.98px) { .fl-dl b { display:block !important; margin:0 !important; } html:not([lang^="zh"]) .fl-io { font-size:12px; } }
 @media (max-width:359.98px) { .fl-st dd b { font-size:16px; } }
+/* 中文：放得下的寬度（414 以上）單位跟在數字後面；更窄會碰到分隔線，才放到數字下面 */
+@media (min-width:414px) and (max-width:559.98px) { html[lang^="zh"] .fl-st dd i { display:inline; margin-left:2px; } }
 /* 區塊 */
 .fl-box { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px 20px 14px; margin-top:16px; min-width:0; display:flex; flex-direction:column; }
 .fl-bh { display:flex; justify-content:space-between; align-items:baseline; gap:4px 16px; flex-wrap:wrap; }
@@ -88,8 +94,8 @@ export const CSS = `<style>
 .fl-row { display:grid; grid-template-columns:minmax(0, 1.55fr) minmax(0, 1fr); gap:16px; }
 .fl-row.eq { grid-template-columns:repeat(2, minmax(0, 1fr)); }
 .fl-row > .fl-box { margin-top:16px; }
-@media (max-width:1199.98px) { .fl-row { grid-template-columns:minmax(0, 1fr); gap:0; } }
-@media (max-width:1359.98px) { .fl-row.eq { grid-template-columns:minmax(0, 1fr); gap:0; } }  /* 兩個排行並排要夠寬：日文、英文的航空公司名稱長 */
+@media (max-width:1199.98px) { .fl-row, .fl-row.eq { grid-template-columns:minmax(0, 1fr); gap:0; } }
+@media (max-width:1359.98px) { html:not([lang^="zh"]) .fl-row.eq { grid-template-columns:minmax(0, 1fr); gap:0; } }  /* 兩個排行並排要夠寬：日文、英文的航空公司名稱長 */
 /* 機場比較表 */
 .fl-tb { width:100%; border-collapse:collapse; font-size:14px; margin-top:12px; }
 .fl-tb th, .fl-tb td { padding:8px 8px; white-space:nowrap; text-align:right; border-top:1px solid var(--line); }
@@ -101,19 +107,22 @@ export const CSS = `<style>
 .fl-tb td b { font-weight:700; }
 .fl-tb tr.ax td { border-top:0; padding-top:2px; font-size:12px; color:var(--muted); }
 .fl-tb tr.ax .ax { display:flex; justify-content:space-between; }
-.fl-tb .rs, .fl-tb .yy, .fl-tb .ps { display:none; }
+.fl-tb .rs, .fl-tb .yy, .fl-tb .ps, .fl-tb .sh { display:none; }
 @media (max-width:719.98px) { .fl-tb .br, .fl-tb tr.ax { display:none; } }
-/* 手機：每一列兩行（機場＋載客率、航班數；旅客人次＋比去年同月） */
+@media (max-width:559.98px) { .fl-tb { font-size:13px; } .fl-tb th, .fl-tb td { padding:7px 4px; } .fl-tb thead th { font-size:12px; } .fl-tb .c { display:none; } }
+@media (max-width:339.98px) { html[lang^="zh"] .fl-tb { font-size:12px; } html[lang^="zh"] .fl-tb thead th { font-size:11.5px; } }
+@media (max-width:374.98px) { .fl-tb { font-size:12.5px; } .fl-tb th, .fl-tb td { padding:7px 2px !important; } .fl-tb .lg { display:none; } .fl-tb .sh { display:inline !important; } }
+/* 英日韓手機：每一列兩行（機場＋載客率、航班數；旅客人次＋比去年同月） */
 @media (max-width:599.98px) {
-  .fl-tb, .fl-tb thead, .fl-tb tbody { display:block; font-size:13px; }
-  .fl-tb tr { display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:10px; align-items:baseline; border-top:1px solid var(--line); padding:8px 4px; }
-  .fl-tb thead tr { background:var(--chip); border-top:0; padding:7px 4px; }
-  .fl-tb th, .fl-tb td { padding:0 !important; border:0; }
-  .fl-tb thead th { font-size:12px; }
-  .fl-tb .c, .fl-tb .yc, .fl-tb .lf, .fl-tb .nf { display:none; }
-  .fl-tb .rs { display:block; font-size:12px; color:var(--muted); margin-top:3px; }
-  .fl-tb .yy { display:block; margin-top:3px; font-size:12px; }
-  .fl-tb .ps { display:inline; font-size:inherit; }
+  html:not([lang^="zh"]) .fl-tb, html:not([lang^="zh"]) .fl-tb thead, html:not([lang^="zh"]) .fl-tb tbody { display:block; font-size:13px; }
+  html:not([lang^="zh"]) .fl-tb tr { display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:10px; align-items:baseline; border-top:1px solid var(--line); padding:8px 4px; }
+  html:not([lang^="zh"]) .fl-tb thead tr { background:var(--chip); border-top:0; padding:7px 4px; }
+  html:not([lang^="zh"]) .fl-tb th, html:not([lang^="zh"]) .fl-tb td { padding:0 !important; border:0; }
+  html:not([lang^="zh"]) .fl-tb thead th { font-size:12px; }
+  html:not([lang^="zh"]) .fl-tb .c, html:not([lang^="zh"]) .fl-tb .yc, html:not([lang^="zh"]) .fl-tb .lf, html:not([lang^="zh"]) .fl-tb .nf { display:none; }
+  html:not([lang^="zh"]) .fl-tb .rs { display:block; font-size:12px; color:var(--muted); margin-top:3px; }
+  html:not([lang^="zh"]) .fl-tb .yy { display:block; margin-top:3px; font-size:12px; }
+  html:not([lang^="zh"]) .fl-tb .ps { display:inline; font-size:inherit; }
 }
 /* 可直飛航點 */
 .fl-dir { display:flex; gap:0; margin-top:12px; }
@@ -124,8 +133,8 @@ export const CSS = `<style>
 .fl-dl2 .c { font-size:11.5px; color:var(--muted); margin-left:5px; }
 .fl-dl2 .bar { height:10px; background:var(--chip); border-radius:5px; overflow:hidden; } .fl-dl2 .bar i { display:block; height:100%; background:var(--fa); border-radius:5px; }
 .fl-dl2 b { text-align:right; }
-@media (max-width:559.98px) { .fl-dl2 li { grid-template-columns:var(--dwn, 5em) minmax(0, 1fr) 2.4em; } .fl-dl2 .c { display:none; } }
-@media (max-width:374.98px) { .fl-dir > div { padding:0 10px; } .fl-dir b { font-size:24px; } .fl-dir span { display:block; font-size:12px; margin:0; } }
+@media (max-width:559.98px) { html:not([lang^="zh"]) .fl-dl2 li { grid-template-columns:var(--dwn, 5em) minmax(0, 1fr) 2.4em; } html:not([lang^="zh"]) .fl-dl2 .c { display:none; } }
+@media (max-width:374.98px) { .fl-dir > div { padding:0 10px; } .fl-dir b { font-size:24px; } .fl-dir span { font-size:12px; margin-left:4px; } html:not([lang^="zh"]) .fl-dir span { display:block; margin:0; } }
 /* 散布圖 */
 .fl-cq { container-type:inline-size; flex:1; display:flex; flex-direction:column; justify-content:center; }
 .fl-sc { display:none; width:100%; height:auto; margin-top:8px; overflow:visible; }
@@ -172,24 +181,29 @@ export const CSS = `<style>
 .fl-more { font:inherit; font-size:13px; font-weight:700; color:var(--fad); background:none; border:0; padding:0; cursor:pointer; }
 .fl-more:hover { text-decoration:underline; }
 .fl-rk .rs { display:none; }
-@media (max-width:1599.98px) { .fl-rk th, .fl-rk td { padding:9px 6px; } }
-/* 手機：每一列兩行（名稱＋載客率、航班；旅客人次＋年增減），座位數收起來 */
+@media (max-width:559.98px) { .fl-rk { font-size:13px; } .fl-rk th, .fl-rk td { padding:8px 4px; } .fl-rk thead th { font-size:12px; } .fl-rk .se { display:none; } .fl-rk .yo { font-size:11.5px; } .fl-rk th small { display:none; } }
+@media (max-width:374.98px) { .fl-rk .yo { display:block; margin:0; } }
+@media (max-width:599.98px) { .fl-rk .se { display:none; } }  /* 560–600 也收起座位數，不然航班欄會超出 */
+/* 中文手機「查看全部」：名稱較長（曼谷蘇凡納布）、名次三位數，年增減改放數字下面 */
+@media (max-width:419.98px) { html[lang^="zh"] .fl-rk.all .yo { display:block; margin:0; } }
+@media (max-width:374.98px) { html[lang^="zh"] .fl-rk.all { font-size:12px; } html[lang^="zh"] .fl-rk.all th, html[lang^="zh"] .fl-rk.all td { padding:8px 3px; } html[lang^="zh"] .fl-rk.all .rn { padding-right:0; } }
+@media (max-width:1599.98px) { html:not([lang^="zh"]) .fl-rk th, html:not([lang^="zh"]) .fl-rk td { padding:9px 6px; } }
+/* 英日韓手機：每一列兩行（名稱＋載客率、航班；旅客人次＋年增減），座位數收起來 */
 @media (max-width:719.98px) {
-  .fl-rk, .fl-rk thead, .fl-rk tbody { display:block; }
-  .fl-rk tr { display:grid; grid-template-columns:1.6em minmax(0, 1fr) auto; grid-template-areas:"r n p" ". s p"; column-gap:10px; align-items:baseline; border-top:1px solid var(--line); padding:8px 4px; }
-  .fl-rk thead tr { grid-template-areas:"r n p"; background:var(--chip); border-top:0; padding:7px 4px; }
-  .fl-rk th, .fl-rk td { padding:0 !important; border:0; }
-  .fl-rk .rn { grid-area:r; } .fl-rk .nm, .fl-rk th:nth-child(2) { grid-area:n; } .fl-rk .px, .fl-rk th:nth-child(3) { grid-area:p; }
-  .fl-rk .se, .fl-rk .lf, .fl-rk .nf, .fl-rk th small { display:none; }
-  .fl-rk td.rs { display:block; grid-area:s; font-size:12px; color:var(--muted); text-align:left; margin-top:3px; }
-  .fl-rk .yo { display:block; margin:3px 0 0; font-size:12px; }
+  html:not([lang^="zh"]) .fl-rk, html:not([lang^="zh"]) .fl-rk thead, html:not([lang^="zh"]) .fl-rk tbody { display:block; }
+  html:not([lang^="zh"]) .fl-rk tr { display:grid; grid-template-columns:1.6em minmax(0, 1fr) auto; grid-template-areas:"r n p" ". s p"; column-gap:10px; align-items:baseline; border-top:1px solid var(--line); padding:8px 4px; }
+  html:not([lang^="zh"]) .fl-rk thead tr { grid-template-areas:"r n p"; background:var(--chip); border-top:0; padding:7px 4px; }
+  html:not([lang^="zh"]) .fl-rk th, html:not([lang^="zh"]) .fl-rk td { padding:0 !important; border:0; }
+  html:not([lang^="zh"]) .fl-rk .rn { grid-area:r; } html:not([lang^="zh"]) .fl-rk .nm, html:not([lang^="zh"]) .fl-rk th:nth-child(2) { grid-area:n; } html:not([lang^="zh"]) .fl-rk .px, html:not([lang^="zh"]) .fl-rk th:nth-child(3) { grid-area:p; }
+  html:not([lang^="zh"]) .fl-rk .se, html:not([lang^="zh"]) .fl-rk .lf, html:not([lang^="zh"]) .fl-rk .nf, html:not([lang^="zh"]) .fl-rk th small { display:none; }
+  html:not([lang^="zh"]) .fl-rk td.rs { display:block; grid-area:s; font-size:12px; color:var(--muted); text-align:left; margin-top:3px; }
+  html:not([lang^="zh"]) .fl-rk .yo { display:block; margin:3px 0 0; font-size:12px; }
 }
 /* 很窄的手機：名稱自己一行，載客率、航班和旅客人次放第二行 */
 @media (max-width:374.98px) {
-  .fl-rk tbody tr { grid-template-columns:1.3em minmax(0, 1fr) auto; grid-template-areas:"r n n" ". s p"; column-gap:8px; }
-  .fl-rk thead tr { grid-template-columns:1.3em minmax(0, 1fr) auto; column-gap:8px; }
-  .fl-rk td.rs { font-size:11.5px; }
+  html:not([lang^="zh"]) .fl-rk tbody tr { grid-template-columns:1.3em minmax(0, 1fr) auto; grid-template-areas:"r n n" ". s p"; column-gap:8px; }
+  html:not([lang^="zh"]) .fl-rk thead tr { grid-template-columns:1.3em minmax(0, 1fr) auto; column-gap:8px; }
+  html:not([lang^="zh"]) .fl-rk td.rs { font-size:11.5px; }
 }
-@media (max-width:559.98px) { .fl-rk { font-size:13px; } .fl-rk thead th { font-size:12px; } }
 .fl footer { margin-top:20px; display:flex; justify-content:space-between; gap:6px 20px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
 </style>`;
