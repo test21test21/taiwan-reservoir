@@ -1,0 +1,14 @@
+name: 暫時：查民航局舊年度檔（看完就刪）
+on:
+  push:
+    branches: [claude/project-thread-4qfeb5]
+    paths: [".github/workflows/caa_probe.yml", "scripts/caa_probe.py"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/caa_probe.py
