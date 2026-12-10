@@ -340,11 +340,16 @@ function scatter(md, top, avg) {
       const t = TN.d[nm] || nm, w = tw(t, fs);
       let cands = [["start", 9, 4], ["end", -9, 4], ["middle", 0, -10], ["middle", 0, 18], ["start", 7, -8], ["end", -7, -8], ["start", 7, 16], ["end", -7, 16]];
       if (x > L + pw * 0.8) cands = [["end", -9, 18], ["end", -9, 4]].concat(cands);  // 最右邊的點（香港）名字放左下，照 V4
-      let pick = cands[0];
-      for (const c of cands) {
-        const x0 = c[0] === "start" ? x + c[1] : c[0] === "end" ? x + c[1] - w : x - w / 2, b = [x0 - 2, y + c[2] - fs, x0 + w + 2, y + c[2] + 3];
-        if (b[0] >= 0 && b[2] <= W && b[1] >= 0 && b[3] <= T + ph && !hit(b)) { pick = c; boxes.push(b); break; }
+      // 放不下時再試遠一點的位置；都放不下就選壓到最少的位置（名字不疊在別的點或名字上）
+      cands = cands.concat([["middle", 0, -16], ["middle", 0, 24], ["start", 9, -12], ["end", -9, -12], ["start", 9, 20], ["end", -9, 20], ["start", 14, 4], ["end", -14, 4]]);
+      const box = (c) => { const x0 = c[0] === "start" ? x + c[1] : c[0] === "end" ? x + c[1] - w : x - w / 2; return [x0 - 2, y + c[2] - fs - 1.5, x0 + w + 2, y + c[2] + 4]; };
+      const inside = (b) => b[0] >= 0 && b[2] <= W && b[1] >= 0 && b[3] <= T + ph;
+      let pick = cands.find((c) => inside(box(c)) && !hit(box(c)));
+      if (!pick) {
+        const ov = (b) => boxes.reduce((a, o) => a + Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1])), 0);
+        pick = cands.filter((c) => inside(box(c))).sort((a, b) => ov(box(a)) - ov(box(b)))[0] || cands[0];
       }
+      boxes.push(box(pick));
       s.push(`<text class="lb" x="${f1(x + pick[1])}" y="${f1(y + pick[2])}" text-anchor="${pick[0]}">${esc(t)}</text>`);
     }
     return s.join("") + "</svg>";
