@@ -324,14 +324,18 @@ function scatter(md, top, avg) {
     const pw = W - L - R, ph = H - T - B, X = (v) => L + v / xmax * pw, Y = (v) => T + ph - (v - lo) / (hi - lo) * ph;
     const sty = nar || hi - lo > 40 ? 10 : 5;
     const s = [`<svg class="fl-sc v-${nar ? "n" : "w"}" viewBox="0 0 ${W} ${H}" font-size="${fs}" role="img" aria-label="${tr("航點旅客量與載客率", "Passengers and load factor by destination", "就航地別の旅客数と搭乗率", "취항지별 여객 수와 탑승률")}">`];
-    for (let v = lo; v <= hi + 1e-9; v += sty) s.push(`<line class="g" x1="${L}" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}"/><text x="${L - 6}" y="${f1(Y(v) + 4)}" text-anchor="end">${v}%</text>`);
+    const tick = [];  // 左邊刻度字的位置：城市名字不能壓到
+    for (let v = lo; v <= hi + 1e-9; v += sty) {
+      s.push(`<line class="g" x1="${L}" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}"/><text x="${L - 6}" y="${f1(Y(v) + 4)}" text-anchor="end">${v}%</text>`);
+      tick.push([L - 6 - tw(v + "%", fs), Y(v) + 4 - fs - 1.5, L - 6, Y(v) + 8]);
+    }
     // 0 靠左對齊，不和左邊的 65% 擠在一起
     for (let v = 0; v <= xmax + 1e-9; v += stx) s.push(`<text x="${f1(X(v))}" y="${T + ph + 16}" text-anchor="${v ? "middle" : "start"}">${fmtT(v)}</text>`);
     s.push(`<text x="${W - R}" y="${H - 2}" text-anchor="end">${tr("旅客人次（萬）", "Passengers (thousand)", "旅客数（万人）", "여객 수(만 명)")}</text>`);
     const avT = tr(`當月整體 ${f1(avg)}%`, `All destinations ${f1(avg)}%`, `当月全体 ${f1(avg)}%`, `월 전체 ${f1(avg)}%`);
     const ax = nar ? L + 4 : W - R, ay = Y(avg) - 5;
     s.push(`<line class="avg" x1="${L}" x2="${W - R}" y1="${f1(Y(avg))}" y2="${f1(Y(avg))}"/><text x="${f1(ax)}" y="${f1(ay)}" text-anchor="${nar ? "start" : "end"}">${avT}</text>`);
-    const boxes = [[nar ? ax : ax - tw(avT, fs), ay - fs, nar ? ax + tw(avT, fs) : ax, ay + 2]];
+    const boxes = [[nar ? ax : ax - tw(avT, fs), ay - fs, nar ? ax + tw(avT, fs) : ax, ay + 2], ...tick];
     for (const [nm, p, lf] of ks) if (!lab.has(nm)) s.push(`<circle cx="${f1(X(p / div))}" cy="${f1(Y(lf))}" r="4.5"/>`);
     const pts = ks.filter((x) => lab.has(x[0])).map(([nm, p, lf]) => [nm, X(p / div), Y(lf)]);
     for (const [, x, y] of pts) { s.push(`<circle class="k" cx="${f1(x)}" cy="${f1(y)}" r="6"/>`); boxes.push([x - 7, y - 7, x + 7, y + 7]); }
@@ -377,14 +381,15 @@ function destBlocks(md) {
   const top4 = Math.ceil(Math.max(...sv.map((x) => Math.max(x[1], x[2]))) / div / st - 1e-9) * st;
   const nw = Math.max(4, ...sv.map(([nm]) => tw(TN.d[nm] || nm, 1))) + 0.4;
   const stk = nw > 6.5 ? " stk" : "";  // 名稱長（英日韓）：手機上名稱放長條上面
+  const pw = sv.some(([, a, b]) => a && (b / a - 1) * 100 >= 99.95) ? "--pw:5.5em;" : "";  // 增加 100% 以上（四位數字）：增減那欄放寬，備用字型也放得下
   const v1 = (x) => (LG === "en" ? grp(x / 1e3) : f1(x / 1e4));
   s += `<section class="fl-box"><div class="fl-bh"><div><h2>${tr("各航點座位數變化", "Seats by destination", "就航地別の座席数の変化", "취항지별 좌석 수 변화")}</h2>`
     + `<p class="fl-meta">${tr(`${op(`${ymL(m)}比 ${ymL(p)}・`)}座位數前 8 個航點`, `${op(`${ymL(m)} vs ${ymL(p)} · `)}8 destinations with the most seats`, `${op(`${ymL(m)}と${ymL(p)}・`)}座席数上位8就航地`, `${op(`${ymL(m)} vs ${ymL(p)} · `)}좌석 수 상위 8개 취항지`)}</p></div></div>`
     + `<div class="fl-leg"><span><span><i class="o"></i>${ymL(p)}</span><span><i class="n"></i>${ymL(m)}</span></span><span>${tr("座位數（萬席）・年增減", "Seats (thousand) · change", "座席数（万席）・増減", "좌석 수(만 석) · 증감")}</span></div>`
-    + `<ul class="fl-sv${stk}" style="--nw:${nw.toFixed(1)}em">`
+    + `<ul class="fl-sv${stk}" style="${pw}--nw:${nw.toFixed(1)}em">`
     + sv.map(([nm, a, b]) => `<li><span class="nm">${dn(nm)}</span><span class="bars"><i class="o" style="width:${(a / div / top4 * 100).toFixed(1)}%"></i><i class="n" style="width:${(b / div / top4 * 100).toFixed(1)}%"></i></span>`
       + `<span class="ft">${a ? v1(a) : "—"} → ${v1(b)}</span><span class="pc">${a ? `<span class="${up(+f1((b / a - 1) * 100))}">${pc((b / a - 1) * 100)}</span>` : '<span class="mu">—</span>'}</span></li>`).join("")
-    + `</ul><div class="fl-sx${stk}" style="--nw:${nw.toFixed(1)}em"><span></span><span class="tk">${Array.from({ length: Math.round(top4 / st) + 1 }, (_, i) => `<span>${fmtT(i * st)}</span>`).join("")}</span><span></span><span></span></div></section>`;
+    + `</ul><div class="fl-sx${stk}" style="${pw}--nw:${nw.toFixed(1)}em"><span></span><span class="tk">${Array.from({ length: Math.round(top4 / st) + 1 }, (_, i) => `<span>${fmtT(i * st)}</span>`).join("")}</span><span></span><span></span></div></section>`;
   return `<div class="fl-row">${s}</div>`;
 }
 

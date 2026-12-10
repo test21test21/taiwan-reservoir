@@ -151,19 +151,19 @@ export const CSS = `<style>
 .fl-leg > span { display:inline-flex; gap:14px; white-space:nowrap; } .fl-leg i { display:inline-block; width:14px; height:9px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
 .fl-leg i.o { background:var(--fg2); } .fl-leg i.n { background:var(--fa); }
 .fl-sv { list-style:none; margin:6px 0 0; padding:0; flex:1; display:flex; flex-direction:column; justify-content:space-between; }
-.fl-sv li, .fl-sx { display:grid; grid-template-columns:var(--nw, 5.2em) minmax(0, 1fr) 7.2em 4.9em; gap:10px; align-items:center; }
+.fl-sv li, .fl-sx { display:grid; grid-template-columns:var(--nw, 5.2em) minmax(0, 1fr) 7.2em var(--pw, 4.9em); gap:10px; align-items:center; }
 .fl-sv li { padding:6px 0; font-size:14px; white-space:nowrap; border-top:1px solid var(--line); }
 .fl-sv .nm { text-align:right; }
 .fl-sv .bars { display:grid; gap:3px; } .fl-sv .bars i { display:block; height:8px; border-radius:2px; } .fl-sv .bars i.o { background:var(--fg2); } .fl-sv .bars i.n { background:var(--fa); }
 .fl-sv .ft { font-size:13px; color:var(--muted); text-align:right; } .fl-sv .pc { text-align:right; font-weight:700; }
 .fl-sx { font-size:12px; color:var(--muted); border-top:1px solid var(--line); padding-top:4px; }
 .fl-sx .tk { display:flex; justify-content:space-between; margin-right:-4px; }
-@media (max-width:419.98px) { .fl-sv li, .fl-sx { grid-template-columns:var(--nw, 4.6em) minmax(0, 1fr) 4.9em; gap:8px; } .fl-sv li { font-size:13px; } .fl-sv .ft, .fl-sx > span:nth-child(3) { display:none; } }
+@media (max-width:419.98px) { .fl-sv li, .fl-sx { grid-template-columns:var(--nw, 4.6em) minmax(0, 1fr) var(--pw, 4.9em); gap:8px; } .fl-sv li { font-size:13px; } .fl-sv .ft, .fl-sx > span:nth-child(3) { display:none; } }
 /* 手機、名稱長（英日韓）：名稱放長條上面，長條才夠長 */
 @media (max-width:559.98px) {
-  .fl-sv.stk li { grid-template-columns:minmax(0, 1fr) 4.9em; grid-template-areas:"n n" "b p"; row-gap:4px; }
+  .fl-sv.stk li { grid-template-columns:minmax(0, 1fr) var(--pw, 4.9em); grid-template-areas:"n n" "b p"; row-gap:4px; }
   .fl-sv.stk .nm { grid-area:n; text-align:left; } .fl-sv.stk .bars { grid-area:b; } .fl-sv.stk .pc { grid-area:p; } .fl-sv.stk .ft { display:none; }
-  .fl-sx.stk { grid-template-columns:minmax(0, 1fr) 4.9em; } .fl-sx.stk > span:nth-child(1), .fl-sx.stk > span:nth-child(3) { display:none; }
+  .fl-sx.stk { grid-template-columns:minmax(0, 1fr) var(--pw, 4.9em); } .fl-sx.stk > span:nth-child(1), .fl-sx.stk > span:nth-child(3) { display:none; }
 }
 /* 排行 */
 .fl-tabs { display:inline-flex; background:var(--chip); border-radius:999px; padding:3px; gap:2px; }
@@ -187,6 +187,7 @@ export const CSS = `<style>
 /* 中文手機「查看全部」：名稱較長（曼谷蘇凡納布）、名次三位數，年增減改放數字下面 */
 @media (max-width:419.98px) { html[lang^="zh"] .fl-rk.all .yo { display:block; margin:0; } }
 @media (max-width:374.98px) { html[lang^="zh"] .fl-rk.all { font-size:12px; } html[lang^="zh"] .fl-rk.all th, html[lang^="zh"] .fl-rk.all td { padding:8px 3px; } html[lang^="zh"] .fl-rk.all .rn { padding-right:0; } }
+@media (max-width:339.98px) { html[lang^="zh"] .fl-rk.all th, html[lang^="zh"] .fl-rk.all td { padding-left:2px; padding-right:2px; } }
 @media (max-width:1599.98px) { html:not([lang^="zh"]) .fl-rk th, html:not([lang^="zh"]) .fl-rk td { padding:9px 6px; } }
 /* 英日韓手機：每一列兩行（名稱＋載客率、航班；旅客人次＋年增減），座位數收起來 */
 @media (max-width:719.98px) {
