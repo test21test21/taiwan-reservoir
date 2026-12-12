@@ -22,6 +22,7 @@ import FLIGHTS2_JS from "../build/client_flights2.txt";
 import TRAVEL_JS from "../build/client_travel.txt";
 import RELAY_JS from "../build/client_relay.txt";
 import { relayTag, relaySubmit, relayCleanup, relayFlush } from "./relay.js";
+import { navTag } from "./navname.js";
 import { seoTag, sitemapResponse, indexNow } from "./seo.js";
 
 const TYPES = { json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8", js: "text/javascript; charset=utf-8", png: "image/png", ods: "application/vnd.oasis.opendocument.spreadsheet" };
@@ -77,7 +78,8 @@ export default {
     try {
       // 台灣讀者、水庫資料又舊了：網頁尾端加一行小程式，請瀏覽器幫忙向水利署拿官方數字（見 relay.js）
       // 搜尋引擎看的結構化資料（seo.js）也在這裡加，讀者看不到
-      return await relayTag(request, env, seoTag(request, await serve(request, env, ctx)));
+      // 英日韓選單裡旅客那一項的名稱（navname.js）；先換名稱，結構化資料才會讀到新的頁名
+      return await relayTag(request, env, seoTag(request, navTag(request, await serve(request, env, ctx))));
     } catch (e) {  // 出任何錯都交給 Pages，網站不會掛
       console.log("fetch 失敗，改用 Pages：", String(e));
       return fetch(request);

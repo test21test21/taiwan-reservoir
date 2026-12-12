@@ -256,7 +256,7 @@ export function page({ inbound, outbound, totals, inPorts, outPorts }, { seg }) 
       `<span>${tr("去年", "Last year", "前年", "작년")} ${bigN(pi - po)}${tr(" 萬", "M", "万", "만")}</span>`, tr("來台旅客減國人出國", "Visitors − trips abroad", "訪台客－台湾人の出国", "방문객 − 대만인 출국"),
       spark(ys.map((yy) => T(yy)[0] - T(yy)[1])), [ys[0], y]);
   const opts = pick.slice().reverse().map((p) => `<option value="${p}"${p === last ? " selected" : ""}>${ymFull(p)}</option>`).join("");
-  const head = `<div class="tv-head"><h1>${tr("台灣旅客人次", "Taiwan Travellers", "台湾の旅客数", "대만 여객 수")}</h1>`
+  const head = `<div class="tv-head"><h1>${tr("台灣旅客人次", "Taiwan Travellers", "台湾の出入国", "대만 입출국 통계")}</h1>`
     + `<div class="tv-pick"><span class="sel"><select id="tv-month" aria-label="${tr("月份", "Month", "月", "월")}">${opts}</select></span>`
     + `<span class="tv-pnote">${tr("月份只換第一排的數字卡；其他是全年資料", "The month changes only the first row of cards; the rest is full-year data", "月を選ぶと1段目のカードだけ変わります。ほかは通年のデータです", "월을 바꾸면 첫 줄 카드만 바뀝니다. 나머지는 연간 자료입니다")}</span></div></div>`;
   const cards = `<div class="tv-cards">${panes}${annual}</div>`

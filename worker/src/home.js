@@ -8,7 +8,7 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 
 const T = {
   zh: { pt: " 個百分點", vs_ly: "比去年同期", updated: "資料更新" },
-  en: { pt: " pts", vs_ly: "vs. a year ago", updated: "Updated" },
+  en: { pt: " pp", vs_ly: "vs. a year ago", updated: "Updated" },  // pp＝百分點（2026-12-12 翻譯審查，Shane「1 1」）
   ja: { pt: "ポイント", vs_ly: "前年同期比", updated: "データ更新" },
   ko: { pt: "%p", vs_ly: "전년 동기 대비", updated: "데이터 업데이트" },
 };
@@ -90,7 +90,7 @@ export function rows(lang, r, p) {
 // ---------- 房市那一列（build_home.py：全國住宅交易件數＝成屋＋預售屋，比去年同一季） ----------
 const TH = {
   zh: { count: (n) => `${fmt(n, ",d")}<small>件</small>`, vs: "比去年同季", when: (q) => `${q.slice(0, 4)} 年第 ${q.slice(-1)} 季` },
-  en: { count: (n) => fmt(n, ",d"), vs: "vs. a year ago", when: (q) => `Q${q.slice(-1)} ${q.slice(0, 4)}` },
+  en: { count: (n) => fmt(n, ",d"), vs: "vs. same quarter last year", when: (q) => `Q${q.slice(-1)} ${q.slice(0, 4)}` },
   ja: { count: (n) => `${fmt(n, ",d")}<small>件</small>`, vs: "前年同期比", when: (q) => `${q.slice(0, 4)}年第${q.slice(-1)}四半期` },
   ko: { count: (n) => `${fmt(n, ",d")}<small>건</small>`, vs: "전년 동기 대비", when: (q) => `${q.slice(0, 4)}년 ${q.slice(-1)}분기` },
 };
