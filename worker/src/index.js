@@ -5,7 +5,7 @@
 // 首頁、各水庫小頁、出生死亡、航班、旅客頁：排程每分鐘用最新資料預先畫好一頁存進 R2（pages/），有人開網頁時直接送出。
 // 還沒畫好的頁面才退回舊做法：在 Pages 的靜態頁尾端加一行 <script>，由瀏覽器重畫。
 // 程式碼裡沒有任何金鑰。
-import { update, backup, ORIGIN } from "./reservoir.js";
+import { update, backup, repairStale, ORIGIN } from "./reservoir.js";
 import { updateBirths } from "./births_fetch.js";
 import { updateAlert } from "./alert_fetch.js";
 import { updateFlights } from "./flights_fetch.js";
@@ -55,8 +55,11 @@ export default {
     }
     if (cron === "* * * * *" && m % 5 !== 0) {  // 每分鐘：預先畫好一頁（或一批水庫小頁）
       // 有台灣讀者交回、已核對好的水庫數字時，這一分鐘先存水庫（見 relay.js），下一分鐘再畫頁
+      // 一次性：清掉 12/8 起照抄的舊數字（見 reservoir.js repairStale）；每小時 10～20 分水庫排程在存檔，這段時間不做
+      const fix = () => (m >= 9 && m <= 20 ? Promise.resolve(null) : repairStale(env).catch((e) => (console.log("水庫舊數字清理失敗：", String(e)), null)));
       ctx.waitUntil(relayFlush(env).catch((e) => (console.log("水庫（讀者交回）存檔失敗：", String(e)), null))
-        .then((r) => (r ? console.log("水庫（讀者交回）ok", JSON.stringify(r)) : renderNext(env, rd).then(...log("預先畫頁")))));
+        .then((r) => (r ? console.log("水庫（讀者交回）ok", JSON.stringify(r)) : fix().then((f) => (f ? console.log("水庫舊數字清理", JSON.stringify(f))
+          : renderNext(env, rd).then(...log("預先畫頁")))))));
       return;
     }
     if (cron.includes("/5") || cron === "* * * * *") {  // 每 5 分鐘：民航局、觀光署這種大檔案，一次做一小段
@@ -95,8 +98,13 @@ async function reservoirRun(env) {
   st.last_try = new Date().toISOString();
   try {
     const s = await update(env);
-    st.last_ok = st.last_try; st.data_time = s.generated_at; st.fails = 0; delete st.last_error;
-    console.log("水庫", "ok", JSON.stringify(s));
+    if (s.same) {  // 抓得到，但沒有比網站現有的新（例如拿到舊副本）：不存檔，資料更新時間不動
+      st.last_same = st.last_try; st.same_newest = s.newest;
+      console.log("水庫", "沒有比較新的數字（最新觀測 " + s.newest + "），不存檔");
+    } else {
+      st.last_ok = st.last_try; st.data_time = s.generated_at; st.fails = 0; delete st.last_error;
+      console.log("水庫", "ok", JSON.stringify(s));
+    }
   } catch (e) {
     st.last_error = String(e).slice(0, 300); st.fails = (st.fails || 0) + 1;
     console.log("水庫", "失敗（沿用上一次）：", st.last_error);

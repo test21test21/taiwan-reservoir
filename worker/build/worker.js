@@ -8,7 +8,7 @@ var TYPES = { "latest.json": "application/json; charset=utf-8", "history.csv": "
 async function getJSON(url, tries = 3) {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetch(url, { headers: { "User-Agent": "reservoir-site/0.1" }, cf: { cacheTtl: 0 } });
+      const r = await fetch(url, { headers: { "User-Agent": "reservoir-site/0.1" } });
       if (!r.ok) throw new Error("HTTP " + r.status);
       const t = (await r.text()).replace(/^\uFEFF/, "");
       if (t.startsWith("<")) throw new Error(/Request Rejected/.test(t) ? "\u6C34\u5229\u7F72\u62D2\u7D55\u9023\u7DDA\uFF08Request Rejected\uFF0C\u7DE8\u865F " + ((/support ID is: (\d+)/.exec(t) || [])[1] || "?") + "\uFF09" : "\u6C34\u5229\u7F72\u56DE\u50B3\u7DB2\u9801\u800C\u4E0D\u662F\u8CC7\u6599");
@@ -170,15 +170,52 @@ var parseInfo = (infoTxt) => {
   return info;
 };
 async function update(env) {
-  const [dailyP, hourlyP, infoTxt, history] = await Promise.all([
+  const [dailyP, hourlyP, infoTxt, history, prevTxt] = await Promise.all([
     getJSON(DAILY_URL),
     getJSON(HOURLY_URL),
     readText(env, "data/reservoir_info.json", "/data/reservoir_info.json"),
-    readText(env, "data/history.csv", "/data/history.csv")
+    readText(env, "data/history.csv", "/data/history.csv"),
+    readText(env, "data/latest.json", "/data/latest.json").catch(() => "")
   ]);
   const res = build(asRows(dailyP) || [], asRows(hourlyP) || [], parseInfo(infoTxt));
   if (!res.length) throw new Error("\u6C92\u6709\u6293\u5230\u4EFB\u4F55\u6C34\u5EAB\u8CC7\u6599");
-  return save(env, res, history, infoTxt);
+  const prevById = prevTxt ? Object.fromEntries((JSON.parse(prevTxt).reservoirs || []).map((x) => [x.id, x])) : {};
+  const { merged, changed } = keepNewer(prevById, res);
+  if (Object.keys(prevById).length && !changed.size) return { same: true, newest: newestObs(res) };
+  return save(env, merged, history, infoTxt, null, (x) => changed.has(x.id) || freshReading(x));
+}
+var obsMs = (x) => x && x.observed_at ? Date.parse(x.observed_at) : NaN;
+function keepNewer(prevById, res) {
+  const byId = { ...prevById }, changed = /* @__PURE__ */ new Set();
+  for (const x of res) {
+    const p = prevById[x.id];
+    const tx = obsMs(x), tp = obsMs(p), hx = !Number.isNaN(tx), hp = !Number.isNaN(tp);
+    const dailyNewer = !!x.daily_date && (!p || !p.daily_date || x.daily_date > p.daily_date);
+    let take;
+    if (!p) take = true;
+    else if (hx && hp) take = tx > tp || tx === tp && dailyNewer;
+    else if (hx) take = !p.daily_date || x.observed_at.slice(0, 10) >= p.daily_date;
+    else if (!hp) take = dailyNewer;
+    else take = false;
+    if (take) {
+      byId[x.id] = x;
+      changed.add(x.id);
+    }
+  }
+  const merged = Object.values(byId);
+  merged.sort((a, b) => (a.name === null) - (b.name === null) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return { merged, changed };
+}
+function newestObs(res) {
+  let m = null;
+  for (const x of res) if (x.observed_at && (!m || Date.parse(x.observed_at) > Date.parse(m))) m = x.observed_at;
+  return m;
+}
+function freshReading(x, now = Date.now()) {
+  if (x.observed_at) return now - Date.parse(x.observed_at) < 24 * 36e5;
+  if (!x.daily_date) return false;
+  const today = new Date(now + 8 * 36e5).toISOString().slice(0, 10);
+  return Date.parse(today) - Date.parse(x.daily_date) <= 864e5;
 }
 async function save(env, res, history, infoTxt, extraHistory, inHistory) {
   const now = twNow();
@@ -227,6 +264,44 @@ function missingDays(history, today) {
     if ((count[d] || 0) < 5) out.push(d);
   }
   return out;
+}
+var FIX_KEY = "state/wra/fix-stale-1226";
+var FIX_FROM = "2026-12-08";
+async function repairStale(env) {
+  const o = await env.SITE.get(FIX_KEY);
+  const st = o ? JSON.parse(await o.text()) : { next: FIX_FROM, removed: 0 };
+  if (st.done) return null;
+  const today = twNow().date, d = st.next;
+  const history = await readText(env, "data/history.csv", "/data/history.csv");
+  const meta = { httpMetadata: { contentType: TYPES["history.csv"] } };
+  if (d > today) {
+    await env.SITE.put(MISSING_KEY, JSON.stringify(missingDays(history, today)));
+    await env.SITE.put(FIX_KEY, JSON.stringify({ done: (/* @__PURE__ */ new Date()).toISOString(), removed: st.removed }));
+    return { done: true, removed: st.removed };
+  }
+  let removed = 0;
+  const snap = await env.SITE.get("data/snapshots/" + d + ".json");
+  if (snap) {
+    const doc = JSON.parse(await snap.text());
+    const gen = Date.parse(doc.generated_at);
+    const stale = new Set((doc.reservoirs || []).filter((x) => !freshReading(x, gen)).map((x) => x.id));
+    const i = history.indexOf("\n" + d + ",");
+    if (i >= 0 && stale.size) {
+      const start = i + 1;
+      let end = start;
+      while (end < history.length && history.startsWith(d + ",", end)) {
+        const n3 = history.indexOf("\n", end);
+        end = n3 < 0 ? history.length : n3 + 1;
+      }
+      const lines = history.slice(start, end).split("\n").filter(Boolean);
+      const keep = lines.filter((l) => !stale.has(l.split(",", 2)[1]));
+      removed = lines.length - keep.length;
+      if (removed) await env.SITE.put("data/history.csv", history.slice(0, start) + keep.map((l) => l + "\n").join("") + history.slice(end), meta);
+    }
+  }
+  const next = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
+  await env.SITE.put(FIX_KEY, JSON.stringify({ next, removed: st.removed + removed }));
+  return { date: d, removed };
 }
 function addBackfill(history, rows3) {
   if (!rows3.length) return history;
@@ -5837,7 +5912,8 @@ var index_default = {
       return;
     }
     if (cron === "* * * * *" && m % 5 !== 0) {
-      ctx.waitUntil(relayFlush(env).catch((e) => (console.log("\u6C34\u5EAB\uFF08\u8B80\u8005\u4EA4\u56DE\uFF09\u5B58\u6A94\u5931\u6557\uFF1A", String(e)), null)).then((r) => r ? console.log("\u6C34\u5EAB\uFF08\u8B80\u8005\u4EA4\u56DE\uFF09ok", JSON.stringify(r)) : renderNext(env, rd).then(...log("\u9810\u5148\u756B\u9801"))));
+      const fix = () => m >= 9 && m <= 20 ? Promise.resolve(null) : repairStale(env).catch((e) => (console.log("\u6C34\u5EAB\u820A\u6578\u5B57\u6E05\u7406\u5931\u6557\uFF1A", String(e)), null));
+      ctx.waitUntil(relayFlush(env).catch((e) => (console.log("\u6C34\u5EAB\uFF08\u8B80\u8005\u4EA4\u56DE\uFF09\u5B58\u6A94\u5931\u6557\uFF1A", String(e)), null)).then((r) => r ? console.log("\u6C34\u5EAB\uFF08\u8B80\u8005\u4EA4\u56DE\uFF09ok", JSON.stringify(r)) : fix().then((f) => f ? console.log("\u6C34\u5EAB\u820A\u6578\u5B57\u6E05\u7406", JSON.stringify(f)) : renderNext(env, rd).then(...log("\u9810\u5148\u756B\u9801")))));
       return;
     }
     if (cron.includes("/5") || cron === "* * * * *") {
@@ -5867,11 +5943,17 @@ async function reservoirRun(env) {
   st.last_try = (/* @__PURE__ */ new Date()).toISOString();
   try {
     const s = await update(env);
-    st.last_ok = st.last_try;
-    st.data_time = s.generated_at;
-    st.fails = 0;
-    delete st.last_error;
-    console.log("\u6C34\u5EAB", "ok", JSON.stringify(s));
+    if (s.same) {
+      st.last_same = st.last_try;
+      st.same_newest = s.newest;
+      console.log("\u6C34\u5EAB", "\u6C92\u6709\u6BD4\u8F03\u65B0\u7684\u6578\u5B57\uFF08\u6700\u65B0\u89C0\u6E2C " + s.newest + "\uFF09\uFF0C\u4E0D\u5B58\u6A94");
+    } else {
+      st.last_ok = st.last_try;
+      st.data_time = s.generated_at;
+      st.fails = 0;
+      delete st.last_error;
+      console.log("\u6C34\u5EAB", "ok", JSON.stringify(s));
+    }
   } catch (e) {
     st.last_error = String(e).slice(0, 300);
     st.fails = (st.fails || 0) + 1;

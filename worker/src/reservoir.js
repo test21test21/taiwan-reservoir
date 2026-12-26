@@ -10,7 +10,9 @@ const TYPES = { "latest.json": "application/json; charset=utf-8", "history.csv":
 async function getJSON(url, tries = 3) {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetch(url, { headers: { "User-Agent": "reservoir-site/0.1" }, cf: { cacheTtl: 0 } });
+      // 不加 cf.cacheTtl：加了等於叫 Cloudflare 把水利署的回應存起來，水利署擋連線時 Cloudflare 會一直給舊的那份
+      // （2026-12-08～12-26 排程每小時拿到 12/7 的舊副本還以為成功，見 update() 的說明）
+      const r = await fetch(url, { headers: { "User-Agent": "reservoir-site/0.1" } });
       if (!r.ok) throw new Error("HTTP " + r.status);
       const t = (await r.text()).replace(/^\uFEFF/, "");
       // 水利署防火牆擋下時回 200 加一頁「Request Rejected」：記下拒絕編號，方便請水利署查
@@ -154,15 +156,55 @@ export const parseInfo = (infoTxt) => {
 };
 export { build };
 
+// 抓到的數字只在「比網站現有的新」時才採用：2026-12-08～12-26 排程每小時拿到水利署 12/7 的舊副本，
+// 直接存檔，把台灣讀者帶回的新數字蓋回 12/7，history.csv 每天也照抄一列舊數字。
+// 現在每座水庫比觀測時間，舊的不蓋新的；全部都沒有比較新就不存檔（資料更新時間不動，讀者的瀏覽器才會接手）。
 export async function update(env) {
-  const [dailyP, hourlyP, infoTxt, history] = await Promise.all([
+  const [dailyP, hourlyP, infoTxt, history, prevTxt] = await Promise.all([
     getJSON(DAILY_URL), getJSON(HOURLY_URL),
     readText(env, "data/reservoir_info.json", "/data/reservoir_info.json"),
     readText(env, "data/history.csv", "/data/history.csv"),
+    readText(env, "data/latest.json", "/data/latest.json").catch(() => ""),
   ]);
   const res = build(asRows(dailyP) || [], asRows(hourlyP) || [], parseInfo(infoTxt));
   if (!res.length) throw new Error("沒有抓到任何水庫資料");
-  return save(env, res, history, infoTxt);
+  const prevById = prevTxt ? Object.fromEntries((JSON.parse(prevTxt).reservoirs || []).map((x) => [x.id, x])) : {};
+  const { merged, changed } = keepNewer(prevById, res);
+  if (Object.keys(prevById).length && !changed.size) return { same: true, newest: newestObs(res) };
+  return save(env, merged, history, infoTxt, null, (x) => changed.has(x.id) || freshReading(x));
+}
+
+const obsMs = (x) => (x && x.observed_at ? Date.parse(x.observed_at) : NaN);
+// 每座水庫留比較新的那筆：先比逐時的觀測時間；觀測時間一樣（或兩邊都只有每日資料）時，每日資料日期比較新才算新
+export function keepNewer(prevById, res) {
+  const byId = { ...prevById }, changed = new Set();
+  for (const x of res) {
+    const p = prevById[x.id];
+    const tx = obsMs(x), tp = obsMs(p), hx = !Number.isNaN(tx), hp = !Number.isNaN(tp);
+    const dailyNewer = !!x.daily_date && (!p || !p.daily_date || x.daily_date > p.daily_date);
+    let take;
+    if (!p) take = true;
+    else if (hx && hp) take = tx > tp || (tx === tp && dailyNewer);
+    else if (hx) take = !p.daily_date || x.observed_at.slice(0, 10) >= p.daily_date;  // 上一次沒有逐時資料、這次有：不比上一次的每日資料舊才採用
+    else if (!hp) take = dailyNewer;   // 兩邊都只有每日資料
+    else take = false;                 // 上一次有逐時資料、這次沒有：留上一次的
+    if (take) { byId[x.id] = x; changed.add(x.id); }
+  }
+  const merged = Object.values(byId);
+  merged.sort((a, b) => (a.name === null) - (b.name === null) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return { merged, changed };
+}
+function newestObs(res) {
+  let m = null;
+  for (const x of res) if (x.observed_at && (!m || Date.parse(x.observed_at) > Date.parse(m))) m = x.observed_at;
+  return m;
+}
+// history.csv 今天這一列只寫「新」的數字：觀測時間在 24 小時內；只有每日資料的小水庫，每日資料是昨天或今天的
+export function freshReading(x, now = Date.now()) {
+  if (x.observed_at) return now - Date.parse(x.observed_at) < 24 * 3600e3;
+  if (!x.daily_date) return false;
+  const today = new Date(now + 8 * 3600e3).toISOString().slice(0, 10);
+  return Date.parse(today) - Date.parse(x.daily_date) <= 864e5;
 }
 
 // 存檔（排程自己抓到的、或讀者瀏覽器交回並核對過的，都走這裡）：latest.json、當天快照、history.csv 當天的列、缺哪幾天
@@ -210,6 +252,48 @@ export function missingDays(history, today) {
   const out = [];
   for (let t = t0 - 31 * DAY; t < t0; t += DAY) { const d = new Date(t).toISOString().slice(0, 10); if ((count[d] || 0) < 5) out.push(d); }
   return out;
+}
+
+// 一次性修正（2026-12-26）：清掉 2026-12-08 起 history.csv 裡照抄的舊數字。
+// 判斷方式：那一天最後一次存檔的快照裡，這座水庫的數字已經不新（觀測時間超過 24 小時；只有每日資料的比昨天還舊），那一天它那一列就是照抄的。
+// 每分鐘的排程做一天（免費方案每次運算時間很短），做完重算缺哪幾天，讀者的瀏覽器會從水利署官方歷史資料補回大水庫的那幾天。
+const FIX_KEY = "state/wra/fix-stale-1226";
+const FIX_FROM = "2026-12-08";
+export async function repairStale(env) {
+  const o = await env.SITE.get(FIX_KEY);
+  const st = o ? JSON.parse(await o.text()) : { next: FIX_FROM, removed: 0 };
+  if (st.done) return null;
+  const today = twNow().date, d = st.next;
+  const history = await readText(env, "data/history.csv", "/data/history.csv");
+  const meta = { httpMetadata: { contentType: TYPES["history.csv"] } };
+  if (d > today) {
+    await env.SITE.put(MISSING_KEY, JSON.stringify(missingDays(history, today)));
+    await env.SITE.put(FIX_KEY, JSON.stringify({ done: new Date().toISOString(), removed: st.removed }));
+    return { done: true, removed: st.removed };
+  }
+  let removed = 0;
+  const snap = await env.SITE.get("data/snapshots/" + d + ".json");
+  if (snap) {
+    const doc = JSON.parse(await snap.text());
+    const gen = Date.parse(doc.generated_at);
+    const stale = new Set((doc.reservoirs || []).filter((x) => !freshReading(x, gen)).map((x) => x.id));
+    const i = history.indexOf("\n" + d + ",");
+    if (i >= 0 && stale.size) {
+      const start = i + 1;
+      let end = start;
+      while (end < history.length && history.startsWith(d + ",", end)) {
+        const n = history.indexOf("\n", end);
+        end = n < 0 ? history.length : n + 1;
+      }
+      const lines = history.slice(start, end).split("\n").filter(Boolean);
+      const keep = lines.filter((l) => !stale.has(l.split(",", 2)[1]));
+      removed = lines.length - keep.length;
+      if (removed) await env.SITE.put("data/history.csv", history.slice(0, start) + keep.map((l) => l + "\n").join("") + history.slice(end), meta);
+    }
+  }
+  const next = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
+  await env.SITE.put(FIX_KEY, JSON.stringify({ next, removed: st.removed + removed }));
+  return { date: d, removed };
 }
 
 // 補回缺的日子（官方「水庫水情比對」早上 7 點的數字；格式和 scripts/backfill_history.py 相同，進出水量留空）
